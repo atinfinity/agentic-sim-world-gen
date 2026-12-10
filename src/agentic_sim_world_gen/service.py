@@ -5203,6 +5203,21 @@ def _screen_warnings(stage) -> list[str]:
     return out
 
 
+def _fixed_warnings(stage) -> list[str]:
+    """Fixed objects whose parts compose could not read (an http asset not fetched yet, customData
+    agentic_sim_world_gen:fixed_unscanned): only the root lost its body."""
+    ids = []
+    objs = stage.GetPrimAtPath("/World/Objects")
+    for p in objs.GetChildren() if objs else []:
+        if any(q.GetCustomDataByKey("agentic_sim_world_gen:fixed_unscanned") for q in [p, *p.GetChildren()]):
+            ids.append(p.GetName())
+    if not ids:
+        return []
+    return [(f"fixed on {', '.join(ids)}: the asset's parts could not be read (offline, not fetched yet), so only "
+             "the root lost its rigid body and parts with their own bodies still move; compose again online or "
+             "localize")]
+
+
 def _screens_off(stage) -> list[str]:
     """Objects whose screen compose switched off because of room.place (customData agentic_sim_world_gen:screen off)."""
     objs = stage.GetPrimAtPath("/World/Objects")
@@ -5255,7 +5270,7 @@ def compose_scene(scene: str | Path, out: str | Path | None = None, localize: bo
     not_off = sorted(p.object_id for p in s.placements if p.object_id in dark and p.asset.uri not in uri_map)
     out_path = Path(out) if out else path.parent / "scene.usda"
     stage = compose(s, out_path, uri_map=uri_map)
-    warnings += _tint_warnings(stage) + _screen_warnings(stage)
+    warnings += _tint_warnings(stage) + _screen_warnings(stage) + _fixed_warnings(stage)
     tints = _tint_report(stage)
     if out_path == path.parent / "scene.usda":
         from agentic_sim_world_gen.preview.page import mark

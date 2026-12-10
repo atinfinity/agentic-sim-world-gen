@@ -536,6 +536,39 @@ def _make_static(stage: Usd.Stage, path: str, uri: str | None = None, key: str =
     stage.GetPrimAtPath(path).SetCustomDataByKey(key, True)
 
 
+def _make_fixed(stage: Usd.Stage, path: str, uri: str | None = None) -> None:
+    """A fixed object (ObjectSpec.fixed): PhysicsRigidBodyAPI is removed from the asset and its parts (not only
+    rigidBodyEnabled = false, which a person's avoidance still treats as a body that moves), colliders stay.
+    Every joint is disabled (physics:jointEnabled = false). Bodies and joints on parts of an http asset are read
+    from its layers like _make_static."""
+    from agentic_sim_world_gen.usd import reset_parts
+    ref = stage.GetPrimAtPath(f"{path}/{ASSET_CHILD}")
+    ref_path = ref.GetPath().pathString
+    bodies = reset_parts.scan_bodies(uri, reset_parts.cache_dir()) if uri else []
+    joints = reset_parts.scan_joints(uri, reset_parts.cache_dir()) if uri else []
+    unscanned = bool(uri) and not reset_parts.scanned("bodies", uri, reset_parts.cache_dir())
+    known = {b["path"] for b in bodies}
+    known_joints = {j["path"] for j in joints}
+    root = ref.GetPath()
+    for p in Usd.PrimRange(ref):  # what this stage can see (a local asset, a body or joint written into the scene)
+        rel = p.GetPath().MakeRelativePath(root).pathString
+        if p == ref:
+            continue
+        if rel not in known and p.HasAPI(UsdPhysics.RigidBodyAPI):
+            bodies.append({"path": rel, "instance": None})
+        if rel not in known_joints and p.IsA(UsdPhysics.Joint):
+            joints.append({"path": rel, "instance": None})
+    opened = reset_parts.remove_bodies(stage, ref_path, bodies, joints)
+    prim = stage.GetPrimAtPath(path)
+    prim.SetCustomDataByKey("agentic_sim_world_gen:fixed", True)
+    if unscanned and uri and uri.startswith(("http://", "https://")):  # offline, not fetched: parts keep their bodies
+        prim.SetCustomDataByKey("agentic_sim_world_gen:fixed_unscanned", True)
+    if bodies:
+        prim.SetCustomDataByKey("agentic_sim_world_gen:fixed_bodies", len(bodies))
+    if opened:
+        prim.SetCustomDataByKey("agentic_sim_world_gen:uninstanced", opened)
+
+
 def _stock_sdf(uri: str | None) -> list[dict]:
     """SDF colliders of a stocked product (Fill), to be made bounding boxes. Products on a shelf hold nothing, so a
     box loses nothing, and SDF boxes slid 2-27 cm on a bakery table and 3 cm on a steel table in Isaac Sim 6.1
@@ -772,6 +805,8 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 x, y, z = op.Get()
                 op.Set(Gf.Vec3d(x, y, z - (a.size_m[2] - COVER_TOP)))
                 _make_static(stage, f"/World/Objects/{o.id}", uri, "agentic_sim_world_gen:floor_cover")
+            if o.fixed:
+                _make_fixed(stage, f"/World/Objects/{o.id}", uri)
             _add_screen(stage, [f"/World/Objects/{o.id}"], a, o, out_path.parent, scene.spec.room.place)
             _add_tint(stage, [f"/World/Objects/{o.id}"], a, o)
             continue
@@ -798,6 +833,8 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 _make_static(stage, path, uri)
             elif o.fill is None and _hung(o):
                 _make_static(stage, path, uri, "agentic_sim_world_gen:hung")
+            if o.fixed:
+                _make_fixed(stage, path, uri)
         _add_screen(stage, paths, a, o, out_path.parent, scene.spec.room.place)
         _add_tint(stage, paths, a, o)
 

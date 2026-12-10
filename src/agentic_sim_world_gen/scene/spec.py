@@ -627,6 +627,10 @@ class ObjectSpec(BaseModel):
     zone: str | None = Field(default=None, description="floor plan zone id (room) this object belongs to")
     array: Array | None = Field(default=None, description="repeat in rows (racks, desks); ids become <id>.r<row>c<col>")
     fill: Fill | None = Field(default=None, description="stock another object's shelves with this product")
+    fixed: bool = Field(
+        default=False,
+        description="never moves, no rigid bodies",
+    )
     variants: dict[str, str] = Field(
         default_factory=dict,
         description="USD variant selections for this object: variant set name -> value (e.g. {\"Lighting\": \"Off\"}); "
