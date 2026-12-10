@@ -7,10 +7,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-from agentic_sim_world_gen.assets.providers import simready_central as sc
+from agentic_sim_world_gen.assets.providers.simready_central import SimReadyCentralProvider
 
 E=sys.argv[1]
-recs=sc.parse_response(json.load(gzip.open(f"{E}/simready_all.json.gz","rt")))
+recs=SimReadyCentralProvider().records()  # the shipped index (AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX replaces it)
 corpus=[]
 for r in recs:
     corpus.append(dict(key=r.name, source="simready-central", uri=r.uri, name=r.name, cls=r.semantic_class or "", caption=r.caption or "", tags=list(r.tags or []), thumb=r.thumbnail_url, bbox=[list(r.bbox_min),list(r.bbox_max)] if r.bbox_min else None))
