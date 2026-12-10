@@ -30,7 +30,8 @@ from agentic_sim_world_gen.scene.spec import SceneSpec
 def _print_status(st: dict) -> None:
     for o in st["objects"]:
         sel = o["candidates"][o["selected"]]["name"] if o["candidates"] else "(no candidate)"
-        print(f"{o['id']}: {len(o['candidates'])} candidates for '{o['query']}' -> {sel}")
+        print(f"{o['id']}: {len(o['candidates'])} candidates for '{o['query']}' -> {sel}"
+              + (" [fixed]" if o.get("fixed") else ""))
     print(f"preview page:          {st['previews']['page']}")
     print(f"preview(1) candidates: {st['previews']['candidates']}")
     print(f"preview(2) layout:     {st['previews']['layout']}")

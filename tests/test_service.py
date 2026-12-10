@@ -638,3 +638,32 @@ def test_compare_measure_leaves_the_gaps_to_the_file():
     s = service._measure_short(m)
     assert "gaps" not in s["camera"]["stands"] and "gaps" not in s["across"][0]
     assert s["camera"]["stands"]["width"] == 1.45 and s["notes"] == ["n"] and "gaps" in m["across"][0]
+
+
+def test_status_shows_fixed_only_when_set(fake, tmp_path, capsys):
+    """#105: status marks fixed objects (key and CLI line); other objects are unchanged."""
+    from agentic_sim_world_gen import cli
+
+    spec = {**SPEC, "objects": [{**SPEC["objects"][0], "fixed": True}, *SPEC["objects"][1:]]}
+    st = service.create_scene(spec, tmp_path / "s")
+    by = {o["id"]: o for o in st["objects"]}
+    assert by["desk"]["fixed"] is True
+    assert "fixed" not in by["chair"]
+    cli._print_status(st)
+    lines = {ln.split(":")[0]: ln for ln in capsys.readouterr().out.splitlines() if "candidates for" in ln}
+    assert lines["desk"].endswith(" [fixed]")
+    assert "fixed" not in lines["chair"]
+
+
+def test_status_fixed_array_and_brief_decor(fake, tmp_path, capsys):
+    """#105: an array object shows fixed on its own line; brief keeps fixed on a decor line."""
+    from agentic_sim_world_gen import cli
+
+    spec = {**SPEC, "objects": [{**SPEC["objects"][0], "array": {"count": 2, "rows": 1}, "fixed": True},
+                                *SPEC["objects"][1:]]}
+    st = service.create_scene(spec, tmp_path / "s")
+    cli._print_status(st)
+    assert [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("desk:")][0].endswith(" [fixed]")
+    o = {"id": "mug", "label": "mug", "decor": True, "fixed": True, "selected": 0, "candidates": [{"name": "Mug"}],
+         "layout": {"on": "desk"}}
+    assert service.brief({"objects": [o]})["decor"]["mug"].endswith(" on desk [fixed]")

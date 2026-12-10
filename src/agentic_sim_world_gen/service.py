@@ -1112,6 +1112,8 @@ def status(scene: str | Path) -> dict[str, Any]:
         )
         if o.decor:
             objects[-1]["decor"] = True
+        if o.fixed:  # only when set, like decor (#105)
+            objects[-1]["fixed"] = True
         if p.asset is not None and wants_box_collider(o.collider, p.asset):
             objects[-1]["collider"] = ("box: the asset has no physics, a static box collider is added" if o.collider == "auto"
                                        else "box (set_collider)")
@@ -2036,6 +2038,8 @@ def brief(st: dict[str, Any], focus: str | list[str] | None = None) -> dict[str,
         cands = o.get("candidates") or []
         if o.get("decor"):  # stock and table things in one line each
             decor[o["id"]] = _decor_line(o, cands[o["selected"]] if o.get("selected") is not None and cands else None)
+            if o.get("fixed"):  # #105
+                decor[o["id"]] += " [fixed]"
             continue
         b = {k: v for k, v in o.items() if k not in ("candidates", "size_misses") and v is not None}
         if isinstance(b.get("substitute"), dict):  # what to do is in the `substitute` line, not the object
