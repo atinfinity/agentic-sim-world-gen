@@ -105,11 +105,16 @@ def sdf_paths(stage) -> list[dict[str, Any]]:
     return own + _part_paths(stage, sdf)
 
 
+def cache_path(kind: str, uri: str, cache_dir: str | Path) -> Path:
+    """Where the scan `kind` of `uri` is cached (the one place the key is computed)."""
+    return Path(cache_dir) / kind / f"{hashlib.sha1(f'{VERSION}:{uri}'.encode()).hexdigest()[:16]}.json"
+
+
 def _scan_cached(kind: str, fn, uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
     """fn(stage) of the asset at `uri` (local path or http URL; the USD layers of a URL are fetched into the cache),
     cached by uri. [] when it cannot be opened (offline and not fetched yet: nothing is written)."""
     cache = Path(cache_dir)
-    key = cache / kind / f"{hashlib.sha1(f'{VERSION}:{uri}'.encode()).hexdigest()[:16]}.json"
+    key = cache_path(kind, uri, cache)
     if key.exists():
         return json.loads(key.read_text())
     from pxr import Usd
@@ -168,8 +173,7 @@ def disable_bodies(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
 def scanned(kind: str, uri: str, cache_dir: str | Path) -> bool:
     """Whether the scan `kind` of `uri` is cached, i.e. the asset could be opened once (an empty result of an http
     asset that was never fetched is not cached)."""
-    key = Path(cache_dir) / kind / f"{hashlib.sha1(f'{VERSION}:{uri}'.encode()).hexdigest()[:16]}.json"
-    return key.exists()
+    return cache_path(kind, uri, cache_dir).exists()
 
 
 def joint_paths(stage) -> list[dict[str, Any]]:
