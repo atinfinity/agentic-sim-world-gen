@@ -18,7 +18,7 @@ def test_small_restaurant_is_a_spec_for_people():
     tables = [o for o in spec.objects if o.query == "dining table"]
     chairs = [o for o in spec.objects if o.seat is not None]
     assert 3 <= len(tables) <= 4 and all(o.fixed for o in tables)
-    assert 8 <= len(chairs) <= 12 and all(o.query == "dining chair" for o in chairs)
+    assert len(chairs) == 10 and all(o.query == "dining chair" for o in chairs)
 
 
 def test_every_chair_faces_a_table_of_the_scene():
@@ -27,3 +27,11 @@ def test_every_chair_faces_a_table_of_the_scene():
     for o in spec.objects:
         if o.seat is not None:
             assert o.layout and o.layout.facing in ids, o.id
+
+
+def test_seated_chairs_are_fixed_only_through_actors():
+    spec = _spec()
+    chairs = [o for o in spec.objects if o.seat is not None]
+    # a chair's own `fixed` stays false; compose treats `seat` + `actors` as fixed (usd/compose.py)
+    assert spec.actors is True and len(chairs) == 10 and not any(o.fixed for o in chairs)
+    assert spec.room.place == "restaurant"

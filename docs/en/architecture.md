@@ -488,6 +488,7 @@ For `array` and `fill` objects, `/World/Objects/<id>` is a group, and each unit 
   away from the room outline (`order_spots`; within 0.05 m the facing rule decides). `NavMeshExcludeAPI` is not
   applied, since paths would then cross chairs nobody sits on; objects with a `seat` are treated as `fixed` instead.
   A spec without `actors` composes to the same output as before.
+  An example is `examples/small_restaurant.json` (a small restaurant with 4 tables and 10 chairs).
 - **Floor, wall and ceiling looks**: materials under `Looks` (UsdPreviewSurface, textures, MDL).
   Materials come from named presets (`scene/looks.py`) or, via `select_surface`, from the indexes of Isaac Sim's bundled MDL (`materials.py`) and CC0 PBR (ambientCG, Poly Haven, `pbr.py`). `moods` / `apply_mood` (`scene/moods.py`) pick floor, walls and lighting together from a sample image.
 - **Object colors**: `tint` (`usd/tint.py`) overrides material colors from the scene side without changing the asset files (the base color of UsdPreviewSurface, OmniPBR, OpenPBR and MaterialX standard_surface; a texture is multiplied by the color).

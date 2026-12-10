@@ -3,6 +3,7 @@
   "actors": true,
   "room": {
     "name": "小さな飲食店",
+    "place": "restaurant",
     "width": 8,
     "depth": 8,
     "height": 2.6,

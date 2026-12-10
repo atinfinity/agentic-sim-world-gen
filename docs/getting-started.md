@@ -237,6 +237,7 @@ AGENTIC_SIM_WORLD_GEN_DEPTH_DOWNLOAD=1 agentic-sim-world-gen fit-photos req.json
 |---|---|---|
 | 繰り返し配置 | `agentic-sim-world-gen resolve examples/warehouse_racks.json -o out/racks`（ラック列＋通路） | READMEのset_array |
 | 屋外 | `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/yard`（道路・歩道・建物・空） | [データの形](architecture.md#2-データの形) |
+| 人が歩いて座る | `agentic-sim-world-gen resolve examples/small_restaurant.json -o out/restaurant`（卓4・椅子10席の飲食店。`actors: true`） | [USDの合成](architecture.md#6-usdの合成)の「人が歩いて座る」 |
 | 手持ちのUSDフォルダ | `AGENTIC_SIM_WORLD_GEN_SOURCES=+local:/data/usd`、中身の確認は`agentic-sim-world-gen index /data/usd --list` | README「手持ちのUSDフォルダ」 |
 | 床・壁・照明 | `room.floor: "wood_light"`、`room.lighting: "office"`など（「床はフローリング、照明は夜」のように言葉でも可） | [USDの合成](architecture.md#6-usdの合成) |
 | 合成データ | `agentic-sim-world-gen sdg out/study --frames 24 --coco` → RGB・bbox・セグメンテーション・深度 | [Isaac Sim側](architecture.md#7-isaac-sim側) |
