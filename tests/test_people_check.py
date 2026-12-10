@@ -156,3 +156,37 @@ def test_pick_spawn_needs_navmesh_and_may_fail():
     assert x >= 0
     assert pc.pick_spawn((0.0, 0.0), lambda x, y: None, []) is None
     assert pc.pick_spawn((0.0, 0.0), lambda x, y: (x, y), [(-100, -100, 100, 100)]) is None
+
+
+def test_sideslip_ranges_phase_and_route():
+    # 3 s at 60 fps: walks along x, slides sideways in frames 20-39 (walk) and 80-139 (sit issued at frame 100)
+    tr = []
+    x = y = 0.0
+    for i in range(180):
+        x += 0.01
+        if 20 <= i < 40 or 80 <= i < 140:
+            y += 0.02
+        tr.append((x, y))
+    yaw = [0.0] * len(tr)
+    r = pc.count_run(tr, FPS, sit_start=100, yaw=yaw, seat_yaw=0.0, route_points=30)
+    rg = r["sideslip_ranges"]
+    assert [x["phase"] for x in rg] == ["walk", "walk", "sit"]
+    assert rg[0]["start"] >= 10 and rg[0]["end"] <= 50
+    assert rg[1]["end"] == 99 and rg[2]["start"] == 100 and rg[2]["end"] <= 150
+    assert sum(x["frames"] for x in rg) == r["sideslip_frames"]
+    assert abs(rg[2]["t_start"] - 100 / FPS) < 1e-3
+    rt = r["route"]
+    assert len(rt) <= 35 and rt[0][0] == 0.0 and abs(rt[-1][0] - 179 / FPS) < 1e-3
+    assert any(abs(p[0] - 100 / FPS) < 1e-3 for p in rt) and r["sit_start"] == 100
+    ts = [p[0] for p in rt]
+    assert ts == sorted(set(ts))
+    # never sat: everything is walk
+    r = pc.count_run(tr, FPS, sit_start=None, yaw=yaw, seat_yaw=0.0)
+    assert r["sit_start"] is None and {x["phase"] for x in r["sideslip_ranges"]} == {"walk"}
+    assert r["sideslip_frames"] == sum(x["frames"] for x in r["sideslip_ranges"])
+    # sat from the first frame: everything is sit
+    r = pc.count_run(tr, FPS, sit_start=0, yaw=yaw, seat_yaw=0.0)
+    assert r["sideslip_ranges"] and {x["phase"] for x in r["sideslip_ranges"]} == {"sit"}
+    assert r["sideslip_frames"] == sum(x["frames"] for x in r["sideslip_ranges"])
+    assert r["route"][0][0] == 0.0
+    assert pc.thin_route([], FPS) == [] and len(pc.thin_route(tr, FPS, 1000)) == 180
