@@ -37,7 +37,9 @@ ifc = ["ifcopenshell>=0.8", "shapely>=2"]
 taste = ["torch>=2.4; sys_platform == 'linux'", "transformers>=4.49; sys_platform == 'linux'"]
 # photo input (agentic_sim_world_gen.photo_vanish): line segments and vanishing points of a photo, for the camera's tilt
 photo = ["opencv-python-headless>=4.9,<6", "numpy>=1.26"]
-dev = ["pytest>=8"]
+# top-view plot of the people check (agentic_sim_world_gen.people_viz)
+viz = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "matplotlib>=3.8"]
 
 [project.urls]
 Homepage = "https://github.com/atinfinity/agentic-sim-world-gen"
