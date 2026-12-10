@@ -209,7 +209,9 @@ def test_compose_scene_no_warning_for_cached_http_fixed(tmp_path, monkeypatch):
 
 
 def test_reset_parts_cache_path_is_stable(tmp_path):
-    """The cache path of a known uri at VERSION 1 is pinned: changing it orphans every existing cache."""
+    """The cache path of a known uri at VERSION 1 is pinned: changing it orphans every existing cache.
+
+    Raising reset_parts.VERSION on purpose fails this test too; then update the asserted VERSION, the expected path and the first line here."""
     from agentic_sim_world_gen.usd import reset_parts
     assert reset_parts.VERSION == 1
     got = reset_parts.cache_path("bodies", "https://example.invalid/t.usd", tmp_path)
