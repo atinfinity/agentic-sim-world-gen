@@ -1,26 +1,143 @@
 {
  "dining_table": {
-  "sm_table_deluxe_packing_a01_01.usd": 0
+  "sm_table_deluxe_packing_a01_01.usd": 0,
+  "sm_table_metal_stainless_a03_01": 1,
+  "dining_table": 2
  },
  "conf_table": {
   "sm_facilitySystem_beverageStation_breakArea_a01_01.usd": 0,
-  "sm_table_deluxe_packing_a01_01.usd": 0
+  "sm_table_deluxe_packing_a01_01.usd": 0,
+  "desk_a01": 1,
+  "sm_table_metal_stainless_a03_01": 0
  },
  "car": {
   "sm_bodyPart_car_side_mirror_a01_01.usd": 0,
   "sm_bodyPart_boot_lid_a01_01.usd": 0,
   "sm_steeringSystem_steering_wheel_d01_01.usd": 0,
-  "sm_bodyPart_hood_d01_01.usd": 0
+  "sm_bodyPart_hood_d01_01.usd": 0,
+  "urbanverse_hatchback_car_10ffc9f5": 2
  },
  "server_rack": {
   "sm_rack_composition_a05_01.usd": 0,
   "sm_rack_composition_a04_01.usd": 0,
   "sm_rack_f10_01.usd": 0,
-  "sm_rack_large_empty_a02_01.usd": 0
+  "sm_rack_large_empty_a02_01.usd": 0,
+  "gondola_shelf": 0,
+  "wooden_shelving_worn": 0
  },
  "vending": {
   "sm_safety_mobileShutoff_a01_01.usd": 0,
   "sm_safety_mobileShutoff_a02_01.usd": 0,
-  "sm_safety_mobileShutoff_a03_01.usd": 0
+  "sm_safety_mobileShutoff_a03_01.usd": 0,
+  "urbanverse_vending_machine_47685551": 2
+ },
+ "chair": {
+  "sm_chair_office_fabric_manager_a01_01": 2,
+  "sm_chair_office_amf_black_a01_01": 1,
+  "office_chair": 2
+ },
+ "trash": {
+  "sm_trashCan_office_beige_a03_01": 2,
+  "sm_trashCan_office_black_a03_01": 2,
+  "sm_trashCan_office_gray_a03_01": 2,
+  "pedal_trash_can": 2
+ },
+ "locker": {
+  "sm_storage_locker_double_bench_b01_01": 2,
+  "sm_storage_locker_double_bench_b03_01": 2
+ },
+ "laptop": {
+  "sm_computer_keyboard_a01_01": 0,
+  "laptop_16z90tl": 2
+ },
+ "pallet": {
+  "sm_pallet_block_a09_01": 2,
+  "sm_pallet_b01_01": 2
+ },
+ "cardboard": {
+  "sm_box_cardboard_b01_01": 2,
+  "sm_box_cardboard_b02_01": 2,
+  "cardboard_box_HTP2AJ6HXJ": 2
+ },
+ "rack": {
+  "sm_rack_composition_a05_01": 2,
+  "sm_rack_long_empty_a01_01": 2
+ },
+ "hand_truck": {
+  "sm_handTruck_convertible_aluminum_a02_01": 2,
+  "sm_handTruck_convertible_aluminum_a04_01": 2,
+  "handtruck": 2
+ },
+ "bin": {
+  "sm_container_black_c04_01": 2,
+  "sm_container_glossy_black_c04_01": 2,
+  "sm_container_white_c04_01": 2,
+  "plastic_container": 2
+ },
+ "barrel": {
+  "sm_drum_plastic_black_a05_01": 2,
+  "sm_drum_steel_a01_01": 2,
+  "sm_drum_plastic_natural_a04_01": 2,
+  "sm_drum_steel_a02_01": 2,
+  "sm_drum_plastic_natural_a05_01": 2,
+  "Barrel_02": 2
+ },
+ "fire_ext": {
+  "sm_fireExtinguisher_abc_a03_01": 2,
+  "fire_extinguisher": 2
+ },
+ "shelf_retail": {
+  "sm_rack_l16_01": 1,
+  "sm_rack_composition_l03_01": 1,
+  "gondola_shelf": 2
+ },
+ "bed": {
+  "old_bed_frame": 1
+ },
+ "bench": {
+  "urbanverse_bench_82cadef8": 2
+ },
+ "bookshelf": {
+  "Shelf_01": 2
+ },
+ "cone": {
+  "safety_cone": 2
+ },
+ "fridge": {
+  "refrigerator": 2
+ },
+ "hosp_bed": {
+  "old_bed_frame": 1,
+  "swing_down_bed_rail": 0
+ },
+ "lamp": {
+  "desk_lamp": 2,
+  "industrial_pipe_lamp": 1
+ },
+ "microwave": {
+  "microwave_oven": 2
+ },
+ "monitor": {
+  "monitor_27gx790a": 2
+ },
+ "mug": {
+  "food_beverage_coffeeCup_a03": 1,
+  "food_beverage_coffeeCup_g01": 1
+ },
+ "plant": {
+  "Potted Plant": 2,
+  "planter_box_01": 1
+ },
+ "sofa": {
+  "Sofa_01": 2
+ },
+ "tv": {
+  "tv_100mrgb95bu": 2
+ },
+ "wheelchair": {
+  "manual_wheelchair": 2
+ },
+ "whiteboard": {
+  "65049d79-6758-4386-8644-ffa6ba619843": 2
  }
 }

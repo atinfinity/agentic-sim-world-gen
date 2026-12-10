@@ -10,6 +10,8 @@ python scripts/search_eval/score_a2.py --per-query  # A (before) vs A2 (candidat
 A2 = A after the candidate filtering (head noun must name the asset, weak hits dropped when a good one exists).
 `PYTHONPATH=src python scripts/search_eval/run_a2.py` re-runs it (offline with the default sources) into `data/runs_a2.json`.
 `data/grades_a2.json` grades the 14 A2 top-5 hits nobody had judged (all 0, from name + caption, not blind).
+It also holds 28 grades carried over by name: the SimReady Central asset takes the grade of the Isaac `<name>.usd` already graded for the same query, after checking in the bundled indexes that bbox, mass and class match (not blind; a candidate with no Isaac row to check, or a different shape, is left ungraded).
+It also holds 35 grades for the A2 top-1 results of the runs before and after the larger card set, graded 0/1/2 from the query `rel`, the caption and the dimensions (from name and caption, so not blind; the grader was not told which run a top-1 came from, and the pairs whose top-1 differed between the runs were checked by the user). Two of them (`bed`/`old_bed_frame` and `lamp`/`industrial_pipe_lamp`) are 1, the grade `grades_image.json` gives the same pair from the images.
 `PYTHONPATH=src python scripts/search_eval/run_size.py` (offline with the default sources) compares the pipeline without and with the typical-size
 size ranges (`assets/sizes.py`) on one memoized search per query; `data/grades_size.json` grades the 20 top-5 hits of
 either run nobody had judged (from name + caption, not blind).
