@@ -29,7 +29,9 @@ def count_motion(track: Track, fps: float = 60.0, slide_speed: float = SLIDE_SPE
     sideslip_frames: frames where the lateral speed exceeds `slide_speed` (sideslip_runs: the number of runs of
     consecutive such frames). The speed is the mean velocity over a centred window of `slide_window` seconds
     (shrunk at the ends), so hip sway and one-frame noise do not count. jumps: steps (every frame, moving or
-    not) whose lateral part exceeds `jump_lateral`, listed in jump_list as {frame, lateral, along}."""
+    not) whose lateral part exceeds `jump_lateral`, listed in jump_list as {frame, lateral, along}.
+    sideslip_ranges: the sideslip frames grouped into runs, as {start, end, frames, t_start, t_end} (frame
+    indices inclusive, times in seconds)."""
     if yaw is not None and len(yaw) != len(track):
         raise ValueError("yaw must have one entry per track point")
     fallback = seat_yaw
@@ -59,18 +61,53 @@ def count_motion(track: Track, fps: float = 60.0, slide_speed: float = SLIDE_SPE
         if speed > slide_speed:
             slide.append(i)
     runs = sum(1 for k, f in enumerate(slide) if k == 0 or f != slide[k - 1] + 1)
-    return {"sideslip_frames": len(slide), "sideslip_runs": runs, "max_lateral_speed": round(max_speed, 4),
+    ranges: list[dict] = []
+    for f in slide:
+        if ranges and f == ranges[-1]["end"] + 1:
+            ranges[-1]["end"] = f
+        else:
+            ranges.append({"start": f, "end": f})
+    for r in ranges:
+        r["frames"] = r["end"] - r["start"] + 1
+        r["t_start"], r["t_end"] = round(r["start"] / fps, 4), round(r["end"] / fps, 4)
+    return {"sideslip_frames": len(slide), "sideslip_runs": runs, "sideslip_ranges": ranges, "max_lateral_speed": round(max_speed, 4),
             "max_lateral_step": round(max_step, 4), "jumps": len(jump_list), "jump_list": jump_list}
+def thin_route(track: Track, fps: float = 60.0, max_points: int = 200, keep: Sequence[int] = ()) -> list[list[float]]:
+    """The route as [[t, x, y], ...] (t in seconds, x/y in metres, rounded), thinned to about `max_points` entries
+    by taking every n-th frame. The first and last frames and the frames in `keep` are always included."""
+    n = len(track)
+    if n == 0:
+        return []
+    step = max(1, math.ceil(n / max(2, max_points)))
+    idx = sorted({*range(0, n, step), n - 1, *(k for k in keep if 0 <= k < n)})
+    return [[round(i / fps, 4), round(float(track[i][0]), 4), round(float(track[i][1]), 4)] for i in idx]
+
+
 def count_run(track: Track, fps: float = 60.0, sit_start: int | None = None, yaw: Sequence[float] | None = None,
-              seat_yaw: float | None = None, **kw) -> dict:
+              seat_yaw: float | None = None, route_points: int = 200, **kw) -> dict:
     """count_motion of one seat run: sideslip over the whole track (across the body's `yaw`), but jumps only over
     the sit section, from frame `sit_start` (the frame sit was issued; None = never sat: no sit section) to the end,
     measured across `seat_yaw`. max_lateral_step is the largest lateral step of the sit section;
-    walk_max_lateral_step is the same for the walk before it (reference only, not part of the verdict)."""
+    walk_max_lateral_step is the same for the walk before it (reference only, not part of the verdict).
+    Each sideslip range gets a `phase` ("walk" before `sit_start`, "sit" from it; a range crossing it is split in
+    two; with no `sit_start` every range is "walk"). `route` is thin_route of the track (about `route_points`
+    entries, always with the sit_start frame) and `sit_start` is repeated in the result for plotting."""
     res = count_motion(track, fps, yaw=yaw, **kw)
     k = sit_start if sit_start is not None else len(track) - 1
     sit = count_motion(track[k:], fps, seat_yaw=seat_yaw, **kw)
     walk = count_motion(track[:k + 1], fps, seat_yaw=seat_yaw, **kw)
+    if sit_start is None:
+        ranges = [{**r, "phase": "walk"} for r in res["sideslip_ranges"]]
+    else:
+        ranges = []
+        for r in res["sideslip_ranges"]:
+            for a, b, ph in ((r["start"], min(r["end"], k - 1), "walk"), (max(r["start"], k), r["end"], "sit")):
+                if a <= b:
+                    ranges.append({"start": a, "end": b, "frames": b - a + 1, "t_start": round(a / fps, 4),
+                                   "t_end": round(b / fps, 4), "phase": ph})
+    res["sideslip_ranges"] = ranges
+    res["sit_start"] = sit_start
+    res["route"] = thin_route(track, fps, route_points, [] if sit_start is None else [sit_start])
     res.update({"jumps": sit["jumps"], "max_lateral_step": sit["max_lateral_step"],
                 "walk_max_lateral_step": walk["max_lateral_step"],
                 "jump_list": [{**j, "frame": j["frame"] + k} for j in sit["jump_list"]]})
