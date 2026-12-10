@@ -193,3 +193,19 @@ def test_compose_scene_warns_for_unfetched_http_fixed(tmp_path, monkeypatch):
     local = str(tmp_path / "c" / "lib" / "table" / "table.usda")
     r = _compose_result(tmp_path / "c", monkeypatch, local, fixed=True)
     assert not [w for w in r.get("warnings", []) if w.startswith("fixed on")], r
+
+
+def test_compose_scene_no_warning_for_cached_http_fixed(tmp_path, monkeypatch):
+    """Control: fixed on an http asset whose scan is already in the cache gives no fixed warning (no network)."""
+    import hashlib
+
+    from agentic_sim_world_gen.usd import reset_parts
+    uri = "https://example.invalid/t.usd"
+    cache = tmp_path / "cache"
+    for kind in ("bodies", "joints"):  # what a first online compose leaves behind
+        digest = hashlib.sha1((f"{reset_parts.VERSION}:" + uri).encode()).hexdigest()[:16]
+        key = cache / kind / (digest + ".json")
+        key.parent.mkdir(parents=True, exist_ok=True)
+        key.write_text("[]")
+    r = _compose_result(tmp_path, monkeypatch, uri, fixed=True)
+    assert not [w for w in r.get("warnings", []) if w.startswith("fixed on")], r
