@@ -479,12 +479,22 @@ For `array` and `fill` objects, `/World/Objects/<id>` is a group, and each unit 
   Known limitation: placing the same instanced asset both fixed and not fixed makes PhysX log `attachShape` errors
   (the motion is not affected). Offline, the parts of an http asset that was never fetched cannot be read; only the
   root loses its body and `compose_scene` warns about it.
+- **People walking and sitting** (`actors`): only when the spec has `actors: true`, `author` in `usd/actors.py` runs at the end of `compose`
+  and writes a `NavMeshVolume` (`NavMeshAreaAPI`, `nav:area=Walkable`) over the whole floor (`RoomGeometry.slab`, kitchens
+  included). The root layer's customLayerData `navmeshSettings` is `excludeRigidBodies=0` and `agentMinRadius=0.15`
+  (the baker's default of 0.2 m thins the walkable band in front of a seat and can remove it depending on the grid
+  position; the unit is metres). An object with `seat {spots: 1|2, hips_z: 0.52}` gets `BehaviorPropAPI`, a
+  `Behavior/Sit_<k>` (`BehaviorTaskEffectors`) and a `Sit_<k>_Hips` per spot. In a booth (spots=2) `Sit_0` is the spot
+  away from the room outline (`order_spots`; within 0.05 m the facing rule decides). `NavMeshExcludeAPI` is not
+  applied, since paths would then cross chairs nobody sits on; objects with a `seat` are treated as `fixed` instead.
+  A spec without `actors` composes to the same output as before.
 - **Floor, wall and ceiling looks**: materials under `Looks` (UsdPreviewSurface, textures, MDL).
   Materials come from named presets (`scene/looks.py`) or, via `select_surface`, from the indexes of Isaac Sim's bundled MDL (`materials.py`) and CC0 PBR (ambientCG, Poly Haven, `pbr.py`). `moods` / `apply_mood` (`scene/moods.py`) pick floor, walls and lighting together from a sample image.
 - **Object colors**: `tint` (`usd/tint.py`) overrides material colors from the scene side without changing the asset files (the base color of UsdPreviewSurface, OmniPBR, OpenPBR and MaterialX standard_surface; a texture is multiplied by the color).
 
 Related files
 - [src/agentic_sim_world_gen/usd/compose.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/compose.py): `compose`, `build_room`, `build_site`, `_add_asset`, `add_box_collider`, `build_inputs`
+- [src/agentic_sim_world_gen/usd/actors.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/actors.py): `author`, `navmesh_volume`, `add_sit`, `order_spots`. The `NavMeshVolume` and `Sit` effectors for `omni.anim.behavior` characters; `_note_seat` in `compose.py` remembers the seats and hands them over at the end
 - [src/agentic_sim_world_gen/usd/look.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/look.py): materials and lighting (`build_lights`)
 - [src/agentic_sim_world_gen/materials.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/materials.py), [pbr.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/pbr.py), [scene/moods.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/moods.py): searching floor and wall materials, mood samples
 - [src/agentic_sim_world_gen/usd/door.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/door.py), [window.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/window.py), [screen.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/screen.py): automatic doors, a plain frame and glass in windows no asset fills, images on screens (a TV that declares no screen: its material lighting up a texture is the screen; a panel with no texture, like an lcd, gets the image on a quad laid over its front; monitors and TVs in an office, school or lab are switched off with a black image)

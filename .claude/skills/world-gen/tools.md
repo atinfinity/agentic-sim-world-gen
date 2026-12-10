@@ -1250,7 +1250,7 @@ The block is placed by `layout` like one object; its front is the units' front.
 - `alternate`?: bool — rows face each other across aisles and stand back to back otherwise (warehouse racks)
 - `back_to_back`?: bool — like alternate, but rows start back to back, then face each other across aisles (store gondola islands, double-sided shelving: 2 rows = one island with shelves on both sides)
 - `back_gap`?: num — gap between back-to-back rows [m] (alternate / back_to_back)
-- `seats`?: [[str,num,num,num]] — set by the solver when layout.in_front_of is an array of desks: (unit, x, y, yaw_deg) per chair, `count` chairs at each desk facing it; rows / spacing / aisle are then unused
+- `seats`?: [[str,num,num,num]] — set by the solver for in_front_of desks: (unit, x, y, yaw_deg) per chair, `count` at each desk facing it; rows / spacing / aisle are unused
 
 ## Assumption
 
@@ -1355,7 +1355,7 @@ Shelf boards are found from the fixture's geometry (agentic_sim_world_gen.assets
 - `physics`?: all|front|none — which products are rigid bodies: all; front = only the front row (the rows behind are static display stock: they look the same, cost no simulation and do not count toward the body budget); none = all static
 - `fit_only`?: bool — with levels: skip the levels the product does not fit instead of reporting them
 - `hang`?: bool — hang the products on the fixture's hooks (pegboards, hook racks; blister packs) instead of standing them on its shelves: levels = hook rows (0 = lowest), rows = products per hook from the tip. Hung products are static (the hooks have no colliders)
-- `slots`?: [[str,num,num,num,num]] — set by the solver: (name, x, y, yaw_deg, z) per product
+- `slots`?: [[str,num,num,num,num]] — set by the solver: (name, x, y, yaw_deg, z)
 
 ## FitRequest
 
@@ -1536,10 +1536,11 @@ How one object is placed in a layout option: only the fields given are changed.
 - `array`?: Array — repeat in rows (racks, desks); ids become <id>.r<row>c<col>
 - `fill`?: Fill — stock another object's shelves with this product
 - `fixed`?: bool — never moves, no rigid bodies
+- `seat`?: SeatSpec
 - `variants`?: {str: str} — USD variant selections for this object: variant set name -> value (e.g. {"Lighting": "Off"}); the asset's sets are in its candidate summary (variants)
 - `opening`?: str — room opening id this object fills (door leaf / frame asset); the solver centers it on the wall and faces it into the room, and the checks skip that wall and the opening's keep-clear area. A window asset is stretched to the window's width and height (fit_scale)
 - `covers`?: str — window id a curtain / blind hangs in front of: centered on the window on the room side, the top 0.1 m above the window head, stretched to the window width + 0.2 m
-- `fit_scale`?: [num,num,num] — set by the solver: stretch along the asset's own x, y, z to fit its opening
+- `fit_scale`?: [num,num,num] — set by the solver: x, y, z stretch to fit its opening
 - `ifc_guid`?: str — GlobalId of the IFC element this object came from
 - `screen`?: Screen — image to show on the asset's screens (signage), instead of the asset's own
 - `screen_on`?: bool — false = the screen switched off (painted black); true = the asset's own lit picture; null = by room.place: a monitor / TV in an office, school or lab is off. An image (screen) wins
@@ -1695,6 +1696,7 @@ One thing the user asked for, matched against the result after generating.
 - `purpose`?: PurposeSpec — what the scene is for (set_purpose)
 - `photo_aisle`?: PhotoAisle — the aisle width measured in a photo (measure_photo aisle_pair): the usability widths follow it
 - `render`?: RenderSpec — renderer settings written into the USD
+- `actors`?: bool — Opt-in: for seat
 - `assumptions`?: [Assumption] — decisions shown before generating: given (指示どおり) or guessed (推測)
 - `requirements`?: [Requirement] — the request split into items, matched after generating
 - `layout_options`?: [LayoutOption] — layouts to choose from before generating (propose_layouts)
@@ -1776,6 +1778,19 @@ Synthetic data generation with Replicator (scripts/isaac/sdg.py).
 - `structure`?: bool — label floor / walls / ceiling (ground, areas, buildings outdoors); false = background
 - `camera`?: SdgCamera
 - `randomize`?: SdgRandomize
+
+## SeatSpec
+
+A seat for a person.
+
+Needs SceneSpec.actors. An object with a seat is fixed: it never moves and has no rigid bodies, so the navmesh
+keeps its footprint.
+
+spots: 1 (a chair) or 2 (a booth bench: two hips, Sit_0 on the side away from the wall). hips_z: the height of
+the hips [m]; 0.52 keeps the sitting person steady (0.48 m was within the range the hips jitter in).
+
+- `spots`?: 1|2
+- `hips_z`?: num
 
 ## SharedPoint
 

@@ -204,6 +204,12 @@ IFCの家具は、BIMの位置・向きのままアセットに置き換えら�
 
 照明はsun / overcast / dusk / street_nightで、空にはIsaac Sim同梱のHDRIを使う（自分で用意したHDRは`sky`にパスを渡す）。例：`agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/outdoor_yard`。
 
+### 人を歩かせて座らせる
+
+specに`"actors": true`を書くと、`compose`の最後にナビメッシュ（床全体の`NavMeshVolume`、`excludeRigidBodies=0`、`agentMinRadius=0.15`）が入り、
+`"seat": {"spots": 1|2, "hips_z": 0.52}`を付けた物（椅子は1、ボックス席は2）に omni.anim.behavior の`Sit`エフェクターが付く。
+seatの物は`fixed`（動かない）になる。指定しなければ何も変わらない。
+
 ### ライブモード
 
 Isaac Simを`--enable isaacsim.code_editor.python_server`付きで起動しておくと、`agentic-sim-world-gen check out/study --live`（MCPでは`live=true`）が

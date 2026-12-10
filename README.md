@@ -88,6 +88,8 @@ One run end to end (the example in [Getting Started](docs/en/getting-started.md#
 - Layout: relations (against a wall, in front of, next to, on, facing), arrays (rack rows with aisles), stocking shelves, overlap / out-of-room / door clearance checks
 - Look: floor and wall materials (Isaac Sim MDL or CC0 PBR), lighting presets, moods, outdoor ground / roads / buildings / sky
 - Review: candidate thumbnails and a top-down layout in a browser preview; physics check and screenshots in Isaac Sim 6.1 (headless or live)
+- People: opt-in `actors: true` bakes a navmesh over the floor and gives objects with a `seat` a Sit effector for
+  `omni.anim.behavior` characters (nothing is written unless asked)
 - Synthetic data with Replicator: RGB, 2D boxes, segmentation, depth (COCO / KITTI)
 - Licenses: source and license of every asset recorded in the USD and in `LICENSES.md`
 

@@ -569,6 +569,14 @@ def _make_fixed(stage: Usd.Stage, path: str, uri: str | None = None) -> None:
         prim.SetCustomDataByKey("agentic_sim_world_gen:uninstanced", opened)
 
 
+def _note_seat(seats: list[dict], o, a, path: str, inst, scene: ResolvedScene) -> None:
+    """Remember a seat (ObjectSpec.seat) to give it Sit effectors once the scene is composed (usd.actors)."""
+    if o.seat is None or not scene.spec.actors:
+        return
+    seats.append({"path": path, "position": tuple(inst.position), "spots": o.seat.spots, "hips_z": o.seat.hips_z,
+                  "facing_deg": round(norm_deg(inst.yaw_deg + front_local_deg(a, o)), 3)})
+
+
 def _stock_sdf(uri: str | None) -> list[dict]:
     """SDF colliders of a stocked product (Fill), to be made bounding boxes. Products on a shelf hold nothing, so a
     box loses nothing, and SDF boxes slid 2-27 cm on a bakery table and 3 cm on a steel table in Isaac Sim 6.1
@@ -775,6 +783,7 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
     build_inputs(stage, scene)
     UsdGeom.Xform.Define(stage, "/World/Objects")
 
+    seats: list[dict] = []
     for p in scene.placements:
         o = scene.obj(p.object_id)
         a = p.asset
@@ -805,8 +814,9 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 x, y, z = op.Get()
                 op.Set(Gf.Vec3d(x, y, z - (a.size_m[2] - COVER_TOP)))
                 _make_static(stage, f"/World/Objects/{o.id}", uri, "agentic_sim_world_gen:floor_cover")
-            if o.fixed:
+            if o.fixed or (o.seat and scene.spec.actors):
                 _make_fixed(stage, f"/World/Objects/{o.id}", uri)
+            _note_seat(seats, o, a, f"/World/Objects/{o.id}", insts[0], scene)
             _add_screen(stage, [f"/World/Objects/{o.id}"], a, o, out_path.parent, scene.spec.room.place)
             _add_tint(stage, [f"/World/Objects/{o.id}"], a, o)
             continue
@@ -833,10 +843,15 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 _make_static(stage, path, uri)
             elif o.fill is None and _hung(o):
                 _make_static(stage, path, uri, "agentic_sim_world_gen:hung")
-            if o.fixed:
+            if o.fixed or (o.seat and scene.spec.actors):
                 _make_fixed(stage, path, uri)
+            _note_seat(seats, o, a, path, inst, scene)
         _add_screen(stage, paths, a, o, out_path.parent, scene.spec.room.place)
         _add_tint(stage, paths, a, o)
 
+    if scene.spec.actors:  # opt-in: navmesh and Sit effectors
+        from agentic_sim_world_gen.usd import actors
+
+        actors.author(stage, RoomGeometry(scene.spec.room).slab, seats)
     stage.GetRootLayer().Save()
     return stage
