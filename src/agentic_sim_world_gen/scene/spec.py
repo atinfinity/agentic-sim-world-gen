@@ -467,8 +467,8 @@ class Array(BaseModel):
     )
     back_gap: float = Field(default=0.1, ge=0, description="gap between back-to-back rows [m] (alternate / back_to_back)")
     seats: list[tuple[str, float, float, float]] = Field(
-        default_factory=list, description="set by the solver\nwhen layout.in_front_of is an array of desks: "
-        "(unit, x, y, yaw_deg) per chair, `count` chairs at each desk facing it; rows / spacing / aisle are then unused",
+        default_factory=list, description="set by the solver for in_front_of desks: "
+        "(unit, x, y, yaw_deg) per chair, `count` at each desk facing it; rows / spacing / aisle are unused",
     )
 
 
@@ -508,7 +508,7 @@ class Fill(BaseModel):
         "the tip. Hung products are static (the hooks have no colliders)",
     )
     slots: list[tuple[str, float, float, float, float]] = Field(
-        default_factory=list, description="set by the solver\n(name, x, y, yaw_deg, z) per product"
+        default_factory=list, description="set by the solver: (name, x, y, yaw_deg, z)"
     )
 
     def simulated(self, name: str) -> bool:
@@ -649,7 +649,7 @@ class ObjectSpec(BaseModel):
         "the top 0.1 m above the window head, stretched to the window width + 0.2 m",
     )
     fit_scale: tuple[float, float, float] | None = Field(
-        default=None, description="set by the solver\nstretch along the asset's own x, y, z to fit its opening"
+        default=None, description="set by the solver: x, y, z stretch to fit its opening"
     )
     ifc_guid: str | None = Field(default=None, description="GlobalId of the IFC element this object came from")
     screen: Screen | None = Field(
@@ -1108,7 +1108,7 @@ class SceneSpec(BaseModel):
     photo_aisle: PhotoAisle | None = Field(default=None, description="the aisle width measured in a photo "
                                            "(measure_photo aisle_pair): the usability widths follow it")
     render: RenderSpec = Field(default_factory=RenderSpec, description="renderer settings written into the USD")
-    actors: bool | None = None
+    actors: bool | None = Field(default=None, description="Opt-in: for seat")
     assumptions: list[Assumption] = Field(default_factory=list,
                                           description="decisions shown before generating: given (指示どおり) or guessed (推測)")
     requirements: list[Requirement] = Field(default_factory=list,
