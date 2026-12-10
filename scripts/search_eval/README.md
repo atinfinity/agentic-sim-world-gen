@@ -8,12 +8,12 @@ python scripts/search_eval/score_a2.py --per-query  # A (before) vs A2 (candidat
 ```
 
 A2 = A after the candidate filtering (head noun must name the asset, weak hits dropped when a good one exists).
-`PYTHONPATH=src python scripts/search_eval/run_a2.py` re-runs it (network) into `data/runs_a2.json`.
+`PYTHONPATH=src python scripts/search_eval/run_a2.py` re-runs it (offline with the default sources) into `data/runs_a2.json`.
 `data/grades_a2.json` grades the 14 A2 top-5 hits nobody had judged (all 0, from name + caption, not blind).
-`PYTHONPATH=src python scripts/search_eval/run_size.py` (network) compares the pipeline without and with the typical-size
+`PYTHONPATH=src python scripts/search_eval/run_size.py` (offline with the default sources) compares the pipeline without and with the typical-size
 size ranges (`assets/sizes.py`) on one memoized search per query; `data/grades_size.json` grades the 20 top-5 hits of
 either run nobody had judged (from name + caption, not blind).
-`PYTHONPATH=src python scripts/search_eval/run_image.py` (network, the `taste` extra and SigLIP2 in the HF cache, CPU)
+`PYTHONPATH=src python scripts/search_eval/run_image.py` (the `taste` extra and SigLIP2 in the HF cache, CPU; network only for thumbnails not yet embedded)
 marks candidates weak when their thumbnail is unlike the query text and writes `data/runs_image.json`;
 `python scripts/search_eval/score_image.py [--per-query abs:0.08]` scores it offline. `data/grades_image.json` grades the 47
 top-5 hits nobody had judged (from name + caption, not blind).
@@ -25,7 +25,7 @@ space are left out.
 
 ```bash
 python scripts/search_eval/choices.py collect ~/agentic_sim_world_gen_scenes out [--prefs ~/.config/agentic-sim-world-gen/preferences.json]
-PYTHONPATH=src python scripts/search_eval/choices.py score          # where each chosen asset ranks now (network)
+PYTHONPATH=src python scripts/search_eval/choices.py score          # where each chosen asset ranks now (offline with the default sources)
 PYTHONPATH=src python scripts/search_eval/choices.py score --grid   # rerank.WEIGHTS one at a time, plus P@1 on the 35
 ```
 
@@ -48,7 +48,7 @@ Systems
 - F: NVIDIA's public USD Search (Isaac Sim 6.2 content), run once before the official index (#126). Its script was removed with the unofficial API; the saved runs and grades stay.
 - `*_ja`: the Japanese query without translation.
 
-Re-running from scratch (needs network, a GPU for `embed.py`, and `torch transformers` in a separate venv — not the project
+Re-running from scratch (needs network to download the thumbnails and the models, a GPU for `embed.py`, and `torch transformers` in a separate venv — not the project
 venv, not Isaac Sim's Python). `E` is a work directory holding `queries.json` (the corpus is the shipped
 SimReady index plus the Isaac index):
 

@@ -1,8 +1,8 @@
 """Mark candidates whose thumbnail looks unlike the query (SigLIP2 image-text similarity) as weak, and see
 whether the list gets cleaner. The 35 queries are searched once (memoized) and the image check only re-marks weak,
 the rest of the pipeline (`service._find_candidates`: drop weak when a good match exists, size / place order) is
-unchanged. Graded with the committed grades (+ grades_a2 / grades_size). Needs network and the `taste` extra with
-the SigLIP2 model in the Hugging Face cache (run on the Ubuntu machine, CPU):
+unchanged. Graded with the committed grades (+ grades_a2 / grades_size). Needs the `taste` extra with
+the SigLIP2 model in the Hugging Face cache, and network to fetch the thumbnails not yet embedded in the taste cache (run on the Ubuntu machine, CPU):
 
     PYTHONPATH=src python scripts/search_eval/run_image.py [out.json]
 

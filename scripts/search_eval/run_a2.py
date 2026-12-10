@@ -1,5 +1,5 @@
 """A2 = A with the query rules: the head noun must name the asset, and weak hits are dropped when a good one exists.
-Writes data/runs_a2.json {qid: {"names": [...], "matched": [...], "substitute": bool}} (needs network).
+Writes data/runs_a2.json {qid: {"names": [...], "matched": [...], "substitute": bool}} (offline with the default sources).
 
     PYTHONPATH=src python scripts/search_eval/run_a2.py
 """
