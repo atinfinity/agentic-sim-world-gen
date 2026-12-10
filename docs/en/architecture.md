@@ -561,6 +561,7 @@ The worker closes the stage after each job and reloads the layers of that job's 
 - `nav_map(isaac=true)` (`nav_map.py`): makes a navigation map with Isaac Sim's Occupancy Map.
 - `front_views.py` and `render_view.py` do not shoot after a fixed number of frames. They shoot again every 20 frames and stop when two shots in a row look the same (`view.capture_settled`, at most 900 frames), so a model whose shaders are still compiling is not missing from the picture.
 
+- `check_people.py`: walks one person to each `seat` of a scene made with `actors`, sits them down and counts what goes wrong. It runs one child process per seat (the behavior core aborts on a second seat in one process; `--together` sends everybody at once). The counting is `agentic_sim_world_gen.people_check` (pure functions, no Isaac needed): sideways slide (speed across the body heading above 0.25 m/s, smoothed over 0.2 s), lateral jumps between sit and seated (above 0.15 m in one frame; the walk's largest step is only reported as `walk_max_lateral_step`), and rigid furniture that moved (above 0.1 mm per frame). The exit code is 1 only for an error (failed child, missing report, error row); a seat that did not sit still exits 0, so read the status column.
 Like check, all of these run with Isaac Sim's Python.
 
 ### Synthetic data (SDG)

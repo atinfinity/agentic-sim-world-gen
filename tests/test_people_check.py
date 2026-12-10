@@ -1,0 +1,158 @@
+"""people_check: counting sideslip, jumps and furniture motion on synthetic tracks: offline."""
+from __future__ import annotations
+
+import math
+
+from agentic_sim_world_gen import people_check as pc
+
+FPS = 60.0
+
+
+def straight(n=120, speed=1.2):
+    return [(speed * i / FPS, 0.0) for i in range(n)]
+
+
+def test_clean_walk_has_nothing():
+    r = pc.count_motion(straight(), FPS)
+    assert r["sideslip_frames"] == 0 and r["jumps"] == 0
+
+
+def test_sideslip_counted():
+    tr = straight()
+    # drift sideways at 0.5 m/s for frames 60..89 (the body faces +x): 30 steps, one run
+    out = []
+    y = 0.0
+    for i, (x, _) in enumerate(tr):
+        if 60 <= i < 90:
+            y += 0.5 / FPS
+        out.append((x, y))
+    r = pc.count_motion(out, FPS, yaw=[0.0] * len(out))
+    assert 28 <= r["sideslip_frames"] <= 32 and r["sideslip_runs"] == 1 and r["jumps"] == 0  # smoothed: +-1 frame
+    assert 0.45 < r["max_lateral_speed"] < 0.55
+
+
+def test_jump_counted():
+    out = [(x, y + (0.3 if i >= 70 else 0.0)) for i, (x, y) in enumerate(straight())]
+    r = pc.count_motion(out, FPS, yaw=[0.0] * len(out))
+    assert r["jumps"] == 1 and r["jump_list"][0]["frame"] == 70
+    assert r["jump_list"][0]["lateral"] > 0.15
+    assert r["sideslip_frames"] > 0  # 0.3 m in one frame is also a fast sideslip (smoothed over the window)
+
+
+def test_jump_after_standing_still():
+    out = [(0.0, 0.0)] * 30 + [(0.0, 0.3)] * 10
+    r = pc.count_motion(out, FPS, seat_yaw=0.0)
+    assert r["jumps"] == 1 and r["jump_list"][0]["frame"] == 30
+
+
+def test_jump_boundary():
+    def run(step):
+        return pc.count_motion([(0.01 * i, 0.0) for i in range(30)] + [(0.29, step)], FPS, seat_yaw=0.0,
+                               slide_speed=1e9)["jumps"]
+    assert run(0.14) == 0
+    assert run(0.16) == 1
+
+
+def test_turn_is_not_sideslip():
+    r, w, n = 0.5, 1.2 / 0.5, 200  # 1.2 m/s on a circle of 0.5 m, body facing the way it goes
+    pts = [(r * math.sin(w * i / FPS), r * (1 - math.cos(w * i / FPS))) for i in range(n)]
+    yaw = [w * i / FPS for i in range(n)]
+    res = pc.count_motion(pts, FPS, yaw=yaw)
+    assert res["sideslip_frames"] == 0 and res["jumps"] == 0
+
+
+def test_slide_against_facing_counted():
+    # facing +x but sliding straight along +y at 0.5 m/s for 20 steps
+    tr = [(0.0, 0.5 * max(0, min(i, 40) - 20) / FPS) for i in range(60)]
+    r = pc.count_motion(tr, FPS, yaw=[0.0] * 60)
+    assert 18 <= r["sideslip_frames"] <= 22 and r["sideslip_runs"] == 1
+
+
+def test_slide_boundary_and_override():
+    def run(speed, **kw):  # constant sideways drift over the whole track: every frame has this speed
+        tr = [(0.02 * i, i * speed / FPS) for i in range(40)]
+        return pc.count_motion(tr, FPS, yaw=[0.0] * 40, **kw)["sideslip_frames"]
+    assert run(0.1) == 0
+    assert run(0.24) == 0
+    assert run(0.26) == 39  # steps 1..39
+    assert run(0.4) == 39
+    assert run(0.4, slide_speed=1.0) == 0
+
+
+def test_hip_sway_is_not_sideslip():
+    # walking at 1.2 m/s along +x with the hips swaying sideways 0.03 m amplitude at 1 Hz
+    out = [(1.2 * i / FPS, 0.03 * math.sin(2 * math.pi * i / FPS)) for i in range(240)]
+    r = pc.count_motion(out, FPS, yaw=[0.0] * len(out))
+    assert r["sideslip_frames"] == 0 and r["jumps"] == 0
+
+
+def test_jump_uses_seat_yaw_slide_uses_yaw():
+    # the body faces +x, the seat faces +y; a 0.3 m step along +y is lateral for the body (a jump only if
+    # measured across the body), along the seat's facing: no jump, but a sideslip across the body
+    out = [(0.0, 0.0)] * 30 + [(0.0, 0.3)] * 30
+    both = pc.count_motion(out, FPS, yaw=[0.0] * 60, seat_yaw=math.pi / 2)
+    assert both["jumps"] == 0 and both["sideslip_frames"] > 0
+    body_only = pc.count_motion(out, FPS, yaw=[0.0] * 60)
+    assert body_only["jumps"] == 1
+
+
+def test_furniture_counts_and_fixed_excluded():
+    still = [(1.0, 1.0, 0.4)] * 10
+    moved = [(2.0, 1.0, 0.4)] * 5 + [(2.0, 1.0005, 0.4)] * 5
+    seat = [(0.0, 0.0, 0.4)] + [(0.1, 0.0, 0.4)] * 9
+    r = pc.count_furniture({"table": still, "chair": moved, "bench": seat}, fixed=["bench"])
+    assert r["moved"] == ["chair"] and r["moved_frames"] == 1
+    assert abs(r["max_final_offset"] - 0.0005) < 1e-9
+    assert "bench" not in r["items"]
+
+
+def test_slow_creep_still_listed():
+    creep = [(0.00005 * i, 0.0) for i in range(11)]  # 0.05 mm per frame, 0.5 mm in total
+    r = pc.count_furniture({"a": creep})
+    assert r["moved_frames"] == 0 and r["moved"] == ["a"]
+
+
+def test_furniture_boundary():
+    def run(d, **kw):
+        return pc.count_furniture({"a": [(0.0, 0.0), (d, 0.0)]}, **kw)["moved_frames"]
+    assert run(0.00009) == 0
+    assert run(0.00011) == 1
+    assert run(0.00011, move_tol=0.001) == 0
+
+
+def test_table():
+    t = pc.table([{"seat": "chair1", "status": "SUCCEEDED", "sideslip_frames": 2, "jumps": 1, "moved": ["a"],
+                   "max_final_offset": 0.002}])
+    assert "chair1" in t and "2.0" in t
+
+
+def test_jump_only_in_sit_section():
+    # a big lateral step (0.3 m) while walking (frame 40), a small one (0.05 m) after sit was issued (frame 100)
+    tr = [(0.01 * i, 0.3 if i >= 40 else 0.0) for i in range(150)]
+    tr = [(x, y + (0.05 if i >= 100 else 0.0)) for i, (x, y) in enumerate(tr)]
+    r = pc.count_run(tr, FPS, sit_start=90, yaw=[0.0] * len(tr), seat_yaw=0.0)
+    assert r["jumps"] == 0 and abs(r["max_lateral_step"] - 0.05) < 1e-3
+    assert abs(r["walk_max_lateral_step"] - 0.3) < 1e-3
+    # same track, but the big step is inside the sit section: now it is a jump, reported with whole-track frame
+    r = pc.count_run(tr, FPS, sit_start=30, yaw=[0.0] * len(tr), seat_yaw=0.0)
+    assert r["jumps"] == 1 and r["jump_list"][0]["frame"] == 40
+    # never sat: no sit section, no jumps
+    r = pc.count_run(tr, FPS, sit_start=None, yaw=[0.0] * len(tr), seat_yaw=0.0)
+    assert r["jumps"] == 0 and r["walk_max_lateral_step"] > 0.29
+
+
+def test_pick_spawn_clear_and_nearest_to_center():
+    everywhere = lambda x, y: (x, y)
+    box = (-0.3, -0.3, 0.3, 0.3)  # the centre is inside an object
+    x, y = pc.pick_spawn((0.0, 0.0), everywhere, [box])
+    assert abs(math.hypot(x, y) - 0.9) < 0.3  # nearest grid point 0.6 m or more from the box
+    assert max(box[0] - x, x - box[2], box[1] - y, y - box[3]) >= 0.6
+    assert pc.pick_spawn((0.0, 0.0), everywhere, []) == (0.0, 0.0)
+
+
+def test_pick_spawn_needs_navmesh_and_may_fail():
+    off_mesh = lambda x, y: (x + 1.0, y) if x < 0 else (x, y)  # snapped far = not on the navmesh
+    x, _ = pc.pick_spawn((0.0, 0.0), off_mesh, [])
+    assert x >= 0
+    assert pc.pick_spawn((0.0, 0.0), lambda x, y: None, []) is None
+    assert pc.pick_spawn((0.0, 0.0), lambda x, y: (x, y), [(-100, -100, 100, 100)]) is None
