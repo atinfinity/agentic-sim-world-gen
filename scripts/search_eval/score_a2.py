@@ -14,6 +14,10 @@ D = Path(__file__).parent / "data"
 queries = [q["id"] for q in json.loads((D / "queries.json").read_text())]
 grades = json.loads((D / "grades.json").read_text())
 # A2 top-5 hits that no system had when judging; graded afterwards from name + caption (not blind)
+# Also: 28 SimReady Central assets graded by name only, copying the grade of the same-named Isaac `<name>.usd`
+# (same bbox, mass and Wikidata class in the bundled indexes); not looked at, so not blind
+# Also: 35 top-1 results of the runs before and after the larger card set, graded from the query, caption and size
+# without telling which run they came from (not blind); where grades_image.json has the same pair, the grade matches it
 for q, extra in json.loads((D / "grades_a2.json").read_text()).items():
     grades[q].update(extra)
 runs = {"A": json.loads((D / "runs.json").read_text())["A"]}

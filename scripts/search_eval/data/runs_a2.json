@@ -2,12 +2,32 @@
  "desk": {
   "names": [
    "sm_desk_a01_01.usd",
-   "sm_electrical_main_terminal_a01_01.usd",
-   "sm_facilitySystem_beverageStation_breakArea_a01_01.usd"
+   "metal_office_desk",
+   "desk_a01",
+   "wooden_table_02",
+   "sm_facilitySystem_beverageStation_breakArea_a01_01.usd",
+   "furniture_workbench_standard_e01",
+   "desk_divider_screen",
+   "articulated_desk_lamp"
   ],
   "matched": [
    [
     "'office desk' in class/tags"
+   ],
+   [
+    "'office desk' in class/tags"
+   ],
+   [
+    "card: a standing desk"
+   ],
+   [
+    "card: a desk"
+   ],
+   [
+    "'desk' in tags"
+   ],
+   [
+    "card: a desk"
    ],
    [
     "'desk' in tags"
@@ -20,15 +40,16 @@
  },
  "chair": {
   "names": [
-   "sm_chair_office_fabric_manager_a01_01.usd",
+   "office_chair",
+   "sm_chair_office_fabric_manager_a01_01",
+   "sm_chair_office_amf_black_a01_01",
+   "warehouse_chair_office_amf_black_a01",
    "sm_chair_hospital_b01_01.usd",
    "sm_warehouse_chair_office_amf_black_a01_01.usd",
-   "sm_chair_hospital_b03_01.usd",
-   "sm_chair_office_amf_black_a01_01.usd",
-   "sm_chair_surgical_a01_01.usd",
-   "sm_chair_surgical_b01_01.usd",
    "sm_chair_hospital_b02_01.usd",
-   "sm_chair_patient_mobile_a01_01.usd"
+   "urbanverse_chair_c9335640",
+   "folding_chair",
+   "folding_kneeling_bench"
   ],
   "matched": [
    [
@@ -47,63 +68,66 @@
     "'office chair' in class/tags"
    ],
    [
-    "'chair' in class"
+    "'office chair' in class/tags"
+   ],
+   [
+    "card: a office chair"
    ],
    [
     "'chair' in class"
    ],
    [
-    "'chair' in tags"
+    "'chair' in class"
    ],
    [
-    "'chair' in caption"
+    "'chair' in class"
    ]
   ],
   "substitute": false
  },
  "bookshelf": {
   "names": [
-   "sm_storage_shelf_basic_a01_01.usd",
-   "sm_storage_shelf_basic_b01_01.usd",
-   "sm_shelve_steel_heavyDuty_a06_01.usd",
-   "D00661.usd",
-   "D00092.usd",
-   "sm_rack_bulk_storage_a03_01.usd",
-   "sm_storage_shelf_basic_c01_01.usd",
-   "sm_rack_composition_l05_01.usd",
-   "sm_rack_composition_l08_01.usd",
-   "sm_rack_composition_l03_01.usd"
+   "Shelf_01",
+   "steel_frame_shelves_01",
+   "steel_frame_shelves_02",
+   "wooden_display_shelves_01",
+   "drawer_cabinet",
+   "cabinet_file_d02",
+   "Rack",
+   "storage_shelf_basic_b01",
+   "sm_shelve_steel_heavyDuty_a06_01",
+   "cabinet_file_a02"
   ],
   "matched": [
    [
-    "'shelving unit' in class/tags"
+    "card: a shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a drawer shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a open shelf unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a metal shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a heavy duty steel shelving unit"
    ],
    [
-    "'shelving unit' in class/tags"
+    "card: a bookshelf"
    ]
   ],
   "substitute": false
@@ -111,10 +135,38 @@
  "sofa": {
   "names": [
    "sm_sofa_soft_b02_01.usd",
+   "Sofa_01",
+   "chinese_sofa",
+   "painted_wooden_sofa",
+   "sofa_02",
+   "sofa_03",
+   "vintage_day_bed",
+   "furniture_couch_a01",
    "sm_sofa_soft_b03_01.usd",
    "sm_sofa_soft_b01_01.usd"
   ],
   "matched": [
+   [
+    "card: a two seat sofa"
+   ],
+   [
+    "'sofa' in class"
+   ],
+   [
+    "'sofa' in class"
+   ],
+   [
+    "'sofa' in class"
+   ],
+   [
+    "'sofa' in class"
+   ],
+   [
+    "'sofa' in class"
+   ],
+   [
+    "card: a sofa"
+   ],
    [
     "'couch' in class"
    ],
@@ -129,28 +181,50 @@
  },
  "bed": {
   "names": [
-   "sm_bed_hospital_standard_a01_01.usd"
+   "old_bed_frame",
+   "swing_down_bed_rail"
   ],
   "matched": [
    [
-    "'bed' in class"
+    "card: a single bed"
+   ],
+   [
+    "'bed' in tags"
    ]
   ],
   "substitute": false
  },
  "dining_table": {
   "names": [
-   "sm_table_metal_stainless_a03_01.usd",
-   "sm_table_packing_heavyduty_c01_01.usd",
-   "sm_table_packing_heavyduty_c02_01.usd",
-   "sm_facilitySystem_beverageStation_breakArea_a01_01.usd",
-   "sm_table_deluxe_packing_a01_01.usd",
-   "sm_table_deluxe_packing_a01_01.usd",
-   "sm_Xray_machine_buckyTable_a01_01.usd"
+   "dining_table",
+   "painted_wooden_table",
+   "round_wooden_table_01",
+   "wooden_table_02",
+   "sm_table_metal_stainless_a03_01",
+   "desk_a01",
+   "warehouse_packingTable_heavyDuty_c02",
+   "table_dark_wood_metal_frame",
+   "table_gray_inset_top",
+   "table_ivory_cabriole"
   ],
   "matched": [
    [
-    "'table' in class"
+    "'dining table' in class/tags"
+   ],
+   [
+    "'dining table' in class/tags"
+   ],
+   [
+    "'dining table' in class/tags"
+   ],
+   [
+    "'dining table' in class/tags"
+   ],
+   [
+    "card: a stainless steel prep table"
+   ],
+   [
+    "card: a table"
    ],
    [
     "'table' in class"
@@ -163,24 +237,27 @@
    ],
    [
     "'table' in class"
-   ],
-   [
-    "'table' in class"
-   ],
-   [
-    "'table' in caption"
    ]
   ],
   "substitute": false
  },
  "tv": {
   "names": [
-   "tv_100mrgb95bu.usd",
-   "tv_oled77g6wua.usd",
+   "tv_100mrgb95bu",
+   "tv_oled77g6wua",
    "sm_TV_a01_01.usd",
-   "sm_digitalSystem_displayPanel_wall_a01_01.usd"
+   "Television_01",
+   "television_02",
+   "sm_digitalSystem_displayPanel_wall_a01_01.usd",
+   "digitalSystem_displayPanel_wall_a01"
   ],
   "matched": [
+   [
+    "card: a flat screen tv"
+   ],
+   [
+    "card: a flat screen tv"
+   ],
    [
     "'television' in class"
    ],
@@ -192,22 +269,25 @@
    ],
    [
     "'television' in tags"
+   ],
+   [
+    "card: a tv"
    ]
   ],
   "substitute": false
  },
  "fridge": {
   "names": [
-   "refrigerator.usda",
-   "sm_facilityEquipment_beverageFridge_display_a01_01.usd",
-   "sm_refrigerator_e01_01.usd",
-   "sm_refrigerator_d01_01.usd",
-   "sm_refrigerator_c01_01.usd",
-   "sm_appliance_refrigerator_a01_01.usd",
-   "refrigerator_lrfs28xbs.usd",
-   "sm_refrigerator_a01_01.usd",
-   "refrigerator_lf31s6360s.usd",
-   "sm_refrigerator_f01_01.usd"
+   "refrigerator",
+   "refrigerator_lf31s6360s",
+   "refrigerator_lrfs28xbs",
+   "refrigerator_lf24z6330s",
+   "appliance_refrigerator_a01",
+   "refrigerator_a01",
+   "refrigerator_b01",
+   "refrigerator_c01",
+   "refrigerator_d01",
+   "refrigerator_e01"
   ],
   "matched": [
    [
@@ -245,20 +325,20 @@
  },
  "plant": {
   "names": [
-   "D00378.usd",
-   "D00262.usd",
-   "D00621.usd",
-   "D00377.usd",
-   "D00647.usd",
-   "D00655.usd",
-   "D00456.usd",
-   "D00832.usd",
-   "D00531.usd",
-   "D00267.usd"
+   "Potted Plant",
+   "potted_plant_01",
+   "potted_plant_02",
+   "potted_plant_04",
+   "planter_box_03",
+   "Decorative Plant",
+   "Kitchen Plant",
+   "Plant",
+   "Pot Plant",
+   "Succulent"
   ],
   "matched": [
    [
-    "'potted plant' in class/tags"
+    "card: a potted snake plant"
    ],
    [
     "'potted plant' in class/tags"
@@ -273,54 +353,54 @@
     "'potted plant' in class/tags"
    ],
    [
-    "'potted plant' in class/tags"
+    "card: a potted plant"
    ],
    [
-    "'potted plant' in class/tags"
+    "card: a potted plant"
    ],
    [
-    "'potted plant' in class/tags"
+    "card: a potted snake plant"
    ],
    [
-    "'plant' in tags"
+    "card: a potted plant"
    ],
    [
-    "'plant' in tags"
+    "card: a potted plant"
    ]
   ],
   "substitute": false
  },
  "trash": {
   "names": [
-   "pedal_trash_can.usda",
-   "sm_bin_waste_a04_01.usd",
-   "sm_trashCan_office_gray_a03_01.usd",
-   "sm_bin_waste_a03_01.usd",
-   "sm_wasteManagement_trashCan_roundPlastic_a01_01.usd",
+   "pedal_trash_can",
+   "sm_trashCan_office_beige_a03_01",
+   "sm_trashCan_office_black_a03_01",
+   "sm_trashCan_office_gray_a03_01",
+   "sm_trashCan_wheeled_green_a01_01",
+   "wasteManagement_trashCan_roundPlastic_a01",
+   "1bb0eeaf-0f12-449b-8e18-a21f5c9275ad",
+   "pedal_trash_can",
    "sm_bin_waste_a01_01.usd",
-   "sm_trashCan_office_black_a03_01.usd",
-   "sm_wasteManagement_recyclingBin_multiStream_a01_01.usd",
-   "sm_trashCan_office_beige_a03_01.usd",
-   "sm_bin_waste_a02_01.usd"
+   "sm_wasteManagement_trashCan_roundPlastic_a01_01.usd"
   ],
   "matched": [
    [
     "'trash can' in class/tags"
    ],
    [
-    "'trash can' in class/tags"
+    "card: a trash can"
    ],
    [
-    "'trash can' in class/tags"
+    "card: a trash can"
    ],
    [
-    "'trash can' in class/tags"
+    "card: a office trash can"
    ],
    [
-    "'trash can' in class/tags"
+    "card: a trash can"
    ],
    [
-    "'trash can' in class/tags"
+    "card: a trash can"
    ],
    [
     "'trash can' in class/tags"
@@ -339,21 +419,18 @@
  },
  "lamp": {
   "names": [
-   "desk_lamp.usda",
+   "industrial_pipe_lamp",
+   "desk_lamp_arm_01",
    "sm_lamp_table_bedside_a01_01.usd",
-   "sm_lighting_taskLight_adjustableArmBench_a01_01.usd",
-   "D00261.usd",
-   "sm_lamp_uvc_a01_01.usd",
-   "sm_lamp_ceiling_1m_rectangle_a02_01.usd",
-   "sm_lamp_uvc_b01_01.usd",
-   "sm_lamp_ceiling_50cm_square_a02_01.usd",
-   "sm_lamp_ceiling_1m_rectangle_a01_01.usd",
-   "sm_lamp_ceiling_50cm_square_a01_01.usd"
+   "articulated_desk_lamp",
+   "Decorative Lamp",
+   "Chandelier_02",
+   "desk_lamp",
+   "lighting_taskLight_adjustableArmBench_a01",
+   "lamp_ceiling_1m_rectangle_a02",
+   "fixture_ceilinglamp_a01"
   ],
   "matched": [
-   [
-    "'desk lamp' in class/tags"
-   ],
    [
     "'desk lamp' in class/tags"
    ],
@@ -367,13 +444,16 @@
     "'lamp' in class"
    ],
    [
-    "'lamp' in class"
+    "card: a table lamp"
    ],
    [
-    "'lamp' in class"
+    "card: a lamp"
    ],
    [
-    "'lamp' in class"
+    "'desk lamp' in class/tags"
+   ],
+   [
+    "card: a clamp lamp"
    ],
    [
     "'lamp' in class"
@@ -386,35 +466,71 @@
  },
  "whiteboard": {
   "names": [
-   "D00040.usd",
-   "D00145.usd",
-   "D00583.usd"
+   "65049d79-6758-4386-8644-ffa6ba619843",
+   "workshopSystem_scheduleBoard_service_a01",
+   "misc_boards_wooden_a01",
+   "Bamboo Steamer Board Wooden Container",
+   "Board Placemat",
+   "D00041 Ceramic Serving Paddle Board",
+   "Board Utensil Holder",
+   "Chopping Board Tray",
+   "Coaster Board",
+   "Cutter Board",
+   "generic_whiteboard_1.8x0.9"
   ],
   "matched": [
    [
-    "'board' in class"
+    "'dry erase board' in class/tags"
+   ],
+   [
+    "card: a whiteboard"
    ],
    [
     "'board' in class"
    ],
    [
     "'board' in tags"
+   ],
+   [
+    "'board' in tags"
+   ],
+   [
+    "'board' in tags"
+   ],
+   [
+    "'board' in tags"
+   ],
+   [
+    "'board' in tags"
+   ],
+   [
+    "'board' in tags"
+   ],
+   [
+    "'board' in tags"
+   ],
+   [
+    "generic whiteboard: a plain board built in compose"
    ]
   ],
   "substitute": false
  },
  "conf_table": {
   "names": [
-   "sm_table_packing_heavyduty_c01_01.usd",
-   "sm_table_metal_stainless_a03_01.usd",
-   "sm_table_packing_heavyduty_c02_01.usd",
-   "sm_facilitySystem_beverageStation_breakArea_a01_01.usd",
-   "sm_table_deluxe_packing_a01_01.usd",
-   "sm_Xray_machine_buckyTable_a01_01.usd"
+   "desk_a01",
+   "warehouse_packingTable_heavyDuty_c02",
+   "table_dark_wood_metal_frame",
+   "table_gray_inset_top",
+   "table_ivory_cabriole",
+   "table_navy_graphic_top",
+   "table_yellow_blue",
+   "sm_desk_a01_01.usd",
+   "sm_fixture_island_a01_01.usd",
+   "metal_office_desk"
   ],
   "matched": [
    [
-    "'table' in class"
+    "card: a table"
    ],
    [
     "'table' in class"
@@ -429,50 +545,58 @@
     "'table' in class"
    ],
    [
-    "'table' in caption"
+    "'table' in class"
+   ],
+   [
+    "'table' in class"
+   ],
+   [
+    "card: a table"
+   ],
+   [
+    "card: a table"
+   ],
+   [
+    "card: a table"
    ]
   ],
   "substitute": false
  },
  "locker": {
   "names": [
+   "sm_storage_locker_double_bench_b01_01",
+   "sm_storage_locker_double_bench_b03_01",
    "sm_facilityFurniture_lockerUnit_multiDoor_a01_01.usd",
-   "sm_storage_locker_double_bench_b01_01.usd",
-   "sm_storage_locker_double_bench_b03_01.usd",
-   "sm_table_bedside_b01_01.usd",
-   "sm_table_bedside_b01_01.usd"
+   "facilityFurniture_lockerUnit_multiDoor_a01"
   ],
   "matched": [
    [
-    "'storage locker' in class/tags"
+    "card: a bench locker"
+   ],
+   [
+    "card: a bench locker"
    ],
    [
     "'storage locker' in class/tags"
    ],
    [
-    "'storage locker' in class/tags"
-   ],
-   [
-    "'locker' in tags"
-   ],
-   [
-    "'locker' in tags"
+    "card: a multi door locker"
    ]
   ],
   "substitute": false
  },
  "filing": {
   "names": [
-   "sm_cabinet_file_d04_01.usd",
-   "sm_cabinet_file_d01_01.usd",
+   "sm_cabinet_file_a04_01.usd",
    "sm_cabinet_file_c04_01.usd",
    "sm_cabinet_file_a01_01.usd",
    "sm_cabinet_file_a02_01.usd",
+   "sm_cabinet_file_d01_01.usd",
+   "sm_cabinet_file_a03_01.usd",
    "sm_cabinet_file_b01_01.usd",
-   "sm_cabinet_file_c03_01.usd",
    "sm_cabinet_file_b02_01.usd",
-   "sm_cabinet_file_c01_01.usd",
-   "sm_cabinet_file_a03_01.usd"
+   "sm_cabinet_file_c03_01.usd",
+   "sm_cabinet_file_b03_01.usd"
   ],
   "matched": [
    [
@@ -510,16 +634,16 @@
  },
  "monitor": {
   "names": [
-   "sm_computer_monitor_office_a01_01.usd",
-   "sm_panel_control_surgery_room_a01_01.usd",
-   "monitor_27gx790a.usd",
-   "sm_monitor_c02_01.usd",
-   "sm_monitor_b01_01.usd",
-   "monitor_45gx950a.usd",
-   "sm_monitor_c03_01.usd",
+   "monitor_27gx790a",
+   "monitor_45gx950a",
+   "monitor_c01",
+   "monitor_c02",
+   "monitor_c03",
    "sm_monitor_c01_01.usd",
-   "sm_monitor_a03_01.usd",
-   "sm_monitor_a02_01.usd"
+   "sm_monitor_c03_01.usd",
+   "sm_monitor_b01_01.usd",
+   "sm_monitor_c02_01.usd",
+   "wall_outlet_plug_set"
   ],
   "matched": [
    [
@@ -550,50 +674,86 @@
     "'computer monitor' in class/tags"
    ],
    [
-    "'computer monitor' in class/tags"
+    "card: a electrical outlet display"
    ]
   ],
   "substitute": false
  },
  "laptop": {
   "names": [
-   "laptop_16z90tl.usd"
+   "laptop_16z90tl",
+   "laptop_computer",
+   "sm_computer_keyboard_a01_01",
+   "sm_computer_mouse_office_b01_01",
+   "sm_computer_printer_barcode_a01_01",
+   "sm_computer_printer_office_a01_01",
+   "warehouse_computer_keyboard_a01",
+   "classic_laptop",
+   "server_drive_carrier",
+   "server_pcie_riser"
   ],
   "matched": [
    [
+    "card: a laptop computer"
+   ],
+   [
     "'laptop' in class"
+   ],
+   [
+    "'computer' in tags"
+   ],
+   [
+    "'computer' in tags"
+   ],
+   [
+    "'computer' in tags"
+   ],
+   [
+    "'computer' in tags"
+   ],
+   [
+    "'computer' in tags"
+   ],
+   [
+    "'laptop' in class"
+   ],
+   [
+    "'computer' in class"
+   ],
+   [
+    "'computer' in class"
    ]
   ],
   "substitute": false
  },
  "mug": {
   "names": [
+   "food_beverage_coffeeCup_a03",
+   "food_beverage_coffeeCup_e01",
+   "food_beverage_coffeeCup_f01",
+   "food_beverage_coffeeCup_g01",
+   "food_beverage_coffeeCup_k01",
+   "sm_food_beverage_coffeeCup_a01_01.usd",
+   "sm_food_beverage_coffeeCup_a02_01.usd",
+   "sm_dishware_cup_tea_a01_01.usd",
    "sm_food_beverage_coffeeCup_a03_01.usd",
-   "sm_kitchenware_mug_b01_01.usd",
-   "sm_food_beverage_coffeeCup_f01_01.usd",
-   "D00160.usd",
-   "sm_food_beverage_coffeeCup_e01_01.usd",
-   "D00223.usd",
-   "sm_kitchenware_mug_h01_01.usd",
-   "sm_food_beverage_coffeeCup_d01_01.usd",
-   "sm_consumable_cup_paper_a01_01.usd",
-   "sm_kitchenware_mug_e01_01.usd"
+   "sm_food_beverage_coffeeCup_b01_01.usd"
   ],
   "matched": [
    [
-    "'coffee cup' in class/tags"
+    "card: a takeaway coffee cup"
+   ],
+   [
+    "card: a paper cup"
+   ],
+   [
+    "card: a takeaway coffee cup"
    ],
    [
     "'coffee cup' in class/tags"
    ],
    [
-    "'coffee cup' in class/tags"
-   ],
-   [
-    "'coffee cup' in class/tags"
-   ],
-   [
-    "'coffee cup' in class/tags"
+    "card: a takeaway coffee cup"
    ],
    [
     "'coffee cup' in class/tags"
@@ -615,63 +775,63 @@
  },
  "pallet": {
   "names": [
-   "pallet.usda",
-   "sm_pallet_block_a07_01.usd",
-   "sm_pallet_collar_wood_a06_01.usd",
-   "sm_pallet_b01_01.usd",
-   "sm_pallet_b03_01.usd",
-   "sm_pallet_wood_recycled_a05_01.usd",
-   "sm_pallet_block_b02_01.usd",
-   "sm_pallet_block_a09_01.usd",
-   "sm_pallet_block_a04_01.usd",
-   "sm_pallet_block_b03_01.usd"
+   "sm_pallet_drum_wood_recycled_a05_01.usd",
+   "pallet",
+   "sm_pallet_block_a09_01",
+   "sm_pallet_b01_01",
+   "sm_pallet_block_b02_01",
+   "sm_pallet_b03_01",
+   "sm_pallet_block_b03_01",
+   "sm_pallet_block_a04_01",
+   "sm_pallet_collar_wood_a06_01",
+   "sm_pallet_block_a07_01"
   ],
   "matched": [
    [
     "'shipping pallet' in class/tags"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ],
    [
-    "'shipping pallet' in class/tags"
+    "card: a wooden pallet"
    ]
   ],
   "substitute": false
  },
  "cardboard": {
   "names": [
-   "sm_box_cardboard_b02_01.usd",
-   "shipping_box.usda",
-   "sm_box_cardboard_large_b02_01.usd",
-   "sm_box_flat_a06_01.usd",
-   "sm_box_cardboard_b01_01.usd",
-   "sm_box_printer_a10_01.usd",
-   "sm_box_cardboard_large_b01_01.usd",
-   "sm_box_cardboard_d02_01.usd",
-   "sm_box_cardboard_a01_01.usd",
-   "D00927.usd"
+   "cardboard_box_HTP2AJ6HXJ",
+   "shipping_box",
+   "cardboard_box",
+   "sm_box_cardboard_b01_01",
+   "sm_box_cardboard_b02_01",
+   "urbanverse_parcels_707147fb",
+   "sm_box_cardboard_d02_01",
+   "urbanverse_parcels_73f58862",
+   "sm_box_cardboard_large_b01_01",
+   "urbanverse_parcels_761d50df"
   ],
   "matched": [
    [
@@ -681,7 +841,7 @@
     "'cardboard box' in class/tags"
    ],
    [
-    "'cardboard box' in class/tags"
+    "card: a cardboard box"
    ],
    [
     "'cardboard box' in class/tags"
@@ -709,44 +869,44 @@
  },
  "rack": {
   "names": [
-   "sm_rack_f04_01.usd",
-   "sm_rack_composition_l04_01.usd",
    "sm_storage_shelf_basic_c01_01.usd",
-   "sm_rack_composition_l06_01.usd",
-   "sm_rack_composition_l04_01.usd",
-   "sm_rack_f04_01.usd",
-   "sm_storage_shelf_basic_c01_01.usd",
-   "sm_rack_large_empty_a01_01.usd",
-   "sm_rack_composition_a05_01.usd",
-   "sm_storage_tire_rack_d01_01.usd"
+   "sm_rack_composition_a05_01",
+   "sm_rack_l16_01",
+   "storage_tire_rack_d01",
+   "sm_rack_long_empty_a01_01",
+   "storage_shelf_basic_a01",
+   "storage_shelf_basic_b01",
+   "storage_shelf_basic_c01",
+   "storage_tire_rack_a01",
+   "sm_rack_h3m_s01_01.usd"
   ],
   "matched": [
    [
     "'warehouse rack' in class/tags"
    ],
    [
-    "'warehouse rack' in class/tags"
+    "card: a warehouse rack"
    ],
    [
-    "'warehouse rack' in class/tags"
+    "card: a warehouse rack"
    ],
    [
-    "'warehouse rack' in class/tags"
+    "card: a storage rack"
    ],
    [
-    "'warehouse rack' in class/tags"
+    "card: a warehouse rack"
    ],
    [
-    "'warehouse rack' in class/tags"
+    "card: a storage rack"
    ],
    [
-    "'warehouse rack' in class/tags"
+    "card: a storage rack"
    ],
    [
-    "'storage rack' in class/tags"
+    "card: a storage rack"
    ],
    [
-    "'storage rack' in class/tags"
+    "card: a tire rack"
    ],
    [
     "'storage rack' in class/tags"
@@ -756,16 +916,16 @@
  },
  "hand_truck": {
   "names": [
-   "sm_handTruck_convertible_steel_orange_a01_01.usd",
-   "sm_handTruck_convertible_steel_red_a01_01.usd",
+   "handtruck",
+   "sm_handTruck_convertible_aluminum_a02_01",
+   "sm_handTruck_convertible_aluminum_a04_01",
+   "folding_hand_truck",
+   "hand_truck",
    "sm_handTruck_convertible_aluminum_a02_01.usd",
    "sm_handTruck_convertible_aluminum_a04_01.usd",
-   "sm_vehicleSupport_hydraulic_rolling_platform_b01_01.usd",
-   "sm_handTruck_convertible_aluminum_a02_01.usd",
-   "sm_handTruck_convertible_aluminum_a04_01.usd",
-   "sm_cart_computer_a01_01.usd",
-   "sm_trolley_instrument_b03_01.usd",
-   "sm_vehicleSupport_rolling_dolly_b01_01.usd"
+   "utility_cart",
+   "workshop_trolley_fetra_2436",
+   "oil_drain_cart"
   ],
   "matched": [
    [
@@ -793,54 +953,54 @@
     "'cart' in class"
    ],
    [
-    "'cart' in class"
+    "'trolley' in class"
    ],
    [
-    "'dolly' in class"
+    "'cart' in class"
    ]
   ],
   "substitute": false
  },
  "forklift": {
   "names": [
-   "sm_vehicle_forklift_red_c01_01.usd",
-   "sm_vehicleSupport_hydraulic_rolling_platform_b01_01.usd",
    "sm_vehicle_forklift_blue_c01_01.usd",
-   "sm_vehicle_forklift_orange_a01_01.usd",
-   "sm_vehicle_forklift_red_b01_01.usd",
-   "sm_vehicle_forklift_blue_a01_01.usd",
-   "sm_pallet_rough_black_a03_01.usd",
-   "S_ForkliftFork.usd",
    "forklift.usd",
-   "sm_consumable_antifreeze_diesel_engine_a01_01.usd"
+   "sm_vehicle_forklift_blue_a01_01.usd",
+   "sm_tiltTruck_gray_a05_01",
+   "sm_tiltTruck_red_a04_01",
+   "vehicle_forklift_blue_c01",
+   "sm_vehicle_forklift_red_b01_01",
+   "sm_vehicle_forklift_red_c01_01",
+   "sm_vehicle_forklift_orange_a01_01",
+   "sm_tiltTruck_gray_a01_01"
   ],
   "matched": [
    [
     "'lift truck' in class/tags"
    ],
    [
-    "'lift truck' in class/tags"
-   ],
-   [
-    "'lift truck' in class/tags"
-   ],
-   [
-    "'lift truck' in class/tags"
+    "card: a lift truck"
    ],
    [
     "'forklift' in class"
    ],
    [
+    "'truck' in tags"
+   ],
+   [
+    "'truck' in tags"
+   ],
+   [
+    "card: a forklift truck"
+   ],
+   [
+    "card: a lift truck"
+   ],
+   [
+    "card: a forklift truck"
+   ],
+   [
     "'forklift' in class"
-   ],
-   [
-    "'forklift' in tags"
-   ],
-   [
-    "'forklift' in tags"
-   ],
-   [
-    "'forklift' in tags"
    ],
    [
     "'truck' in tags"
@@ -850,12 +1010,44 @@
  },
  "cone": {
   "names": [
-   "sm_sign_wetFloor_a02_01.usd",
+   "safety_cone",
+   "traffic_cone",
+   "urbanverse_traffic_cone_324b2ca5",
+   "urbanverse_traffic_cone_34b54bf0",
+   "urbanverse_traffic_cone_4b6cd674",
+   "urbanverse_traffic_cone_5f3e10bc",
+   "urbanverse_traffic_cone_c43287d1",
+   "urbanverse_traffic_cone_ddba7dbb",
+   "construction_trafficCone_doubleBand_b01",
    "sm_sign_floor_movable_a01_01.usd"
   ],
   "matched": [
    [
-    "'safety cone' in class/tags"
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
+   ],
+   [
+    "'traffic cone' in class/tags"
    ],
    [
     "'safety cone' in class/tags"
@@ -865,110 +1057,118 @@
  },
  "bin": {
   "names": [
-   "D00814.usd",
-   "D00731.usd",
-   "D00443.usd",
-   "small_KLT.usd",
-   "small_KLT_visual.usd",
-   "small_KLT_visual_collision.usd",
-   "sm_crate_gray_a14_01.usd",
-   "sm_crate_plywood_b02_01.usd",
-   "sm_crate_plywood_b06_01.usd",
-   "sm_crate_white_a01_01.usd"
+   "plastic_container",
+   "sm_container_black_c04_01",
+   "sm_container_glossy_black_c04_01",
+   "sm_container_white_c04_01",
+   "sm_crate_blue_a08_01.usd",
+   "sm_crate_black_a02_01.usd",
+   "sm_crate_blue_a02_01.usd",
+   "sm_crate_orange_a20_01.usd",
+   "sm_crate_red_a19_01.usd",
+   "sm_crate_yellow_a01_01.usd"
   ],
   "matched": [
    [
-    "'bin' in class"
+    "card: a plastic storage bin"
    ],
    [
-    "'bin' in class"
+    "card: a storage bin"
    ],
    [
-    "'bin' in class"
+    "card: a storage bin"
    ],
    [
-    "'klt bin' in class/tags"
+    "card: a storage bin"
    ],
    [
-    "'klt bin' in class/tags"
+    "'storage bin' in class/tags"
    ],
    [
-    "'klt bin' in class/tags"
+    "'storage bin' in class/tags"
    ],
    [
-    "'crate' in class"
+    "'storage bin' in class/tags"
    ],
    [
-    "'crate' in class"
+    "'storage bin' in class/tags"
    ],
    [
-    "'crate' in class"
+    "'storage bin' in class/tags"
    ],
    [
-    "'crate' in class"
+    "'storage bin' in class/tags"
    ]
   ],
   "substitute": false
  },
  "barrel": {
   "names": [
-   "sm_waste_recycling_container_c01_01.usd",
-   "sm_drum_plastic_natural_a05_01.usd",
-   "sm_drum_plastic_black_a05_01.usd",
-   "sm_drum_plastic_natural_a04_01.usd",
-   "sm_drum_plastic_blue_a04_01.usd",
-   "sm_drum_fiber_a04_01.usd",
-   "sm_drum_plastic_blue_a02_01.usd",
-   "sm_drum_plastic_nesting_a02_01.usd",
-   "sm_drum_plastic_blue_a03_01.usd",
-   "sm_drum_plastic_blue_a01_01.usd"
+   "sm_drum_plastic_black_a05_01",
+   "sm_drum_steel_a01_01",
+   "sm_drum_plastic_natural_a04_01",
+   "sm_drum_steel_a02_01",
+   "sm_drum_plastic_natural_a05_01",
+   "barrel_03",
+   "Barrel_02",
+   "waste_recycling_container_c01",
+   "steel_drum",
+   "wine_barrel_01"
   ],
   "matched": [
    [
-    "'steel barrel' in class/tags"
+    "card: a barrel"
    ],
    [
-    "'barrel' in tags"
+    "card: a barrel"
    ],
    [
-    "'barrel' in tags"
+    "card: a barrel"
    ],
    [
-    "'barrel' in tags"
+    "card: a barrel"
    ],
    [
-    "'barrel' in tags"
+    "card: a barrel"
    ],
    [
-    "'barrel' in tags"
+    "card: a steel drum"
    ],
    [
-    "'barrel' in tags"
+    "'barrel' in class"
    ],
    [
-    "'barrel' in tags"
+    "card: a steel drum"
    ],
    [
-    "'barrel' in tags"
+    "'drum' in class"
    ],
    [
-    "'barrel' in tags"
+    "'barrel' in class"
    ]
   ],
   "substitute": false
  },
  "fire_ext": {
   "names": [
+   "fire_extinguisher",
+   "sm_fireExtinguisher_abc_a03_01",
+   "fireProtection_extinguisher_portable_a01",
+   "fireProtection_extinguisher_portable_b01",
+   "tools_fireExtinguisher_CO2_a01",
+   "tools_fireExtinguisher_powder_a01",
    "sm_fireProtection_extinguisher_portable_a01_01.usd",
    "sm_fireProtection_extinguisher_portable_b01_01.usd",
-   "sm_tools_fireExtinguisher_powder_a01_01.usd",
-   "sm_tools_fireExtinguisher_CO2_a01_01.usd",
-   "sm_fireExtinguisher_abc_a03_01.usd",
-   "sm_fireExtinguisher_stand_a01_01.usd",
-   "sm_fireProtection_suppressionCylinder_fixed_a01_01.usd",
-   "sm_fireProtection_suppressionCylinder_fixed_b01_01.usd"
+   "korean_fire_extinguisher_01",
+   "sm_fireProtection_suppressionCylinder_fixed_a01_01.usd"
   ],
   "matched": [
+   [
+    "'fire extinguisher' in class/tags"
+   ],
+   [
+    "'fire extinguisher' in class/tags"
+   ],
    [
     "'fire extinguisher' in class/tags"
    ],
@@ -998,82 +1198,70 @@
  },
  "hosp_bed": {
   "names": [
-   "sm_bed_hospital_standard_a01_01.usd"
+   "swing_down_bed_rail"
   ],
   "matched": [
    [
-    "'hospital bed' in class/tags"
+    "'bed' in tags"
    ]
   ],
   "substitute": false
  },
  "wheelchair": {
   "names": [
-   "sm_sign_hospital_sidewall_a02_01.usd",
-   "sm_chair_patient_mobile_a01_01.usd",
-   "sm_chair_surgical_b01_01.usd",
-   "sm_serviceTool_oil_pan_a01_01.usd",
-   "D00503.usd",
-   "sm_trolley_instrument_b03_01.usd",
-   "sm_cart_mobile_c01_01.usd",
-   "sm_chair_surgical_a01_01.usd",
-   "sm_stool_mobile_padded_vinyl_a01_01.usd",
-   "sm_trolley_instrument_b02_01.usd"
+   "manual_wheelchair",
+   "wheelchair_01"
   ],
   "matched": [
-   [],
-   [],
-   [],
-   [],
-   [],
-   [],
-   [],
-   [],
-   [],
-   []
+   [
+    "'wheelchair' in class"
+   ],
+   [
+    "'wheelchair' in class"
+   ]
   ],
-  "substitute": true
+  "substitute": false
  },
  "shelf_retail": {
   "names": [
-   "sm_rack_f04_01.usd",
-   "sm_rack_composition_l07_01.usd",
-   "sm_rack_composition_l06_01.usd",
-   "sm_shelve_steel_heavyDuty_a06_01.usd",
-   "sm_rack_l16_01.usd",
-   "sm_rack_composition_l04_01.usd",
-   "sm_rack_composition_l10_01.usd",
-   "sm_rack_composition_l03_01.usd",
-   "sm_rack_f10_01.usd",
-   "sm_rack_composition_l08_01.usd"
+   "gondola_shelf",
+   "cabinet_file_a02",
+   "sm_rack_l16_01",
+   "sm_rack_composition_a05_01",
+   "sm_rack_composition_l03_01",
+   "storage_shelf_basic_c01",
+   "rack_composition_l07",
+   "sm_rack_f04_01",
+   "sm_rack_f10_01",
+   "sm_rack_composition_a04_01.usd"
   ],
   "matched": [
    [
-    "'shelf' in class"
+    "card: a store shelf"
+   ],
+   [
+    "card: a shelf"
+   ],
+   [
+    "card: a shelf"
+   ],
+   [
+    "card: a shelf"
+   ],
+   [
+    "card: a shelf"
    ],
    [
     "'shelf' in class"
    ],
    [
-    "'shelf' in class"
+    "card: a shelf"
    ],
    [
-    "'shelf' in class"
+    "card: a shelf"
    ],
    [
-    "'shelf' in class"
-   ],
-   [
-    "'shelf' in class"
-   ],
-   [
-    "'shelf' in class"
-   ],
-   [
-    "'shelf' in class"
-   ],
-   [
-    "'shelf' in class"
+    "card: a shelf"
    ],
    [
     "'shelf' in class"
@@ -1083,16 +1271,16 @@
  },
  "bench": {
   "names": [
-   "gate_seating.usda",
-   "sm_testingTool_brake_test_benches_a01_01.usd",
-   "sm_storage_locker_double_bench_b01_01.usd",
-   "sm_storage_locker_double_bench_b03_01.usd",
-   "sm_furniture_workbench_standard_e01_01.usd",
-   "sm_table_packing_heavyduty_c02_01.usd",
-   "sm_furniture_workbench_standard_d01_01.usd",
-   "sm_table_packing_heavyduty_c01_01.usd",
-   "sm_testingTool_brake_testing_station_b01_01.usd",
-   "sm_testingTool_brake_testing_station_a01_01.usd"
+   "urbanverse_bench_82cadef8",
+   "urbanverse_bench_2eec0b2d",
+   "urbanverse_bench_2ba35573",
+   "urbanverse_bench_4ae7c7c3",
+   "urbanverse_bench_531b7f9d",
+   "urbanverse_bench_7d54260d",
+   "urbanverse_bench_84426d65",
+   "urbanverse_bench_89293f60",
+   "urbanverse_bench_94344063",
+   "urbanverse_bench_afb45c7c"
   ],
   "matched": [
    [
@@ -1102,57 +1290,57 @@
     "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ],
    [
-    "'bench' in tags"
+    "'bench' in class"
    ]
   ],
   "substitute": false
  },
  "car": {
   "names": [
-   "sm_bodyPart_bumper_rear_c01_01.usd",
-   "sm_bodyPart_car_side_mirror_a01_01.usd",
-   "sm_bodyPart_boot_lid_a01_01.usd",
-   "sm_steeringSystem_steering_wheel_d01_01.usd",
-   "sm_bodyPart_hood_d01_01.usd",
-   "sm_bodyPart_bumper_front_c01_01.usd",
-   "sm_bodyPart_spoiler_a01_01.usd",
-   "sm_bodyPart_tailLight_a01_01.usd",
-   "sm_steeringSystem_steering_wheel_e01_01.usd",
-   "sm_steeringSystem_steering_wheel_f01_01.usd"
+   "urbanverse_hatchback_car_10ffc9f5",
+   "covered_car",
+   "sm_carFrame_car_frame_assembled_a01_01.usd",
+   "model_car_F2GTZSZVQH",
+   "bodyPart_car_side_mirror_b01",
+   "bodyPart_car_side_mirror_c01",
+   "bodyPart_car_view_mirror_a01",
+   "bodyPart_car_view_mirror_b01",
+   "bodyPart_door_assembled_c01",
+   "bodyPart_door_front_a01"
   ],
   "matched": [
    [
-    "'car' in tags"
+    "'car' in class"
    ],
    [
-    "'car' in tags"
+    "'car' in class"
    ],
    [
-    "'car' in tags"
+    "'sedan' in tags"
    ],
    [
-    "'car' in tags"
+    "'car' in class"
    ],
    [
     "'car' in tags"
@@ -1177,63 +1365,63 @@
  },
  "server_rack": {
   "names": [
-   "gb300.usda",
-   "sm_rack_composition_a05_01.usd",
-   "sm_rack_composition_a04_01.usd",
-   "sm_rack_f10_01.usd",
-   "sm_rack_large_empty_a02_01.usd",
-   "sm_rack_composition_a08_01.usd",
-   "sm_rack_long_empty_a01_01.usd",
-   "sm_rack_composition_a20_01.usd",
-   "sm_rack_h3m_s02_01.usd",
-   "sm_rack_h3m_s01_01.usd"
+   "wooden_shelving_worn",
+   "steel_frame_shelves_01",
+   "sm_storage_locker_double_bench_b03_01",
+   "sm_cabinet_file_a04_01.usd",
+   "sm_cabinet_file_a02_01.usd",
+   "sm_cabinet_file_a03_01.usd",
+   "sm_cabinet_file_b03_01.usd",
+   "GothicCommode_01",
+   "storageSystem_rack_heavyDuty_d01",
+   "storageSystem_rack_heavyDuty_e01"
   ],
   "matched": [
    [
-    "'server rack' in class/tags"
-   ],
-   [
     "'rack' in class"
    ],
    [
-    "'rack' in class"
+    "card: a rack"
    ],
    [
-    "'rack' in class"
+    "card: a cabinet"
    ],
    [
-    "'rack' in class"
+    "'cabinet' in class"
    ],
    [
-    "'rack' in class"
+    "'cabinet' in class"
    ],
    [
-    "'rack' in class"
+    "'cabinet' in class"
    ],
    [
-    "'rack' in class"
+    "'cabinet' in class"
    ],
    [
-    "'rack' in class"
+    "card: a cabinet"
    ],
    [
-    "'rack' in class"
+    "'rack' in tags"
+   ],
+   [
+    "'rack' in tags"
    ]
   ],
   "substitute": false
  },
  "vending": {
   "names": [
-   "sm_machine_vending_snacksDrinks_a01_01.usd",
-   "sm_machine_coffee_vending_a01_01.usd",
-   "sm_safety_mobileShutoff_a01_01.usd",
-   "sm_safety_mobileShutoff_a02_01.usd",
-   "sm_safety_mobileShutoff_a03_01.usd",
-   "sm_computer_terminal_pos_c01_01.usd",
-   "sm_consumable_air_filter_cylindrical_a01_01.usd",
-   "sm_consumable_antifreeze_coolant_a01_01.usd",
-   "sm_bodyPart_boot_lid_b01_01.usd",
-   "sm_bodyPart_boot_lid_c01_01.usd"
+   "urbanverse_vending_machine_47685551",
+   "machine_coffee_vending_a01",
+   "machine_vending_snacksDrinks_a01",
+   "serviceTool_ac_recharge_recovery_machine_a01",
+   "serviceTool_ac_recharge_recovery_machine_c01",
+   "vehicleSupport_frame_straightening_crane_a01",
+   "coffee_machine_pod",
+   "testingTool_wheel_balancing_machine_a01",
+   "testingTool_wheel_balancing_machine_b01",
+   "sm_serviceTool_used_filter_crusher_a01_01.usd"
   ],
   "matched": [
    [
@@ -1243,7 +1431,7 @@
     "'vending machine' in class/tags"
    ],
    [
-    "'machine' in class"
+    "'vending machine' in class/tags"
    ],
    [
     "'machine' in class"
@@ -1264,18 +1452,23 @@
     "'machine' in tags"
    ],
    [
-    "'machine' in tags"
+    "card: a machine"
    ]
   ],
   "substitute": false
  },
  "microwave": {
   "names": [
-   "microwave_oven.usda",
-   "cooking_mser1130b.usd",
-   "D00516.usd",
-   "range_oven.usda",
-   "cooking_wcep6423f.usd"
+   "microwave_oven",
+   "cooking_mser1130b",
+   "Microwave",
+   "D00236 Cast Iron Dutch Oven",
+   "Drying Oven",
+   "home_toaster_oven",
+   "home_microwave",
+   "vintage_microwave",
+   "range_oven",
+   "cooking_ldgl6924s"
   ],
   "matched": [
    [
@@ -1285,13 +1478,28 @@
     "'microwave oven' in class/tags"
    ],
    [
-    "'microwave oven' in class/tags"
+    "card: a microwave oven"
+   ],
+   [
+    "'oven' in tags"
+   ],
+   [
+    "'oven' in tags"
    ],
    [
     "'oven' in tags"
    ],
    [
     "'microwave' in tags"
+   ],
+   [
+    "card: a vintage microwave oven"
+   ],
+   [
+    "card: a oven"
+   ],
+   [
+    "card: a oven"
    ]
   ],
   "substitute": false

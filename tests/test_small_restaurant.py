@@ -35,3 +35,24 @@ def test_seated_chairs_are_fixed_only_through_actors():
     # a chair's own `fixed` stays false; compose treats `seat` + `actors` as fixed (usd/compose.py)
     assert spec.actors is True and len(chairs) == 10 and not any(o.fixed for o in chairs)
     assert spec.room.place == "restaurant"
+
+
+def test_every_chair_resolves_to_the_simready_dining_chair(tmp_path, monkeypatch):
+    from agentic_sim_world_gen import service
+    from agentic_sim_world_gen.assets import cards
+    for v in ("ASSET_CARDS", "SOURCES", "SIMREADY_INDEX", "ISAAC_INDEX", "POLYHAVEN_INDEX", "KIND_TABLE"):
+        monkeypatch.delenv(f"AGENTIC_SIM_WORLD_GEN_{v}", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setattr(service, "_provider", None)
+    cards._load.cache_clear()
+    try:
+        chairs = [o for o in _spec().objects if o.seat is not None]
+        assert len(chairs) == 10
+        for o in chairs:
+            found = service._find_candidates(o, 5)
+            assert found[0]["source"] == "simready-central", o.id
+            assert cards.key(found[0]["uri"]) == "simready_usd/dining_chair", o.id
+    finally:
+        monkeypatch.setattr(service, "_provider", None)
+        cards._load.cache_clear()

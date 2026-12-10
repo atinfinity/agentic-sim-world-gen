@@ -1,16 +1,19 @@
 """Asset cards: the index, and what ranking, the front and the candidates take from it."""
 
+import gzip
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
 
+from agentic_sim_world_gen import service
 from agentic_sim_world_gen.assets import cards
 from agentic_sim_world_gen.assets.record import AssetRecord
 from agentic_sim_world_gen.assets.rerank import score
 from agentic_sim_world_gen.layout.frame import asset_front_deg
-from agentic_sim_world_gen.scene.spec import record_to_dict
+from agentic_sim_world_gen.scene.spec import ObjectSpec, record_to_dict
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -156,3 +159,70 @@ def test_forgecad_assets_face_minus_y(card_file):
     assert asset_front_deg(rec("dining_chair", "chair")) == 0  # another source's chair of the same name
     card_file({"key": cards.key(chair.uri), "front_deg": 0})
     assert asset_front_deg(chair) == 0
+
+
+# The cards that ship with the package: no network, the user's cards and preferences switched off.
+NUMBER = re.compile(r"#\d+")
+
+
+@pytest.fixture
+def shipped(tmp_path, monkeypatch):
+    for v in ("ASSET_CARDS", "SOURCES", "SIMREADY_INDEX", "ISAAC_INDEX", "POLYHAVEN_INDEX", "KIND_TABLE"):
+        monkeypatch.delenv(f"AGENTIC_SIM_WORLD_GEN_{v}", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.setattr(service, "_provider", None)
+    cards._load.cache_clear()
+    yield
+    monkeypatch.setattr(service, "_provider", None)
+    cards._load.cache_clear()
+
+
+def _shipped_dining_chair():
+    from agentic_sim_world_gen.assets.providers.simready_central import SimReadyCentralProvider
+    recs = [r for r in SimReadyCentralProvider().records()
+            if r.uri.split("?")[0].endswith("dining_chair/simready_usd/dining_chair.usda")]
+    assert recs, "the SimReady Central index has no dining_chair"
+    return recs[0]
+
+
+def test_shipped_card_raises_the_dining_chair(shipped, monkeypatch):
+    rec = _shipped_dining_chair()
+    assert cards.of(rec) is not None
+    s = score(rec, "dining chair")
+    assert s.score >= 3.25
+    assert any("card:" in w for w in s.matched)
+    monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_ASSET_CARDS", "0")
+    cards._load.cache_clear()
+    assert score(rec, "dining chair").score < s.score
+
+
+def test_dining_chair_search_starts_with_simready(shipped):
+    # polyhaven chairs tie at 3.25: the first source wins the tie
+    found = service._find_candidates(ObjectSpec(id="chair", query="dining chair"), 5)
+    assert found[0]["source"] == "simready-central"
+    assert cards.key(found[0]["uri"]) == "simready_usd/dining_chair"
+
+
+def test_shipped_cards_point_to_shipped_assets(shipped):
+    from agentic_sim_world_gen.assets.providers.isaac_index import IsaacIndexProvider
+    from agentic_sim_world_gen.assets.providers.polyhaven import PolyHavenProvider
+    from agentic_sim_world_gen.assets.providers.simready_central import SimReadyCentralProvider
+    keys = {cards.key(r.uri) for p in (SimReadyCentralProvider(), IsaacIndexProvider(), PolyHavenProvider())
+            for r in p.records()}
+    got = cards.read(cards.DATA / cards.FILE)
+    assert got
+    assert sorted(set(got) - keys) == []
+
+
+def test_no_shipped_card_mentions_an_issue_number():
+    with gzip.open(cards.DATA / cards.FILE, "rt", encoding="utf-8") as f:
+        lines = [x for x in f if x.strip()]
+    assert lines
+    assert [json.loads(x)["key"] for x in lines if NUMBER.search(x)] == []
+
+
+def test_warehouse_rack_search_keeps_the_rack_compositions(shipped):
+    # a rack_composition asset stays in the top 5; the first place is not pinned
+    found = service._find_candidates(ObjectSpec(id="rack", query="warehouse rack"), 5)
+    assert any("rack_composition" in c["uri"] for c in found), [c["uri"] for c in found]
