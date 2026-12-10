@@ -1,6 +1,7 @@
 """The 35 queries without and with the typical-size ranges (assets/sizes.py), graded with the committed grades.
-Each query is searched once and the sizes only reorder (the search API answers differently between calls). Lists the
-queries whose order changed and every grade-2 asset flagged off_size (a false alarm). Needs network.
+Each query is searched once (Memo) and the sizes only reorder, so the two runs share one search and differ only in the order.
+The search reads the shipped indexes, so it is offline and gives the same answer while the polyhaven model cache is the same (a fetched model's measured size replaces its catalog size). Lists the
+queries whose order changed and every grade-2 asset flagged off_size (a false alarm).
 
     PYTHONPATH=src python scripts/search_eval/run_size.py
 """

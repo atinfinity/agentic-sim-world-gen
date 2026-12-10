@@ -7,15 +7,15 @@ picks on the preview page, correction=true, and reason "match". Swaps for looks,
 deliberate swaps of demos) are counted but left out.
 
     python scripts/search_eval/choices.py collect ~/agentic_sim_world_gen_scenes /tmp [--prefs ~/.config/agentic-sim-world-gen/preferences.json]
-    PYTHONPATH=src python scripts/search_eval/choices.py score            # network (searches are cached)
+    PYTHONPATH=src python scripts/search_eval/choices.py score            # offline (searches are memoized)
     PYTHONPATH=src python scripts/search_eval/choices.py score --grid     # each weight up / down, with the 35 search-eval queries
 
 `collect` merges into data/choices.json (deduplicated by query, alt_queries, place and asset file name; queries
 and uris only, the home folder as "~"). `score` re-runs the current pipeline (service._find_candidates) for each
 choice and reports where the chosen asset lands now: top-1, top-5 and MRR. `--grid` scales one rerank.WEIGHTS
 entry at a time and also reports P@1 on the graded 35 queries, so a change that helps the choices but hurts
-the graded set shows up. Searches are memoized for the run (the API answers differently between calls; one
-answer per query keeps the comparison fair). Local assets need the same AGENTIC_SIM_WORLD_GEN_SOURCES as when chosen.
+the graded set shows up. Searches are memoized for the run (one search per query keeps every weight on the
+same hits and avoids repeating the work). Local assets need the same AGENTIC_SIM_WORLD_GEN_SOURCES as when chosen.
 """
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ def collect(roots: list[str], prefs: list[str]) -> None:
 
 
 class Memo:
-    """provider.search memoized for the run, so every weight sees the same hits (the API answers differently)."""
+    """provider.search memoized for the run, so every weight sees the same hits (and the search is not repeated)."""
 
     def __init__(self, p):
         self.p, self.name, self.seen = p, p.name, {}

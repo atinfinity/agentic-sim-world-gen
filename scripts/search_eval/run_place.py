@@ -1,6 +1,6 @@
 """The same queries with Room.place = home and office, graded with the committed grades. Each query is
-searched once and the place only reorders (the search API answers differently between calls). Scores the queries
-that belong in a home or an office, and lists the ones whose order changed (needs network).
+searched once (Memo) and the place only reorders, so the runs share one search and differ only in the order. The search reads the shipped indexes, so it is offline and gives the same answer while the polyhaven model cache is the same (a fetched model's measured size replaces its catalog size). Scores the queries
+that belong in a home or an office, and lists the ones whose order changed.
 
     PYTHONPATH=src python scripts/search_eval/run_place.py
 """
