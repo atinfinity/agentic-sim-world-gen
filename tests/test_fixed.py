@@ -53,14 +53,17 @@ def make_table(folder: Path) -> Path:
     return folder / "table.usda"
 
 
-def compose(tmp_path, monkeypatch, objects):
+def compose(tmp_path, monkeypatch, objects, actors_spec=None):
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_CACHE", str(tmp_path / "cache"))
     make_table(tmp_path / "lib" / "table")
     recs = build_index(tmp_path / "lib", tmp_path / "cache")
     service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: recs})())
     try:
         d = tmp_path / "s"
-        service.create_scene({"name": "s", "room": {"width": 6, "depth": 5, "height": 2.6}, "objects": objects}, d)
+        spec = {"name": "s", "room": {"width": 6, "depth": 5, "height": 2.6}, "objects": objects}
+        if actors_spec is not None:
+            spec["actors"] = actors_spec
+        service.create_scene(spec, d)
         service.compose_scene(d)
     finally:
         service.set_provider(None)
