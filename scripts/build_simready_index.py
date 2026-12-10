@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -311,7 +312,10 @@ _DROP_TOKEN = re.compile(r"^(?:sm|a\d{2}|c\d{2}|\d{1,3}|v\d+|main|simready|usd|u
 _ID_TOKEN = re.compile(r"(?=[A-Za-z0-9]*\d)(?:[0-9a-f]{8}|[0-9A-Z]{8,12})")  # scan ids: a81e0115, 9ZPA5K020Z
 _SOURCE_PREFIX = {"urbanverse"}  # a dataset's name on every asset says nothing about the kind
 # words a query may use for the same kind; added to the tags (not the caption) of assets whose name has the key
-_SYNONYMS = {"couch": ["sofa"], "surveillance camera": ["security camera", "cctv camera"], "terminal pos": ["payment terminal", "pos terminal"]}
+_SYNONYMS = {"couch": ["sofa", "loveseat"], "loveseat": ["couch", "sofa"], "houseplant": ["plant", "potted plant"],
+            "safety cone": ["safety cone", "traffic cone"], "traffic cone": ["safety cone", "traffic cone"],
+            "surveillance camera": ["security camera", "cctv camera"], "terminal pos": ["payment terminal", "pos terminal"]}
+_WHOLE_TAG = {"safety cone"}  # kept whole: split, a bare "safety" would put traffic cones under the "fire safety" kind
 _NOT_BOOKCASE = {"wall", "gondola", "bin", "tray", "steel", "heavy", "duty", "rack", "stall"}
 def name_words(asset_name: str) -> list[str]:
     """`sm_Xray_machine_HVgenerator_a01_01` -> [xray, machine, hvgenerator]; `DiningChair` -> [dining, chair];
@@ -325,6 +329,9 @@ def name_words(asset_name: str) -> list[str]:
             and w not in _SOURCE_PREFIX] or words
 def synonym_tags(words: list[str]) -> list[str]:
     out = [s for k, v in _SYNONYMS.items() if set(k.split()) <= set(words) for s in v]
+    # a plant is a houseplant in a layout (a plant pot / a vase of dried plants is not; "eggplant" is one word, no match)
+    if "plant" in words and "vase" not in words and ("plant", "pot") not in pairwise(words):
+        out.append("houseplant")
     # a free-standing shelf unit is a bookshelf for a layout (the packages name no bookcase); wall/bin ones are not
     if any(w in ("shelf", "shelving", "shelve") for w in words) and not _NOT_BOOKCASE & set(words):
         out += ["bookshelf", "bookcase"]
@@ -350,7 +357,7 @@ def synthesize_caption_tags(
         caption = f"{caption}. {description.strip()}"
     tags: list[str] = []
     for t in [*words, *classes, (qcode_label or "").lower(), cat, *synonym_tags(words)]:
-        for piece in ([t] if " " not in t else [t, *t.split()]):
+        for piece in ([t] if " " not in t or (t in _WHOLE_TAG and t not in " ".join(words)) else [t, *t.split()]):
             if piece and piece not in _GENERIC and piece not in tags:
                 tags.append(piece)
     return caption, tags

@@ -201,3 +201,24 @@ def test_scan_ids_dropped_and_synonym_tags():
     assert "bookshelf" in b.synthesize_caption_tags("storage_shelf_basic_a01", "prop", ["shelf"], None)[1]
     assert "bookshelf" not in b.synthesize_caption_tags("wooden_wall_shelf", "furniture", ["shelf"], None)[1]
     assert "payment terminal" in b.synthesize_caption_tags("computer_terminal_pos_c01", "prop", [], None)[1]
+
+
+def _tags(name: str) -> list[str]:
+    return b.synthesize_caption_tags(name, "prop", [], None)[1]
+
+
+def test_houseplant_loveseat_and_cone_synonyms():
+    assert "houseplant" in _tags("Potted Plant") and "houseplant" in _tags("decor_plant_big_potted_c01")
+    assert "loveseat" in _tags("furniture_couch_a01")
+    assert {"couch", "sofa"} <= set(_tags("Loveseat"))
+    assert {"plant", "potted", "potted plant"} <= set(_tags("Houseplant"))
+    for name in ("traffic_cone", "safety_cone"):
+        assert {"safety cone", "traffic cone"} <= set(_tags(name)), name
+    # a bare "safety" must not reach a traffic cone (kind "fire safety"), nor a safety cone reach other cones
+    assert "safety" not in _tags("traffic_cone") and "safety" in _tags("safety_cone")
+    for name in ("Scone", "traffic_cones_barriers", "silicone_mold"):
+        assert "safety cone" not in _tags(name) and "traffic cone" not in _tags(name), name
+    assert "houseplant" not in _tags("plant_pot") and "houseplant" not in _tags("plant_pot_large")
+    # not a houseplant: an eggplant (one word), a plant pot, a vase of dried plants
+    for name in ("food_produce_eggplant_a01", "plant_pot", "decor_plant_dried_vase_a01", "painted_terracotta_planter"):
+        assert "houseplant" not in _tags(name), name
