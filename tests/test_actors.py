@@ -139,3 +139,33 @@ def test_spec_defaults():
     assert spec.actors is None and spec.objects[0].seat is None
     seat = SceneSpec.model_validate({"room": ROOM, "objects": [{"id": "c", "query": "chair", "seat": {}}]}).objects[0].seat
     assert seat.spots == 1 and seat.hips_z == 0.52
+
+
+def _actor_traces(s) -> dict[str, list]:
+    """Everything actors can add, found by walking the whole stage rather than at the known paths."""
+    prims = list(s.Traverse())
+    return {
+        "navmesh_volumes": [p.GetPath() for p in prims if p.GetTypeName() == "NavMeshVolume"],
+        "sit_effectors": [p.GetPath() for p in prims
+                          if p.GetTypeName() == "BehaviorTaskEffectors" or p.GetAttribute("behavior:task")],
+        "layer_navmesh": [k for k in s.GetRootLayer().customLayerData if "navmesh" in k.lower()],
+    }
+
+
+def test_scene_without_actors_composes_as_before(tmp_path, monkeypatch):
+    """#103: a small scene composed with and without actors; only the former carries the actors' additions, and
+    the latter is unchanged by a seat."""
+    objs = [{"id": "chair1", "query": "table", "position": [1.0, 1.0], "seat": {}},
+            {"id": "plain", "query": "table", "position": [3.0, 1.0]}]
+    on = _actor_traces(compose(tmp_path / "on", monkeypatch, objs, actors_spec=True))
+    off = _actor_traces(compose(tmp_path / "off", monkeypatch, objs))
+    # the with-actors side has them, so the empty result below is not a vacuous pass
+    assert all(on.values()), on
+    assert not any(off.values()), off
+    # without actors a seat leaves scene.usda as it was
+    texts = []
+    for name, seats in (("noseat", [{}, {}]), ("seat", [{"seat": {}}, {"seat": {"spots": 2}}])):
+        compose(tmp_path / name, monkeypatch, [{**o, **x} for o, x in zip(objs, seats)])
+        texts.append((tmp_path / name / "s" / "scene.usda").read_bytes().replace(str(tmp_path / name).encode(), b"ROOT"))
+    assert texts[0] == texts[1]
+    assert b"NavMeshVolume" not in texts[1] and b"navmesh" not in texts[1].lower()
