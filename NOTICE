@@ -19,8 +19,17 @@ Files in this repository under other terms or from other sources:
 - src/agentic_sim_world_gen/data/pbr_cc0.jsonl.gz, polyhaven_models.jsonl.gz: tables of CC0 materials and models from
   ambientCG (https://ambientcg.com) and Poly Haven (https://polyhaven.com), made with scripts/build_pbr_index.py
   and scripts/build_polyhaven_models_index.py. They contain no asset.
-- src/agentic_sim_world_gen/data/kinds.json.gz, asset_cards.jsonl.gz: tables derived from the indexes above and from
-  SimReady Central search results (scripts/build_kind_table.py, scripts/build_asset_cards.py).
+- src/agentic_sim_world_gen/data/simready_central.jsonl.gz, simready_central.meta.json: an index of the SimReady Central
+  assets made from the submission listings and asset metadata of
+  https://github.com/NVIDIA-Omniverse/simready-central (commit 0ecdd085cf4dc4de292399b107ae36965385f568),
+  Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES, licensed under the Apache License, Version 2.0
+  (http://www.apache.org/licenses/LICENSE-2.0). Name, category, license and size are also read from each asset's
+  dataset on Hugging Face (packaging.json and the metadata of the root USD layer). For each asset the index keeps
+  its name, category, license and size, plus a URI pinned to that commit. It contains no geometry, textures or
+  other asset files; those are fetched from the original repositories under their own licenses, which each row
+  records in "license" (scripts/build_simready_index.py).
+- src/agentic_sim_world_gen/data/kinds.json.gz, asset_cards.jsonl.gz: tables derived from the indexes above
+  (scripts/build_kind_table.py, scripts/build_asset_cards.py).
 - examples/photos/: photos from Wikimedia Commons, released under CC0 (sources in examples/photos/SOURCES.md).
 - Rendered images and videos (docs/images, docs/videos, src/agentic_sim_world_gen/data/moods, src/agentic_sim_world_gen/data/gallery)
   show third-party assets; those assets keep their own licenses.
