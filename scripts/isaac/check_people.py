@@ -187,7 +187,11 @@ if not args.together and not args.one_seat and not args.list_seats:
                     item["error"] = f"no frames were recorded (child exit {rc})"
                     return
                 Path(item["file"]).parent.mkdir(parents=True, exist_ok=True)
-                r = subprocess.run(pv.ffmpeg_cmd(frames, fps, item["file"]), capture_output=True, text=True)
+                try:
+                    r = subprocess.run(pv.ffmpeg_cmd(frames, fps, item["file"]), capture_output=True, text=True)
+                except OSError as e:  # FileNotFoundError: no ffmpeg on PATH; keep the report
+                    item["error"] = f"ffmpeg could not run: {type(e).__name__}: {e}"
+                    return
                 if r.returncode:
                     item["error"] = f"ffmpeg failed (exit {r.returncode}): {r.stderr.strip()[-200:]}"
                     return

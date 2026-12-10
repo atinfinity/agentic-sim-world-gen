@@ -250,3 +250,44 @@ def test_record_name_and_normal_mode(tmp_path):
     mask = os.umask(0)
     os.umask(mask)
     assert (f.stat().st_mode & 0o777) == 0o666 & ~mask
+
+
+FAKE_PARENT = """
+import json, runpy, subprocess, sys
+from pathlib import Path
+
+real_run = subprocess.run
+ROW = json.loads(Path(sys.argv[1]).read_text())
+
+
+def fake_run(cmd, *a, **kw):  # stands in for the Isaac Sim child; ffmpeg is the real call
+    if cmd[0] == "ffmpeg":
+        return real_run(cmd, *a, **kw)
+    out = Path(cmd[cmd.index("--report") + 1])
+    out.write_text(json.dumps({"seats": [ROW], "fps": 24.0, "spawn": [0.0, 0.0]}))
+    if "--record-dir" in cmd:
+        d = Path(cmd[cmd.index("--record-dir") + 1])
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "00000.png").write_bytes(b"x")
+    return subprocess.CompletedProcess(cmd, 0)
+
+
+subprocess.run = fake_run
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+def test_script_keeps_the_report_when_ffmpeg_is_missing(tmp_path):
+    row = tmp_path / "row.json"
+    row.write_text(json.dumps(seat_row("a", jump_at=120)))
+    parent = tmp_path / "parent.py"
+    parent.write_text(FAKE_PARENT)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    out = tmp_path / "out.json"
+    r = subprocess.run([sys.executable, str(parent), str(row), str(SCRIPT), "x.usda", "--seat", "a", "--viz", "video",
+                        "--report", str(out)], capture_output=True, text=True, timeout=120, env={"PATH": str(empty)})
+    assert out.exists(), r.stderr
+    viz = json.loads(out.read_text())["viz"]
+    assert [v["kind"] for v in viz] == ["video"] and viz[0]["error"].startswith("ffmpeg could not run")
