@@ -1166,6 +1166,7 @@ ISSUE_KINDS = {
     # usability warnings
     "narrow_aisle": "通路が狭い", "unreachable": "たどり着けない", "no_front_space": "前に立てない",
     "chair_facing": "椅子が机を向いていない", "chair_far": "椅子が机から遠い", "tv_facing": "テレビとソファが向き合っていない",
+    "seat_entry_gap": "席の前が狭い", "seat_front_movable": "席の前に動く物がある",
     "tv_distance": "テレビとソファの距離", "register_hidden": "入口からレジが見えない", "blocks_window": "窓をふさぐ",
     "empty_floor": "売り場が空いている", "wide_aisle": "通路が広すぎる", "photo_aisle": "通路幅が写真と違う",
     "empty_shelves": "棚が空いている", "in_photo_view": "写真に無い物が視野をふさぐ",

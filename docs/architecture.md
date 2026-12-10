@@ -381,7 +381,7 @@ flowchart LR
     scene --> v3["request.evaluate<br/>指示との突き合わせ"]
     scene --> v4["taste.report<br/>テイストの外れ"]
     v1 --> i1["out_of_room・overlap 3D・hits_wall<br/>blocks_door・too_tall・tips_overなど"]
-    v2 --> i2["歩ける範囲の格子から<br/>narrow_aisle・unreachable・no_front_space<br/>chair_facing・tv_distance<br/>empty_shelves・register_hiddenなど"]
+    v2 --> i2["歩ける範囲の格子から<br/>narrow_aisle・unreachable・no_front_space<br/>chair_facing・tv_distance<br/>seat_entry_gap・seat_front_movable<br/>empty_shelves・register_hiddenなど"]
     v3 --> i3["met / unmet / unknown"]
     v4 --> i4["outliersとalternatives"]
     i1 --> st["statusとpreview.html"]

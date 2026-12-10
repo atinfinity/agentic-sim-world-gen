@@ -379,7 +379,7 @@ flowchart LR
     scene --> v3["request.evaluate<br/>request match"]
     scene --> v4["taste.report<br/>taste outliers"]
     v1 --> i1["out_of_room, overlap 3D, hits_wall<br/>blocks_door, too_tall, tips_over, etc."]
-    v2 --> i2["From the walkable grid<br/>narrow_aisle, unreachable, no_front_space<br/>chair_facing, tv_distance<br/>empty_shelves, register_hidden, etc."]
+    v2 --> i2["From the walkable grid<br/>narrow_aisle, unreachable, no_front_space<br/>chair_facing, tv_distance<br/>seat_entry_gap, seat_front_movable<br/>empty_shelves, register_hidden, etc."]
     v3 --> i3["met / unmet / unknown"]
     v4 --> i4["outliers and alternatives"]
     i1 --> st["status and preview.html"]
