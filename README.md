@@ -4,8 +4,8 @@ English | [日本語](README.ja.md) | [Project page](https://atinfinity.github.i
 
 An agent (Claude Code) builds an Isaac Sim world (USD) from a description in Japanese or English, a floor plan
 or photos: it searches for assets, picks them, lays them out, checks the result with physics in Isaac Sim and
-records the license of every asset. Assets come from [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central),
-the Isaac Sim bundled assets, [Poly Haven](https://polyhaven.com/models) CC0 models and your own USD folders.
+records the license of every asset. Assets come from [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)
+(searched offline in an index built from NVIDIA's official SimReady repository), the Isaac Sim bundled assets, [Poly Haven](https://polyhaven.com/models) CC0 models and your own USD folders.
 
 ```mermaid
 flowchart TB
@@ -40,12 +40,6 @@ Blue with a thick frame: this repository. Dashed: outside it (orange: Claude Cod
 > [!IMPORTANT]
 > This is a personal project. It is not an official NVIDIA product and is not sponsored or endorsed by NVIDIA.
 > Isaac Sim, Omniverse, SimReady and Replicator are trademarks of NVIDIA Corporation.
-
-> [!WARNING]
-> SimReady Central is searched through the unpublished API its web page uses. It is unofficial and may change
-> or stop working without notice. The official endpoint (`search.simready.omniverse.nvidia.com`, used by the
-> `simready-search` package) indexes a different catalog, mostly the Isaac Sim bundled assets, and does not
-> return the SimReady Central datasets on Hugging Face, so it cannot replace this API.
 
 > [!CAUTION]
 > Asset licenses differ per asset, and non-commercial ones (e.g. CC-BY-NC) can be picked. Check the

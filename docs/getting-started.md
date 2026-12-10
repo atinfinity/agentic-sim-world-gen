@@ -297,7 +297,7 @@ USDのcustomData `agentic_sim_world_gen:origin`）。記録する内容は出ど
 | `Isaac Sim not found` | `ISAACSIM_PATH`（python.shのあるフォルダ）か`ISAACSIM_PYTHON`（pip版のpython）を設定 |
 | `Isaac Sim EULA not accepted`／止まったまま | `export OMNI_KIT_ACCEPT_EULA=YES` |
 | 初回のcheckがとても遅い | アセットのダウンロードとシェーダーのコンパイル。初回は数分、2回目以降は約35秒 |
-| 検索が失敗する・遅い（SimReady Central） | Hugging Face側の制限や一時的な不調。少し待って再実行。オフラインでも`AGENTIC_SIM_WORLD_GEN_SOURCES=isaac`なら同梱の索引で検索できる |
+| 検索で候補が出ない（SimReady Central） | 検索は同梱の索引（`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`）で通信なしに行うので、通信の失敗ではない。クエリを英語の一般名詞に変える。索引を差し替えているなら`AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX`を確かめる。USDの取得（合成時）が失敗するときはHugging Faceの制限か一時的な不調なので、少し待って再実行 |
 | スクショが真っ黒・暗い | 照明プリセット（`room.lighting`）を変えるか`lighting_scale`を上げる。屋外の空はHDRI。GPU / ドライバーがRTX描画に対応しているか確認 |
 | マテリアルが赤い | MDLの読み込み失敗（HFからの読み込みが時々失敗する）。`compose --localize`で回避 |
 | 物が後ろを向いている | アセットの正面の規約違い。`view_fronts`（CLI `agentic-sim-world-gen fronts <scene>`）で確認し、`front_offset_deg`で直す。手持ちのフォルダならagentic-sim-world-gen.jsonの`front` |

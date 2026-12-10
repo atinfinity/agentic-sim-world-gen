@@ -248,7 +248,7 @@ classDiagram
 ```mermaid
 flowchart TD
     obj["ObjectSpecのquery＋alt_queries"] --> prov["get_provider<br/>CompositeProvider"]
-    prov --> src1["SimReadyCentralProvider<br/>HFの検索API"]
+    prov --> src1["SimReadyCentralProvider<br/>同梱の索引（オフライン検索）"]
     prov --> src2["IsaacIndexProvider<br/>isaac_6.1.jsonl.gz"]
     prov --> src3["LocalFolderProvider<br/>local:dirの索引"]
     prov --> src4["PolyHavenProvider<br/>polyhaven_models.jsonl.gz"]
@@ -271,7 +271,7 @@ flowchart TD
 
 1. **検索**：物ごとに`query`と`alt_queries`（英語の類義語）で、設定されたすべてのソースを検索します。
    ソースは環境変数`AGENTIC_SIM_WORLD_GEN_SOURCES`で選びます（既定はSimReady Central・Isaac同梱・Poly Haven。`+local:<dir>`で既定に足す）。
-   1回の呼び出し（`create_scene`・`add_objects`）で要る検索は先にまとめて並列に投げます（`service._searching`）。SimReady Centralの答えは`AGENTIC_SIM_WORLD_GEN_CACHE/search`に1日残します。
+   1回の呼び出し（`create_scene`・`add_objects`）で要る検索は先にまとめて並列に投げます（`service._searching`）。SimReady Centralは同梱の索引（NVIDIA公式のSimReadyリポジトリから作った、Apache-2.0、コミット固定）を読むので、通信も検索結果のキャッシュも要りません。
 2. **サイズ**：`min_size` / `max_size`（footprintの長辺・短辺・高さ）から外れる物を落とします（`fits`）。アセットの向きには依りません。
 
    ![fits：同じ机は0°でも90°でも合い、高さで外れる](images/arch_size_fits_ja.svg)

@@ -38,10 +38,6 @@ flowchart TB
 > [!IMPORTANT]
 > NVIDIAの公式の製品ではなく、NVIDIAの後援・承認も受けていない個人のプロジェクトです。Isaac Sim・Omniverse・SimReady・ReplicatorはNVIDIA Corporationの商標です。
 
-> [!WARNING]
-> SimReady Centralの検索には、Webの画面が使っている公開されていないAPIを使っています。非公式で、予告なく変わったり使えなくなったりすることがあります。
-> 公式の検索窓口（`search.simready.omniverse.nvidia.com`、`simready-search`パッケージが使うもの）は別の中身（主にIsaac Simの同梱アセット）を検索していて、Hugging Face上のSimReady Centralのデータセットは返さないため、代わりには使えません。
-
 > [!CAUTION]
 > アセットのライセンスはアセットごとに違い、非商用（CC-BY-NCなど）の物も選ばれます。シーンごとに書き出す`LICENSES.md`で、使う前に必ず確かめてください。Isaac Sim同梱アセットはNVIDIAのライセンスで、このリポジトリのApache-2.0の対象外です。アセットを同梱したUSDを人に渡すと再配布になります。
 
@@ -165,7 +161,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 
 | 名前 | 中身 | 検索のしかた |
 |---|---|---|
-| `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)（Hugging Face。上のWARNINGを参照） | 検索APIに問い合わせる（オンライン）。アセット本体はHugging Faceのデータセットから参照する |
+| `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)（Hugging Face） | 同梱の索引`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`（NVIDIA公式のSimReadyリポジトリのsubmissionsから作った。Apache-2.0、コミット固定）をオフラインで検索。USDはHugging Faceに置いたまま、合成するときだけ取得する（作り直し：`python scripts/build_simready_index.py`）。出所とライセンスは`NOTICE` |
 | `isaac` | Isaac Sim同梱アセット | 同梱の索引`src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz`をオフラインで検索（作り直し：`python scripts/build_isaac_index.py --bbox-props`） |
 | `polyhaven` | Poly HavenのCC0 3Dモデル | 同梱の索引をオフラインで検索。シーンを合成するときだけ1kのUSDを取得し、シーンのフォルダにコピーする |
 | `local:<dir>` | 手持ちのUSDフォルダ | `agentic-sim-world-gen index`で作った索引（下） |

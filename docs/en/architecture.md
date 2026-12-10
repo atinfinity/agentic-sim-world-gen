@@ -247,7 +247,7 @@ Related files
 ```mermaid
 flowchart TD
     obj["ObjectSpec query + alt_queries"] --> prov["get_provider<br/>CompositeProvider"]
-    prov --> src1["SimReadyCentralProvider<br/>HF search API"]
+    prov --> src1["SimReadyCentralProvider<br/>shipped index (offline search)"]
     prov --> src2["IsaacIndexProvider<br/>isaac_6.1.jsonl.gz"]
     prov --> src3["LocalFolderProvider<br/>index of local:dir"]
     prov --> src4["PolyHavenProvider<br/>polyhaven_models.jsonl.gz"]
@@ -270,7 +270,7 @@ flowchart TD
 
 1. **Search**: for each object, it searches every configured source with `query` and `alt_queries` (English synonyms).
    The environment variable `AGENTIC_SIM_WORLD_GEN_SOURCES` picks the sources (default: SimReady Central, Isaac bundled assets, Poly Haven; `+local:<dir>` adds to the default).
-   All searches in one call (`create_scene`, `add_objects`) are sent up front in parallel (`service._searching`). SimReady Central answers are kept for one day in `AGENTIC_SIM_WORLD_GEN_CACHE/search`.
+   All searches in one call (`create_scene`, `add_objects`) are sent up front in parallel (`service._searching`). SimReady Central is read from a shipped index (built from NVIDIA's official SimReady repository, Apache-2.0, pinned to a commit), so it needs no network and no search cache.
 2. **Size**: objects outside `min_size` / `max_size` (footprint long side, short side, height) are dropped (`fits`). This does not depend on the asset's direction.
 
    ![fits: the same desk fits at 0° and at 90°, and fails on height](../images/arch_size_fits.svg)
