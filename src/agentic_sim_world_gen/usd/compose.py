@@ -501,6 +501,7 @@ COVER_TOP = 0.001  # what stays above the floor
 
 
 def _floor_cover(o, a, inst) -> bool:
+    # layout/usability.py _static mirrors this and _hung: keep them in sync
     """A rug or mat on the floor. Things stand on it (validate counts 1 cm as no overlap), but a 1 cm rigid rug
     under a table's legs pushes the table up when physics starts and what is on it slides off."""
     if a.source == "generic":  # a generic rug has its own 1 mm collider: the slab stays visible
@@ -510,6 +511,7 @@ def _floor_cover(o, a, inst) -> bool:
 
 
 def _hung(o) -> bool:
+    # layout/usability.py _static mirrors this and _floor_cover: keep them in sync
     """Hung from the ceiling or on a wall (layout.ceiling / wall_height), or in front of a window (covers: a curtain
     / blind on its rail): mounted, so nothing holds it up in physics."""
     return o.covers is not None or (o.layout is not None and (o.layout.ceiling or o.layout.wall_height is not None))

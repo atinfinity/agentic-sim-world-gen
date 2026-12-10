@@ -279,6 +279,7 @@ def _ahead(u: _Unit, poly: list[Pt]) -> float | None:
 
 def _static(u: _Unit) -> bool:
     """compose makes it static (never moves): hung on the ceiling / a wall, or a rug / mat lying on the floor."""
+    # keep in sync with _hung / _floor_cover in usd/compose.py (this mirrors them)
     o, lay = u.o, u.o.layout
     if o.covers is not None or (lay is not None and (lay.ceiling or lay.wall_height is not None)):
         return True

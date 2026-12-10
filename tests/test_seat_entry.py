@@ -65,10 +65,20 @@ def test_flush_things_not_reported(tmp_path):
     # chair flush with a wall on its side / a table touching its side: neither is "in front"
     st = make(tmp_path, [
         facing_north({"id": "c1", "query": "chair", "position": [0.25, 3.0], "seat": {}}),
-        facing_north({"id": "booth", "query": "booth", "position": [0.7, 7.7], "seat": {"spots": 2}}),
+        facing_north({"id": "booth", "query": "booth", "position": [0.7, 5.0], "seat": {"spots": 2}}),
         facing_north({"id": "c2", "query": "chair", "position": [4.0, 3.0], "seat": {}}),
         {"id": "side", "query": "table", "position": [4.65, 3.6], "fixed": True}])
-    assert not [i for i in seats(st) if i["objects"][0] in ("c1", "c2")], st["usability"]
+    assert seats(st) == [], st["usability"]
+
+
+def test_thing_on_table_not_movable_blocker(tmp_path):
+    def run(sub, on):
+        lay = {"layout": {"on": "table"}} if on else {}
+        return make(tmp_path / sub, booth_and_table(0.9) + [
+            {"id": "high", "query": "high chair", "position": [4.0, 4.3], **lay}])
+
+    assert seats(run("off", False), "seat_front_movable")  # control: the same thing on the floor is reported
+    assert not seats(run("on", True), "seat_front_movable")
 
 
 def test_chair_pulled_from_table(tmp_path):
