@@ -7,7 +7,7 @@ picks on the preview page, correction=true, and reason "match". Swaps for looks,
 deliberate swaps of demos) are counted but left out.
 
     python scripts/search_eval/choices.py collect ~/agentic_sim_world_gen_scenes /tmp [--prefs ~/.config/agentic-sim-world-gen/preferences.json]
-    PYTHONPATH=src python scripts/search_eval/choices.py score            # offline (searches are memoized)
+    PYTHONPATH=src python scripts/search_eval/choices.py score            # offline with the default sources (searches are memoized)
     PYTHONPATH=src python scripts/search_eval/choices.py score --grid     # each weight up / down, with the 35 search-eval queries
 
 `collect` merges into data/choices.json (deduplicated by query, alt_queries, place and asset file name; queries
