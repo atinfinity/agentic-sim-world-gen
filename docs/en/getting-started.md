@@ -224,6 +224,7 @@ Besides text, you can build from floor plans and photos.
 |---|---|---|
 | Repeated placement | `agentic-sim-world-gen resolve examples/warehouse_racks.json -o out/racks` (rows of racks + aisles) | [Layout](architecture.md#4-layout) (`set_array`) |
 | Outdoor | `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/yard` (road, sidewalk, buildings, sky) | [Data](architecture.md#2-data) |
+| People walking and sitting | `agentic-sim-world-gen resolve examples/small_restaurant.json -o out/restaurant` (a small restaurant with 4 tables and 10 chairs; `actors: true`) | [Composing the USD](architecture.md#6-composing-the-usd), "People walking and sitting" |
 | See missing assets, most frequent first | `agentic-sim-world-gen missing` (substitutions, objects with no candidates, skipped small items, objects removed for want of an asset and assets only reported, across all scenes made on this machine) | [Asset search](architecture.md#3-asset-search) |
 | Search the missing ones again after adding assets | `agentic-sim-world-gen missing --recheck` (searches every query with the sources of now and moves what it finds to a separate list) | [Asset search](architecture.md#3-asset-search) |
 | Your own USD folder | `AGENTIC_SIM_WORLD_GEN_SOURCES=+local:/data/usd`; list its contents with `agentic-sim-world-gen index /data/usd --list` | [Asset search](architecture.md#3-asset-search) |
