@@ -1,6 +1,7 @@
 """fixed objects lose their rigid bodies, colliders stay: offline."""
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -165,3 +166,30 @@ def test_fixed_unscanned_http_is_marked(tmp_path, monkeypatch):
     UsdGeom.Xform.Define(other, "/World/Objects/u/Asset")
     _make_fixed(other, "/World/Objects/u", None)
     assert service._fixed_warnings(other) == []
+
+
+def _compose_result(tmp_path, monkeypatch, uri, fixed):
+    """The result of compose_scene for one table whose asset record points at `uri` (no network, no Isaac Sim)."""
+    monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_CACHE", str(tmp_path / "cache"))
+    make_table(tmp_path / "lib" / "table")
+    recs = [dataclasses.replace(r, uri=uri) for r in build_index(tmp_path / "lib", tmp_path / "cache")]
+    service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: recs})())
+    try:
+        d = tmp_path / "s"
+        obj = {"id": "t", "query": "table", "position": [1.0, 1.0], "fixed": fixed}
+        service.create_scene({"name": "s", "room": {"width": 6, "depth": 5, "height": 2.6}, "objects": [obj]}, d)
+        return service.compose_scene(d)
+    finally:
+        service.set_provider(None)
+
+
+def test_compose_scene_warns_for_unfetched_http_fixed(tmp_path, monkeypatch):
+    uri = "https://example.invalid/t.usd"
+    r = _compose_result(tmp_path / "a", monkeypatch, uri, fixed=True)
+    assert [w for w in r.get("warnings", []) if w.startswith("fixed on t:")], r
+    # controls: not fixed, and fixed on a local asset (scannable), give no fixed warning
+    r = _compose_result(tmp_path / "b", monkeypatch, uri, fixed=False)
+    assert not [w for w in r.get("warnings", []) if w.startswith("fixed on")], r
+    local = str(tmp_path / "c" / "lib" / "table" / "table.usda")
+    r = _compose_result(tmp_path / "c", monkeypatch, local, fixed=True)
+    assert not [w for w in r.get("warnings", []) if w.startswith("fixed on")], r
