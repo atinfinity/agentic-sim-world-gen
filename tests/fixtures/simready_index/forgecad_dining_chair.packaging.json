@@ -1,0 +1,31 @@
+{
+  "format_version": "1.0",
+  "package_id": "simready.hf.ForgeCAD.simready-assets.dining_chair.2026.10.17_00",
+  "license": "cc-by-4.0",
+  "metadata": [
+    {
+      "name": "com.nvidia.simready.conformance.Package-Candidate@1.0.0.json",
+      "hash": {
+        "sha256": "d3ac48b10197ccf878de49ccdd186956dfe1d36c48cea119bd3a2a47d6808485"
+      }
+    },
+    {
+      "name": "com.nvidia.simready.packaging.bom.json",
+      "hash": {
+        "sha256": "fa69c360b34b49f255b0dea752f6de0d21ee9781d7efab71801092d9ac319c50"
+      }
+    },
+    {
+      "name": "com.nvidia.simready.root_usds.json",
+      "hash": {
+        "sha256": "502bbca4f448835a5d460695caad8603a9b16bb730f991dd7b49d13ebbf49421"
+      }
+    }
+  ],
+  "content_hash": {
+    "sha256": "3de580decf34fce850cfb7370a5718547ee31e721ae2f820fb4bc9cfdecf2dc2"
+  },
+  "package_hash": {
+    "sha256": "b39892f4a2a4eda3ac367b188b26e6353f9fb857e72fb2610f23f6463a6667e8"
+  }
+}

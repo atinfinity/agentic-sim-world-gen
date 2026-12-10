@@ -1,0 +1,37 @@
+[
+ {
+  "type": "directory",
+  "size": 0,
+  "path": "Xray_machine_HVgenerator_a01/simready_usd"
+ },
+ {
+  "type": "file",
+  "size": 1,
+  "path": "Xray_machine_HVgenerator_a01/.metadata/com.nvidia.simready.root_usds.json"
+ },
+ {
+  "type": "file",
+  "size": 1,
+  "path": "Xray_machine_HVgenerator_a01/com.nvidia.simready.packaging.json"
+ },
+ {
+  "type": "file",
+  "size": 1,
+  "path": "Xray_machine_HVgenerator_a01/simready_usd/.thumbs/256x256/sm_Xray_machine_HVgenerator_a01_01.usd.png"
+ },
+ {
+  "type": "file",
+  "size": 1,
+  "path": "Xray_machine_HVgenerator_a01/simready_usd/payloads/base.usda"
+ },
+ {
+  "type": "file",
+  "size": 1,
+  "path": "Xray_machine_HVgenerator_a01/simready_usd/payloads/geometries.usd"
+ },
+ {
+  "type": "file",
+  "size": 1,
+  "path": "Xray_machine_HVgenerator_a01/simready_usd/sm_Xray_machine_HVgenerator_a01_01.usd"
+ }
+]

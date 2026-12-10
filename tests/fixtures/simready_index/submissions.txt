@@ -1,0 +1,4 @@
+https://huggingface.co/datasets/ForgeCAD/simready-assets/resolve/828771cf28d7fc2c46a7a29eadfcf7bfcc6958f8/screwdriver/com.nvidia.simready.packaging.json
+https://huggingface.co/datasets/ForgeCAD/simready-assets/resolve/0573053fa2c9174ca2a4678a462ec4dfd3035d59/dining_chair/com.nvidia.simready.packaging.json
+not a url
+https://huggingface.co/datasets/ForgeCAD/simready-assets/resolve/0573053fa2c9174ca2a4678a462ec4dfd3035d59/screwdriver/com.nvidia.simready.packaging.json
