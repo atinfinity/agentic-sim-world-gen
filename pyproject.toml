@@ -57,7 +57,7 @@ packages = ["src/agentic_sim_world_gen"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["network: hits the live SimReady Central API",
+markers = ["network: hits the network (Hugging Face)",
            "no_auto_fix: the issues stay as reported (AGENTIC_SIM_WORLD_GEN_AUTO_FIX=0)"]
 addopts = "-m 'not network'"
 
