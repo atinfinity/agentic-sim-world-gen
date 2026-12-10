@@ -4,10 +4,13 @@
   every zone, on a floor grid (objects and walls blocked; a person needs `aisle_width(place)`, or squeezes
   through `SQUEEZE` at least).
 - no_front_space: no room to stand in front of a shelf, case or register.
-- chair_facing / chair_far: a chair near a desk or table that does not face it, or sits too far from it.
+- chair_facing / chair_far: a chair near a desk or table that does not face it, or sits too far from it
+  (> 0.5 m; > 1.0 m for a seated chair when `actors` is set, as the seat keeps SEAT_ENTRY_GAP free in front).
 - tv_facing / tv_distance: a TV and the sofa not facing each other, or too near / far for the screen.
 - register_hidden: in a shop, the register cannot be seen from the entrance (tall fixtures in the line of sight).
 - blocks_window: tall furniture standing in front of a window.
+- seat_entry_gap / seat_front_movable (only with `actors`): a seat with less than `SEAT_ENTRY_GAP` free in
+  front of it (a person cannot walk to the front of it), or a movable thing within `SEAT_FRONT` m in front of it.
 - empty_floor / wide_aisle (shops): a patch of sales floor `EMPTY_SPAN` m (`EMPTY_OVER`) or more across with no fixture, or
   shelves facing each other across more than `WIDE_AISLE` times the place's aisle width (`WIDE_OVER` for stores
   with cart / forklift main aisles): the shop looks unfinished.
@@ -66,6 +69,11 @@ MOVERS = {"forklift", "truck", "cart", "trolley", "jack", "car", "robot", "amr",
 CHAIR_NEAR = 1.0  # a chair this close to a table (gap) belongs to it
 CHAIR_GAP = 0.5  # ... and should be at most this far from its edge
 CHAIR_ANGLE = 60.0
+SEAT_ENTRY_GAP = 0.75  # seats a person walks to: free distance [m] in front of a seat's front edge
+# with actors, a seat must keep SEAT_ENTRY_GAP free in front of it, so a chair with a seat cannot sit within CHAIR_GAP
+# of its table; allow a quarter metre more than the walk-up gap before chair_far fires
+SEAT_CHAIR_GAP = SEAT_ENTRY_GAP + 0.25
+SEAT_FRONT = 1.0  # a thing that is not fixed within this distance in front of a seat can be pushed into the way
 TV_ANGLE = 30.0
 SOFA_ANGLE = 45.0
 TV_RANGE = (1.2, 6.0)  # viewing distance in screen heights (16:9: height = 0.5625 x width)
@@ -201,7 +209,7 @@ def _closest(p: Pt, poly: list[Pt]) -> Pt:
 # --- chairs, TV ------------------------------------------------------------------------------------------
 
 
-def _chairs(units: list[_Unit]) -> list[Issue]:
+def _chairs(scene: ResolvedScene, units: list[_Unit]) -> list[Issue]:
     from agentic_sim_world_gen.layout.frame import half_extent
 
     tables = [t for t in units if t.is_(TABLES) and not (_mods(t.o) & SIDE_TABLES) and t.floor]
@@ -225,9 +233,93 @@ def _chairs(units: list[_Unit]) -> list[Issue]:
         if d > 1e-6 and (off := _angle(c.facing, _dir(c.pos, cp))) > CHAIR_ANGLE:
             out.append(Issue("chair_facing", (c.id, t.id), f"faces {off:.0f}° away from {t.id}; turn it to face it "
                              "(layout.facing / in_front_of, or move_object facing_deg)"))
-        elif gap > CHAIR_GAP:
-            out.append(Issue("chair_far", (c.id, t.id), f"{gap:.2f} m from {t.id} (> {CHAIR_GAP} m); "
+        elif gap > (limit := SEAT_CHAIR_GAP if scene.spec.actors and c.o.seat else CHAIR_GAP):
+            out.append(Issue("chair_far", (c.id, t.id), f"{gap:.2f} m from {t.id} (> {limit} m); "
                              "move it closer (layout.in_front_of)"))
+    return out
+
+
+# --- seats -----------------------------------------------------------------------------------------------
+def _strip(u: _Unit) -> tuple[Pt, Pt, Pt]:
+    """Frame of the strip in front of a seat: (front-edge origin, facing unit, left unit); half width is u.half_width."""
+    from agentic_sim_world_gen.layout.frame import unit
+
+    fx, fy = unit(u.facing)
+    lx, ly = unit(u.facing + 90.0)
+    return ((u.pos[0] + fx * u.half_depth, u.pos[1] + fy * u.half_depth), (fx, fy), (lx, ly))
+
+
+def _clip(poly: list[Pt], axis: Pt, org: Pt, lo: float) -> list[Pt]:
+    """The part of poly with (p - org) . axis >= lo (Sutherland-Hodgman, one half plane)."""
+    d = [((p[0] - org[0]) * axis[0] + (p[1] - org[1]) * axis[1]) - lo for p in poly]
+    out: list[Pt] = []
+    for i, p in enumerate(poly):
+        q, dp, dq = poly[(i + 1) % len(poly)], d[i], d[(i + 1) % len(poly)]
+        if dp >= 0:
+            out.append(p)
+        if (dp >= 0) != (dq >= 0):
+            t = dp / (dp - dq)
+            out.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
+    return out
+
+
+def _ahead(u: _Unit, poly: list[Pt]) -> float | None:
+    """Distance from u's front edge along its facing to poly, within u's width (None: poly is not in front)."""
+    org, (fx, fy), (lx, ly) = _strip(u)
+    lo = -u.half_width + 1e-6  # a thing flush with the strip side (overlap <= 1e-6) is beside it, not in front
+    q = _clip(poly, (lx, ly), org, lo)
+    q = _clip(q, (-lx, -ly), org, lo) if q else q
+    if not q:
+        return None
+    fs = [(p[0] - org[0]) * fx + (p[1] - org[1]) * fy for p in q]
+    if max(fs) <= 1e-6:
+        return None
+    return max(0.0, min(fs))
+
+
+def _static(u: _Unit) -> bool:
+    """compose makes it static (never moves): hung on the ceiling / a wall, or a rug / mat lying on the floor."""
+    o, lay = u.o, u.o.layout
+    if o.covers is not None or (lay is not None and (lay.ceiling or lay.wall_height is not None)):
+        return True
+    return (u.a.source != "generic" and o.fill is None and o.array is None and u.a.size_m[2] <= 0.02
+            and abs(float(u.z)) < 1e-6 and (lay is None or lay.on is None))
+
+
+def _seats(scene: ResolvedScene, geom, units: list[_Unit]) -> list[Issue]:
+    """Seats that a person cannot walk up to: too little free room in front, or movable things there."""
+    if not scene.spec.actors:
+        return []
+
+    def solid(u: _Unit) -> bool:  # what a walking person bumps into (BODY height band)
+        return u.z < BODY[1] and u.top > BODY[0]
+
+    walls = [(w.id, w.rect(0.0, w.length, -w.thickness / 2, w.thickness / 2)) for w in geom.walls]
+    out = []
+    for s in units:
+        if s.o.seat is None:
+            continue
+        near: tuple[float, str] | None = None
+        for v in units:
+            if v is s or not solid(v):
+                continue
+            d = _ahead(s, v.poly)
+            if d is None:
+                continue
+            if near is None or d < near[0]:
+                near = (d, v.id)
+            on_top = bool(v.o.layout and v.o.layout.on)  # rests on a table: it moves only with the table
+            if d < SEAT_FRONT and not on_top and not (v.o.fixed or (v.o.seat and scene.spec.actors) or _static(v)):
+                out.append(Issue("seat_front_movable", (s.id, v.id), f"{v.id} is not fixed and stands {d:.2f} m in "
+                                 f"front of {s.id}; it can be pushed into the way (set fixed: true on it)"))
+        for wid, poly in walls:
+            d = _ahead(s, poly)
+            if d is not None and (near is None or d < near[0]):
+                near = (d, wid)
+        if near is not None and near[0] < SEAT_ENTRY_GAP - 1e-6:
+            out.append(Issue("seat_entry_gap", (s.id,), f"only {near[0]:.2f} m free in front of {s.id} "
+                             f"(< {SEAT_ENTRY_GAP} m; blocked by {near[1]}); a person cannot walk up to it. "
+                             "move the blocker away (move_object)"))
     return out
 
 
@@ -801,8 +893,8 @@ def _warnings(scene: ResolvedScene) -> list[Issue]:
     units = [u for u in _units(scene) if not geom.outside(zone_of(scene, u.o))]  # the site outside a room is not checked
     if not units:
         return []
-    return (_floor(scene, geom, units, AisleMap(scene, geom, units)) + _sparse(scene, geom, units) + _chairs(units) + _tvs(units)
-            + _registers(scene, geom, units) + _windows(geom, units) + _shelves(scene) + _photo_views(scene, units)
+    return (_floor(scene, geom, units, AisleMap(scene, geom, units)) + _sparse(scene, geom, units) + _chairs(scene, units) + _tvs(units)
+            + _seats(scene, geom, units) + _registers(scene, geom, units) + _windows(geom, units) + _shelves(scene) + _photo_views(scene, units)
             + _photo_aisle(scene))
 
 
