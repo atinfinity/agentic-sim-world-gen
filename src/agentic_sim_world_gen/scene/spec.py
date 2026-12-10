@@ -1240,8 +1240,22 @@ class ResolvedScene(BaseModel):
         # write then rename, so the preview's USD thread never reads half a file
         path = Path(path)
         tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps(self.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.write_text(json.dumps(self.to_json_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
+
+    def to_json_dict(self) -> dict[str, Any]:
+        """model_dump without the opt-in fields left at their default (#102): objects' fixed=False and
+        seat=None, spec.actors=None. load() fills them back, so the round trip is unchanged."""
+        d = self.model_dump()
+        spec = d["spec"]
+        if spec.get("actors") is None:
+            spec.pop("actors", None)
+        for o in spec.get("objects", []):
+            if o.get("fixed") is False:
+                del o["fixed"]
+            if o.get("seat") is None:
+                o.pop("seat", None)
+        return d
 
     @classmethod
     def load(cls, path: str | Path) -> ResolvedScene:
