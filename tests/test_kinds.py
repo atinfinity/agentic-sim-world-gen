@@ -114,7 +114,7 @@ def test_shipped_table():
     t = kinds.load()
     assert t is not None and t["built"] and {"simready-central", "isaac"} <= set(t["sources"])
     assert t["sources"]["simready-central"]["records"] > 3000
-    assert not t["kinds"]["wheelchair"]  # absent from both catalogs
+    assert t["kinds"]["wheelchair"]["simready-central"] >= 1  # none before; the official index has manual_wheelchair
     assert t["kinds"]["pallet"]["simready-central"] > 10
 
 

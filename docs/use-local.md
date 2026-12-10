@@ -19,14 +19,13 @@ flowchart LR
   end
   subgraph net["インターネット"]
     anthropic["Anthropic API"]
-    hf["SimReady Central<br/>（検索API・USD・サムネイル）"]
+    hf["SimReady Central<br/>（USD・サムネイル）"]
     s3["Isaac Simアセット<br/>（公開S3）"]
   end
   term -- "MCP（stdio）" --> svc
   term -- "HTTPS" --> anthropic
   svc -- "開く（xdg-open）" --> browser
   browser -- "http://127.0.0.1:8765" --> preview
-  svc -- "検索（HTTPS）" --> hf
   svc -- "子プロセス / ライブ :8226" --> isaac
   isaac -- "USD・テクスチャ" --> hf
   isaac --> s3

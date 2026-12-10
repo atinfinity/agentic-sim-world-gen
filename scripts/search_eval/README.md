@@ -41,22 +41,21 @@ do not tune `rerank.WEIGHTS` on it until it holds a few dozen choices from diffe
 
 Systems
 - A: current pipeline (`service._find_candidates`: query + alt_queries over SimReady Central + Isaac index, `rerank.py`).
-- B: SimReady Central `search_hybrid` as is (that service is NVIDIA USD Search: SigLIP2 + keyword).
+- B: the SimReady Central index (`SimReadyCentralProvider.search`) with the query alone. Before the official index (#126) this was the hosted `search_hybrid` (NVIDIA USD Search: SigLIP2 + keyword); the saved runs keep that answer.
 - C: SigLIP2 (`google/siglip2-so400m-patch14-384`) text → thumbnail. `_alt` = mean of query + synonyms.
 - D: `intfloat/multilingual-e5-large` over class + caption + tags + name words.
 - E1: RRF(A, C_alt, D_alt). E2: `rerank.py` over RRF(C_alt, D_alt).
-- F: NVIDIA's public USD Search (`search.simready.omniverse.nvidia.com`, Isaac Sim 6.2 content) with the quickstart settings (`f_probe.json`).
+- F: NVIDIA's public USD Search (Isaac Sim 6.2 content), run once before the official index (#126). Its script was removed with the unofficial API; the saved runs and grades stay.
 - `*_ja`: the Japanese query without translation.
 
 Re-running from scratch (needs network, a GPU for `embed.py`, and `torch transformers` in a separate venv — not the project
-venv, not Isaac Sim's Python). `E` is a work directory holding `queries.json` and `simready_all.json.gz`
-(every SimReady Central hit, from `search_hybrid` with a large `limit`):
+venv, not Isaac Sim's Python). `E` is a work directory holding `queries.json` (the corpus is the shipped
+SimReady index plus the Isaac index):
 
 ```bash
 PYTHONPATH=src python scripts/search_eval/build_corpus.py $E     # corpus.json + thumbs/
 <venv with torch>/python scripts/search_eval/embed.py $E         # emb/*.npy
 PYTHONPATH=src python scripts/search_eval/run_ab.py $E           # runs_ab.json
 PYTHONPATH=src python scripts/search_eval/run_cde.py $E          # runs_cde.json
-python scripts/search_eval/run_f.py $E                           # runs_f.json
 python scripts/search_eval/sheets.py $E; python scripts/search_eval/sheets_f.py $E   # judging sheets
 ```

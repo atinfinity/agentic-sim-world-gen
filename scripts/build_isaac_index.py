@@ -104,10 +104,7 @@ def base_record(key: str, version: str) -> AssetRecord:
 
 def join_simready(rec: AssetRecord, central, session: requests.Session) -> AssetRecord:
     stem = rec.name.rsplit(".", 1)[0]
-    try:
-        hits = central.search(stem, limit=5)
-    except requests.RequestException:
-        hits = []
+    hits = central.search(stem, limit=5)
     hit = next((h for h in hits if h.name.rsplit(".", 1)[0] == stem), None)
     if hit:
         rec.bbox_min, rec.bbox_max = hit.bbox_min, hit.bbox_max
@@ -178,7 +175,7 @@ def main() -> int:
     from agentic_sim_world_gen.assets.providers.simready_central import SimReadyCentralProvider
 
     session = make_session()
-    central = SimReadyCentralProvider(session=make_session())
+    central = SimReadyCentralProvider()
     cache = Path(a.cache)
     cache.mkdir(parents=True, exist_ok=True)
     out = Path(a.out or ROOT / "src" / "agentic_sim_world_gen" / "data" / f"isaac_{a.version}.jsonl.gz")

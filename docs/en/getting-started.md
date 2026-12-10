@@ -301,7 +301,7 @@ For unknown licenses, check the license of the original folder or switch to a di
 | `Isaac Sim not found` | Set `ISAACSIM_PATH` (the folder with python.sh) or `ISAACSIM_PYTHON` (the pip version's python) |
 | `Isaac Sim EULA not accepted` / hangs | `export OMNI_KIT_ACCEPT_EULA=YES` |
 | The first check is very slow | Asset downloads and shader compilation. A few minutes the first time, about 35 seconds after that |
-| Search fails or is slow (SimReady Central) | Rate limits or temporary trouble on the Hugging Face side. Wait a bit and retry. Offline, `AGENTIC_SIM_WORLD_GEN_SOURCES=isaac` still searches the bundled index |
+| No candidates found (SimReady Central) | The search runs on the shipped index (`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`) without network, so it is not a connection failure. Change the query to a plain English noun. If you replaced the index, check `AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX`. If fetching the USD (at compose time) fails, it is a Hugging Face rate limit or a temporary problem: wait and retry |
 | Screenshot is black or dark | Change the lighting preset (`room.lighting`) or raise `lighting_scale`. Outdoor skies are HDRIs. Check that your GPU / driver supports RTX rendering |
 | Materials are red | MDL failed to load (loading from HF sometimes fails). Work around it with `compose --localize` |
 | An object faces backwards | The asset uses a different front convention. Check with `view_fronts` (CLI `agentic-sim-world-gen fronts <scene>`) and fix with `front_offset_deg`. For your own folder, use `front` in agentic-sim-world-gen.json |

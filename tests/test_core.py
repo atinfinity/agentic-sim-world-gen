@@ -1,24 +1,9 @@
-import json
-from pathlib import Path
-
 import pytest
 
 from agentic_sim_world_gen.assets.localize import parse_hf_url
-from agentic_sim_world_gen.assets.providers.simready_central import (
-    SimReadyCentralProvider,
-    hf_to_https,
-    parse_response,
-    thumbnail_url,
-)
 from agentic_sim_world_gen.assets.record import AssetRecord
 from agentic_sim_world_gen.layout.validate import check, footprint, overlap_depth
 from agentic_sim_world_gen.scene.spec import ObjectSpec, Placement, ResolvedScene, Room, SceneSpec, record_to_dict
-
-FIX = Path(__file__).parent / "fixtures"
-
-
-def load_records():
-    return parse_response(json.loads((FIX / "search_bookshelf.json").read_text()))
 
 
 def box(name, w, d, h, up="Z", mpu=1.0):
@@ -28,21 +13,7 @@ def box(name, w, d, h, up="Z", mpu=1.0):
     )
 
 
-def test_parse_simready_hits():
-    recs = load_records()
-    assert len(recs) == 4
-    r = recs[0]
-    assert r.uri.startswith("https://huggingface.co/datasets/")
-    assert r.thumbnail_url.endswith(".usd.png") and "/.thumbs/256x256/" in r.thumbnail_url
-    assert r.license and r.semantic_class
-    assert r.variant_selections == {"PhysX": "Enabled"}
-    w, _d, h = r.size_m
-    assert 0.3 < w < 0.45 and 0.8 < h < 0.95  # sm_cabinet_file_d02: 0.37 x 0.53 x 0.88
-
-
 def test_url_helpers():
-    assert hf_to_https("hf://huggingface.co/datasets/a/b/resolve/x/y.usd") == "https://huggingface.co/datasets/a/b/resolve/x/y.usd"
-    assert thumbnail_url("https://h/a/b.usd") == "https://h/a/.thumbs/256x256/b.usd.png"
     url = "https://huggingface.co/datasets/nvidia/simready-assets/resolve/" + "a" * 40 + "/chair_a01/simready_usd/sm.usd"
     assert parse_hf_url(url) == ("nvidia/simready-assets", "a" * 40, "chair_a01/simready_usd/sm.usd")
 
@@ -52,13 +23,6 @@ def test_y_up_and_units():
                     up_axis="Y", meters_per_unit=0.01)
     assert r.size_m == pytest.approx((1.0, 0.4, 0.8))
     assert r.pivot == (0.0, 0, 0.0)
-
-
-def test_size_filter_in_request():
-    from agentic_sim_world_gen.assets.providers.base import SizeFilter
-
-    body = SimReadyCentralProvider().build_request("desk", size=SizeFilter(max_z=1.0))
-    assert body["max_bbox_z"] == 1.0 and "min_bbox_x" not in body
 
 
 def test_overlap():
@@ -127,12 +91,6 @@ def test_compose(tmp_path):
     assert saved["renderSettings"]["rtx:rtpt:maxSpecularAndTransmissionBounces"] == 6
     s.spec.render.transmission_bounces = 0  # 0 leaves the renderer default
     assert "renderSettings" not in compose(s, tmp_path / "s0.usda").GetRootLayer().customLayerData
-
-
-@pytest.mark.network
-def test_live_search():
-    recs = SimReadyCentralProvider().search("office chair", limit=3)
-    assert recs and recs[0].size_m[2] > 0.5
 
 
 def test_fits_ignores_orientation():

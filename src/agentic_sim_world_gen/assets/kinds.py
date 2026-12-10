@@ -5,8 +5,8 @@ the thing or the words missed it, so a floor lamp was searched three times befor
 answers that up front: kind (the query's head noun, or a compound such as "floor lamp", normalized like
 rerank does) -> number of assets per source that match it strongly (rerank.score not weak).
 
-SimReady Central has no offline listing, so `scripts/build_kind_table.py` fetches its whole catalog once
-(search_hybrid with a limit above the corpus size) and the table (`data/kinds.json.gz`, with the build date)
+SimReady Central is read from the shipped index (`data/simready_central.jsonl.gz`); `scripts/build_kind_table.py`
+scores it once and the table (`data/kinds.json.gz`, with the build date)
 is shipped. Sources that hold their records locally (the Isaac index, `local:` folders) are scored exactly at
 run time, so a replaced index or a new folder is always current.
 """

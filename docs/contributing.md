@@ -12,7 +12,7 @@ git clone https://github.com/atinfinity/agentic-sim-world-gen.git
 cd agentic-sim-world-gen
 uv sync --extra usd --extra mcp --extra dxf --extra ifc --extra photo --extra hf --extra dev
 uv run pytest -q              # オフラインのテスト（約 2 分）
-uv run pytest -q -m network   # 任意：SimReady Central・Poly Haven の実 API を呼ぶ
+uv run pytest -q -m network   # 任意：Hugging Face・Poly Haven に実際につなぐ
 uvx ruff@0.17.6 check .       # lint（CI と同じ版）
 ```
 

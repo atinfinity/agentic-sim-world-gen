@@ -1,4 +1,4 @@
-"""A = current pipeline (query + alt, SimReady + Isaac, metadata rerank). B = raw SimReady hybrid search.
+"""A = current pipeline (query + alt, SimReady + Isaac, metadata rerank). B = the SimReady index searched with the query alone (no alt, no Isaac).
 A_ja / B_ja = the Japanese query as is. Output: {system: {qid: [corpus keys]}}."""
 import json
 import sys

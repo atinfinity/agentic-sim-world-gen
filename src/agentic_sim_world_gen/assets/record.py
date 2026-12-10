@@ -83,7 +83,9 @@ class AssetRecord:
     @property
     def pivot(self) -> Vec3:
         """Asset-space point that should sit on the floor at the placement position:
-        footprint center, bottom of the bounding box."""
+        footprint center, bottom of the bounding box. For SimReady Central rows with bbox_from="extents" (sizes only,
+        no min/max) the index centres the box in the footprint with the bottom on the floor, so this assumes the
+        asset's own origin is its bottom centre; an offset origin shows up as a shifted placement."""
         mn, mx = self.bbox_min, self.bbox_max
         mid = tuple((a + b) / 2 for a, b in zip(mn, mx))
         if self.up_axis.upper() == "Y":

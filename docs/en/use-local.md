@@ -19,14 +19,13 @@ flowchart LR
   end
   subgraph net["Internet"]
     anthropic["Anthropic API"]
-    hf["SimReady Central<br/>(search API, USD, thumbnails)"]
+    hf["SimReady Central<br/>(USD, thumbnails)"]
     s3["Isaac Sim assets<br/>(public S3)"]
   end
   term -- "MCP (stdio)" --> svc
   term -- "HTTPS" --> anthropic
   svc -- "opens (xdg-open)" --> browser
   browser -- "http://127.0.0.1:8765" --> preview
-  svc -- "search (HTTPS)" --> hf
   svc -- "child process / live :8226" --> isaac
   isaac -- "USD, textures" --> hf
   isaac --> s3

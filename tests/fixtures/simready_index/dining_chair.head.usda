@@ -1,0 +1,761 @@
+#usda 1.0
+(
+    customLayerData = {
+        dictionary SimReady_Metadata = {
+            float3 asset_extents = (0.448016, 0.472732, 0.85)
+            string asset_license = "CC-BY-4.0"
+            string asset_name = "dining_chair"
+            string asset_type = "prop"
+            string author = "ForgeCAD"
+            string category = "furniture"
+            double mass = 6.512368679046631
+            string qcode = "Q15026"
+            int rigid_body_count = 1
+            string source = "ForgeCAD"
+            string source_file = "main.usda"
+            string usd_date_generated = "2026-10-17"
+        }
+        string asset_name = "dining_chair"
+        string asset_type = "prop"
+        string source_file = "main.usda"
+        string usd_date_generated = "2026-10-17"
+    }
+    defaultPrim = "Model"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Model" (
+    prepend apiSchemas = ["SemanticsLabelsAPI:class", "SemanticsLabelsAPI:wikidata_qcode"]
+    prepend references = @./forgecad/geometry.usda@</Model>
+    variants = {
+        string finish = "natural_oak"
+        string physics = "physics"
+    }
+    prepend variantSets = ["physics", "finish"]
+)
+{
+    token[] semantics:labels:class = ["chair"]
+    token[] semantics:labels:wikidata_qcode = ["Q15026"]
+
+    def Scope "Materials"
+    {
+        def Material "OakNatural" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/OakNatural/Surface.outputs:surface>
+            token[] semantics:labels:material = ["wood"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/OakNatural/St.outputs:result>
+                float2 inputs:scale = (4, 4)
+                float2 outputs:result
+            }
+
+            def Shader "Albedo"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/oak-solid.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Model/Materials/OakNatural/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = </Model/Materials/OakNatural/Albedo.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:roughness = 0.62
+                token outputs:surface
+            }
+        }
+
+        def Material "OakNaturalAcross" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/OakNaturalAcross/Surface.outputs:surface>
+            token[] semantics:labels:material = ["wood"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/OakNaturalAcross/St.outputs:result>
+                float inputs:rotation = 90
+                float2 inputs:scale = (4, 4)
+                float2 outputs:result
+            }
+
+            def Shader "Albedo"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/oak-solid.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Model/Materials/OakNaturalAcross/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = </Model/Materials/OakNaturalAcross/Albedo.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:roughness = 0.62
+                token outputs:surface
+            }
+        }
+
+        def Material "OakBlackStain" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/OakBlackStain/Surface.outputs:surface>
+            token[] semantics:labels:material = ["wood"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/OakBlackStain/St.outputs:result>
+                float2 inputs:scale = (4, 4)
+                float2 outputs:result
+            }
+
+            def Shader "Albedo"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/oak-black-stain.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Model/Materials/OakBlackStain/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                float inputs:clearcoat = 0.25
+                float inputs:clearcoatRoughness = 0.3
+                color3f inputs:diffuseColor.connect = </Model/Materials/OakBlackStain/Albedo.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:roughness = 0.42
+                token outputs:surface
+            }
+        }
+
+        def Material "OakBlackStainAcross" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/OakBlackStainAcross/Surface.outputs:surface>
+            token[] semantics:labels:material = ["wood"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/OakBlackStainAcross/St.outputs:result>
+                float inputs:rotation = 90
+                float2 inputs:scale = (4, 4)
+                float2 outputs:result
+            }
+
+            def Shader "Albedo"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/oak-black-stain.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Model/Materials/OakBlackStainAcross/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                float inputs:clearcoat = 0.25
+                float inputs:clearcoatRoughness = 0.3
+                color3f inputs:diffuseColor.connect = </Model/Materials/OakBlackStainAcross/Albedo.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:roughness = 0.42
+                token outputs:surface
+            }
+        }
+
+        def Material "WhitePaint" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/WhitePaint/Surface.outputs:surface>
+            token[] semantics:labels:material = ["wood"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                float inputs:clearcoat = 0.2
+                float inputs:clearcoatRoughness = 0.35
+                color3f inputs:diffuseColor = (0.8388, 0.8228, 0.7758)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.38
+                token outputs:surface
+            }
+        }
+
+        def Material "ShellWarmWhite" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/ShellWarmWhite/Surface.outputs:surface>
+            token[] semantics:labels:material = ["plastic"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.7913, 0.7605, 0.6867)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "ShellBlack" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/ShellBlack/Surface.outputs:surface>
+            token[] semantics:labels:material = ["plastic"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.0168, 0.0168, 0.0168)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "ShellWhite" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/ShellWhite/Surface.outputs:surface>
+            token[] semantics:labels:material = ["plastic"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8714, 0.8632, 0.8308)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.48
+                token outputs:surface
+            }
+        }
+
+        def Material "ShellSage" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/ShellSage/Surface.outputs:surface>
+            token[] semantics:labels:material = ["plastic"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2623, 0.3231, 0.227)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "SteelChrome" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/SteelChrome/Surface.outputs:surface>
+            token[] semantics:labels:material = ["metal"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.6724, 0.6867, 0.7084)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.12
+                token outputs:surface
+            }
+        }
+
+        def Material "SteelBlack" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/SteelBlack/Surface.outputs:surface>
+            token[] semantics:labels:material = ["metal"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.0194, 0.0194, 0.0194)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.55
+                token outputs:surface
+            }
+        }
+
+        def Material "SteelWhite" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/SteelWhite/Surface.outputs:surface>
+            token[] semantics:labels:material = ["metal"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.8388, 0.8308, 0.807)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.5
+                token outputs:surface
+            }
+        }
+
+        def Material "LinenNatural" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/LinenNatural/Surface.outputs:surface>
+            token[] semantics:labels:material = ["fabric"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/LinenNatural/St.outputs:result>
+                float2 inputs:scale = (16.667, 16.667)
+                float2 outputs:result
+            }
+
+            def Shader "Albedo"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/upholstery-linen.png@
+                token inputs:sourceColorSpace = "sRGB"
+                float2 inputs:st.connect = </Model/Materials/LinenNatural/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float3 outputs:rgb
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = </Model/Materials/LinenNatural/Albedo.outputs:rgb>
+                float inputs:metallic = 0
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+
+        def Material "LinenCharcoal" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/LinenCharcoal/Surface.outputs:surface>
+            token[] semantics:labels:material = ["fabric"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/LinenCharcoal/St.outputs:result>
+                float2 inputs:scale = (16.667, 16.667)
+                float2 outputs:result
+            }
+
+            def Shader "Weave"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/upholstery-linen.png@
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Model/Materials/LinenCharcoal/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float outputs:r
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.0437, 0.0409, 0.0369)
+                float inputs:metallic = 0
+                float inputs:roughness.connect = </Model/Materials/LinenCharcoal/Weave.outputs:r>
+                token outputs:surface
+            }
+        }
+
+        def Material "LinenWhite" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/LinenWhite/Surface.outputs:surface>
+            token[] semantics:labels:material = ["fabric"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/LinenWhite/St.outputs:result>
+                float2 inputs:scale = (16.667, 16.667)
+                float2 outputs:result
+            }
+
+            def Shader "Weave"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/upholstery-linen.png@
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Model/Materials/LinenWhite/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float outputs:r
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.7913, 0.7529, 0.6724)
+                float inputs:metallic = 0
+                float inputs:roughness.connect = </Model/Materials/LinenWhite/Weave.outputs:r>
+                token outputs:surface
+            }
+        }
+
+        def Material "LinenSage" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/LinenSage/Surface.outputs:surface>
+            token[] semantics:labels:material = ["fabric"]
+
+            def Shader "St"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "st"
+                float2 outputs:result
+            }
+
+            def Shader "Tile"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Model/Materials/LinenSage/St.outputs:result>
+                float2 inputs:scale = (16.667, 16.667)
+                float2 outputs:result
+            }
+
+            def Shader "Weave"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @./assets/upholstery-linen.png@
+                token inputs:sourceColorSpace = "raw"
+                float2 inputs:st.connect = </Model/Materials/LinenSage/Tile.outputs:result>
+                token inputs:wrapS = "repeat"
+                token inputs:wrapT = "repeat"
+                float outputs:r
+            }
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.2747, 0.3372, 0.2423)
+                float inputs:metallic = 0
+                float inputs:roughness.connect = </Model/Materials/LinenSage/Weave.outputs:r>
+                token outputs:surface
+            }
+        }
+
+        def Material "FeltGrey" (
+            prepend apiSchemas = ["SemanticsLabelsAPI:material"]
+        )
+        {
+            token outputs:surface.connect = </Model/Materials/FeltGrey/Surface.outputs:surface>
+            token[] semantics:labels:material = ["fabric"]
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.0685, 0.063, 0.0578)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.95
+                token outputs:surface
+            }
+        }
+    }
+    variantSet "finish" = {
+        "black_stain" {
+            over "Geometry"
+            {
+                over "Chair" (
+                    prepend apiSchemas = ["MaterialBindingAPI"]
+                )
+                {
+                    rel material:binding = </Model/Materials/OakBlackStain>
+
+                    over "Wood"
+                    {
+                        over "Back" (
+                            prepend apiSchemas = ["MaterialBindingAPI"]
+                        )
+                        {
+                            rel material:binding = </Model/Materials/OakBlackStainAcross>
+                        }
+                    }
+
+                    over "Shell" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/ShellBlack>
+                    }
+
+                    over "Steel" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/SteelBlack>
+                    }
+
+                    over "Fabric" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/LinenCharcoal>
+                    }
+
+                    over "Pads" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/FeltGrey>
+                    }
+                }
+            }
+
+        }
+        "natural_oak" {
+            over "Geometry"
+            {
+                over "Chair" (
+                    prepend apiSchemas = ["MaterialBindingAPI"]
+                )
+                {
+                    rel material:binding = </Model/Materials/OakNatural>
+
+                    over "Wood"
+                    {
+                        over "Back" (
+                            prepend apiSchemas = ["MaterialBindingAPI"]
+                        )
+                        {
+                            rel material:binding = </Model/Materials/OakNaturalAcross>
+                        }
+                    }
+
+                    over "Shell" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/ShellWarmWhite>
+                    }
+
+                    over "Steel" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/SteelChrome>
+                    }
+
+                    over "Fabric" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/LinenNatural>
+                    }
+
+                    over "Pads" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/FeltGrey>
+                    }
+                }
+            }
+
+        }
+        "sage_shell" {
+            over "Geometry"
+            {
+                over "Chair" (
+                    prepend apiSchemas = ["MaterialBindingAPI"]
+                )
+                {
+                    rel material:binding = </Model/Materials/OakNatural>
+
+                    over "Wood"
+                    {
+                        over "Back" (
+                            prepend apiSchemas = ["MaterialBindingAPI"]
+                        )
+                        {
+                            rel material:binding = </Model/Materials/OakNaturalAcross>
+                        }
+                    }
+
+                    over "Shell" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/ShellSage>
+                    }
+
+                    over "Steel" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/SteelBlack>
+                    }
+
+                    over "Fabric" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/LinenSage>
+                    }
+
+                    over "Pads" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/FeltGrey>
+                    }
+                }
+            }
+
+        }
+        "white_paint" {
+            over "Geometry"
+            {
+                over "Chair" (
+                    prepend apiSchemas = ["MaterialBindingAPI"]
+                )
+                {
+                    rel material:binding = </Model/Materials/WhitePaint>
+
+                    over "Wood"
+                    {
+                        over "Back" (
+                            prepend apiSchemas = ["MaterialBindingAPI"]
+                        )
+                        {
+                            rel material:binding = </Model/Materials/WhitePaint>
+                        }
+                    }
+
+                    over "Shell" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/ShellWhite>
+                    }
+
+                    over "Steel" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/SteelWhite>
+                    }
+
+                    over "Fabric" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/LinenWhite>
+                    }
+
+                    over "Pads" (
+                        prepend apiSchemas = ["MaterialBindingAPI"]
+                    )
+                    {
+                        rel material:binding = </Model/Materials/FeltGrey>
+                    }
+                }
+            }
+
+        }
+    }
+    variantSet "physics" = {
+        "none" {
+
+        }
+        "physics" (
+            prepend references = @./forgecad/physics.usda@</Model>
+        ) {
+
+        }
+    }
+}
+
