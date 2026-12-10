@@ -18,8 +18,11 @@ import math
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from agentic_sim_world_gen.people_viz import MODES
+
 ap = argparse.ArgumentParser()
-ap.add_argument("usd")
+ap.add_argument("usd", nargs="?", help="the scene (not needed with --from-report)")
 ap.add_argument("--seat", action="append", help="object id of a seat (repeatable); default: every seat in the scene")
 ap.add_argument("--spawn", help="X,Y where the person starts (default: navmesh point nearest the middle of the objects)")
 ap.add_argument("--seconds", type=float, default=40.0, help="time limit per run (walk + sit)")
@@ -32,12 +35,42 @@ ap.add_argument("--slide-window", type=float, help="[s] window of the moving ave
 ap.add_argument("--together", action="store_true", help="all seats in one run instead of one seat at a time")
 ap.add_argument("--list-seats", action="store_true", help="internal: write the seat ids to the report and exit")
 ap.add_argument("--report")
+ap.add_argument("--viz", choices=MODES, default="none", help="what to make besides the numbers: plot = top view "
+                "of the routes, shot / video = stills / clips of the seats, auto = what the numbers call for (default: none)")
+ap.add_argument("--viz-dir", help="where the --viz files go (default: people_viz/ next to --report)")
+ap.add_argument("--from-report", help="draw --viz plot from this saved report and exit (no Isaac Sim, no children; "
+                "run it with the project venv: uv run --extra viz python scripts/isaac/check_people.py ...)")
+ap.add_argument("--scene", action="store_true", help="internal: with --list-seats, also report the floor, navmesh grid, "
+                "object boxes and seat poses (what the plot draws)")
+ap.add_argument("--shot", help="internal: at the end of the run take a still of each seat of this process to this png "
+                "({seat} in it is replaced by the seat id); the process then renders at 1280x720")
+ap.add_argument("--record", help="internal: A:B, with --one-seat and --record-dir: save the viewport of frames A..B "
+                "(indices into the seat's track) as png files")
+ap.add_argument("--record-dir", help="internal: where --record writes 00000.png ...")
 ap.add_argument("--slide-speed", type=float)
 ap.add_argument("--jump-lateral", type=float)
 ap.add_argument("--furniture-move", type=float)
 args = ap.parse_args()
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from agentic_sim_world_gen import people_check as pc
+from agentic_sim_world_gen import people_viz as pv
+
+if args.from_report:
+    if args.viz not in ("plot", "auto"):
+        ap.error("--from-report only draws the plot: use --viz plot")
+elif not args.usd:
+    ap.error("the scene (usd) is required unless --from-report is given")
+rec = None
+if args.record:
+    if not (args.one_seat and args.record_dir):
+        ap.error("--record needs --one-seat and --record-dir")
+    try:
+        rec = pv.parse_record(args.record)
+    except ValueError as e:
+        ap.error(str(e))
+viz_dir = args.viz_dir or (str(Path(args.report).parent / "people_viz") if args.report else
+                           str(Path(args.from_report).parent / "people_viz") if args.from_report else None)
+if args.viz != "none" and not viz_dir:
+    ap.error("--viz needs --report or --viz-dir (where the files go)")
 
 kw = {}
 if args.slide_window is not None:
@@ -54,6 +87,29 @@ def write_report(rep: dict) -> None:
         Path(args.report).write_text(json.dumps(rep, ensure_ascii=False, indent=2, allow_nan=False))
 
 
+def make_viz(report: dict, shots: bool = False, record=None) -> None:
+    """Make what pv.choose picks for args.viz into viz_dir, and list it in report["viz"] (a file that could not be made
+    gets an "error"). The plot is drawn here (matplotlib may be missing in Isaac Sim's Python: then the error says how
+    to draw it from the saved report with the project venv); a shot is the file the children already took (`shots`); a video is
+    made by `record(item)` (None: videos are skipped; `shots` False: shots too, as with --from-report)."""
+    report["viz"] = []
+    for item in pv.choose(report, args.viz):
+        if (item["kind"] == "shot" and not shots) or (item["kind"] == "video" and record is None):
+            continue  # no Isaac Sim children (--from-report)
+        item["file"] = str(Path(viz_dir) / item["file"])
+        if item["kind"] == "shot":
+            if not Path(item["file"]).exists():
+                item["error"] = "the shot was not taken (see the child's output)"
+        elif item["kind"] == "video":
+            record(item)
+        else:
+            try:
+                pv.plot(report, item["file"])
+            except Exception as e:
+                item["error"] = f"{type(e).__name__}: {e}"
+                if args.report:
+                    item["error"] += f" (draw it with: {pv.plot_command(args.report, viz_dir)})"
+        report["viz"].append(item)
 def run_child(*extra: str) -> tuple[int, dict | None]:
     """Run this script as a child process (own Isaac Sim) and return (exit code, its JSON report or None)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -61,6 +117,13 @@ def run_child(*extra: str) -> tuple[int, dict | None]:
         rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), args.usd, "--report", str(out), *extra]).returncode
         return rc, (json.loads(out.read_text()) if out.exists() else None)
 
+
+if args.from_report:
+    report = json.loads(Path(args.from_report).read_text())
+    make_viz(report)
+    write_report(report)
+    print("\n".join(pv.viz_lines(report["viz"])))
+    sys.exit(1 if any("error" in v for v in report["viz"]) else 0)
 
 if not args.together and not args.one_seat and not args.list_seats:
     # Parent: no SimulationApp here (pip Isaac Sim's app.close() ends the process with os._exit, so a parent that
@@ -70,11 +133,14 @@ if not args.together and not args.one_seat and not args.list_seats:
     import tempfile
     report = {"usd": args.usd, "seats": []}
     ids = args.seat
-    if not ids:
-        rc, lst = run_child("--list-seats")
-        ids = (lst or {}).get("seat_ids")
+    if not ids or args.viz in ("auto", "plot"):  # the plot wants the scene: ask the listing child for it too
+        rc, lst = run_child("--list-seats", *(["--scene"] if args.viz in ("auto", "plot") else []))
+        ids = ids or (lst or {}).get("seat_ids")
         if not ids:
             report["errors"] = [f"seat listing failed (exit {rc}): {(lst or {}).get('error', 'no report')}"]
+        for k in ("scene", "scene_error"):
+            if k in (lst or {}):
+                report[k] = lst[k]
     opts = ["--seconds", str(args.seconds), "--after-sit", str(args.after_sit), "--settle", str(args.settle),
             "--sit-radius", str(args.sit_radius)]
     for flag, val in (("--spawn", args.spawn), ("--slide-speed", args.slide_speed),
@@ -82,8 +148,14 @@ if not args.together and not args.one_seat and not args.list_seats:
                       ("--slide-window", args.slide_window)):
         if val is not None:
             opts += [flag, str(val)]
+    written = []  # the shot files the children took
     for sid in ids or []:
-        rc, child = run_child("--one-seat", sid, *opts)
+        shot = Path(viz_dir) / f"shot_{sid}.png" if args.viz in ("auto", "shot") else None
+        if shot:
+            shot.unlink(missing_ok=True)
+        rc, child = run_child(*pv.child_args(sid, opts, shot=str(shot) if shot else None))
+        if shot and shot.exists():
+            written.append(str(shot))
         if child is None:
             report["seats"].append({"seat": sid, "status": f"error: child failed (exit {rc})"})
             report.setdefault("errors", []).append(f"{sid}: child exited {rc} without a report")
@@ -97,14 +169,47 @@ if not args.together and not args.one_seat and not args.list_seats:
             report.setdefault("errors", []).append(f"{sid}: {child['error']}")
         elif rc:
             report.setdefault("errors", []).append(f"{sid}: child exited {rc}")
+    if args.viz != "none":
+        if written:  # auto shoots every seat; only the ones choose() asks for stay
+            _, drop = pv.keep_files(pv.choose(report, args.viz), written)
+            for f in drop:
+                Path(f).unlink(missing_ok=True)
+
+        def record_clip(item: dict) -> None:
+            """Run the seat's child again recording item["frames"], turn the frames into the mp4 item["file"]; set
+            item["reproduced"] when the clip was made for a counted problem (the second run counts it again)."""
+            a, b = item["frames"]
+            fps = float(report.get("fps") or 60.0)
+            with tempfile.TemporaryDirectory() as tmp:
+                frames = Path(tmp) / "frames"
+                rc, child = run_child(*pv.child_args(item["seat"], opts, record=(a, b), record_dir=str(frames)))
+                if not frames.is_dir() or not any(frames.glob("*.png")):
+                    item["error"] = f"no frames were recorded (child exit {rc})"
+                    return
+                Path(item["file"]).parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    r = subprocess.run(pv.ffmpeg_cmd(frames, fps, item["file"]), capture_output=True, text=True)
+                except OSError as e:  # FileNotFoundError: no ffmpeg on PATH; keep the report
+                    item["error"] = f"ffmpeg could not run: {type(e).__name__}: {e}"
+                    return
+                if r.returncode:
+                    item["error"] = f"ffmpeg failed (exit {r.returncode}): {r.stderr.strip()[-200:]}"
+                    return
+            first = next((x for x in report["seats"] if x["seat"] == item["seat"]), {})
+            if pv.reproduced(first, a, b):  # the first run counted a problem here: did the second?
+                again = next((x for x in (child or {}).get("seats", []) if x["seat"] == item["seat"]), None)
+                item["reproduced"] = bool(again and pv.reproduced(again, a, b))
+        make_viz(report, shots=True, record=record_clip)
     write_report(report)
     print(json.dumps({k: v for k, v in report.items() if k != "seats"}, ensure_ascii=False))
     print(pc.table(report["seats"]))
+    if report.get("viz"):
+        print("\n".join(pv.viz_lines(report["viz"])))
     sys.exit(1 if report.get("errors") else 0)
 
 from isaacsim import SimulationApp
 
-app = SimulationApp({"headless": True})
+app = SimulationApp({"headless": True, **({"width": 1280, "height": 720} if args.shot or rec else {})})
 import carb
 import omni.kit.app
 import omni.kit.commands
@@ -121,6 +226,8 @@ import omni.anim.navigation.core as nav
 from omni.physx import get_physx_interface
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
+if args.shot or rec:
+    from view import capture, capture_settled, dollhouse_camera, hide_guides, wait_frames
 ASSETS = "https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/Behavior/110.0/Samples/Assets"
 TERM = ("SUCCEEDED", "FAILED", "INVALID", "CANCELED", "CANCELLED", "ABORTED")
 report: dict = {"usd": args.usd, "seats": []}
@@ -158,6 +265,27 @@ def closest(p):
     return q[0] if isinstance(q, tuple) and len(q) == 2 and not isinstance(q[0], float) else q
 
 
+def scene_of(seats) -> dict:
+    """What the plot needs of the room (see agentic_sim_world_gen.people_viz): floor box, navmesh grid, object boxes, seat poses."""
+    res = 0.05
+    bc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "render"])
+    fr = bc.ComputeWorldBound(stage.GetPrimAtPath("/World/Room/Floor")).ComputeAlignedRange()
+    if fr.IsEmpty():
+        raise RuntimeError("no /World/Room/Floor")
+    floor = [round(float(v), 4) for v in (fr.GetMin()[0], fr.GetMin()[1], fr.GetMax()[0], fr.GetMax()[1])]
+    objects = {}
+    for o in stage.GetPrimAtPath("/World/Objects").GetChildren():
+        r = bc.ComputeWorldBound(o).ComputeAlignedRange()
+        if not r.IsEmpty():
+            objects[o.GetName()] = [round(float(v), 4) for v in (r.GetMin()[0], r.GetMin()[1], r.GetMax()[0], r.GetMax()[1])]
+    return {"res": res, "origin": [round(v, 4) for v in pv.grid_origin(floor, res)], "floor": floor, "objects": objects,
+            "grid": pv.grid_rows(lambda x, y: closest((x, y, 0.0)), floor, res),
+            "seats": [{"seat": x[0], "hips": [round(x[3][0], 4), round(x[3][1], 4)],
+                       "front": [round(x[2][0], 4), round(x[2][1], 4)], "yaw": round(x[4], 4)} for x in seats]}
+
+
+
+
 # seats: (object id, object prim path (what sit() takes), front point 0.6 m ahead of the hips)
 seats = []
 for pr in stage.GetPrimAtPath("/World/Objects").GetChildren():
@@ -174,6 +302,11 @@ for pr in stage.GetPrimAtPath("/World/Objects").GetChildren():
             break  # Sit_0 only: one seat per object
 if args.list_seats:
     report["seat_ids"] = [x[0] for x in seats]
+    if args.scene:
+        try:
+            report["scene"] = scene_of(seats)
+        except Exception as e:
+            report["scene_error"] = f"{type(e).__name__}: {e}"
     finish(0 if seats else 1)
 if not seats:
     report["error"] = "no seats found (spec needs `actors` and objects with `seat`)"
@@ -228,6 +361,9 @@ fps = tl.get_time_codes_per_second()
 tl.set_end_time(100000)
 report["fps"] = fps
 UsdGeom.Xform.Define(stage, "/World/Agents")
+# app.update() calls between the agents being found and move_to; identical with and without --record (it must be
+# enough for the recording warm-up), otherwise the gait phase differs between the recorded and the plain run
+PRE_MOVE_UPDATES = 60
 runs = [seats]  # --together, --one-seat, or a single seat: one group, one process
 n_agent = 0
 for group in runs:
@@ -266,7 +402,13 @@ for group in runs:
     if not all(agents):
         report["error"] = "agent not found"
         finish(1)
-    for _ in range(30):
+    if rec:  # camera, guides and selection are set first; the shader warm-up is part of the common wait below
+        ctx.get_selection().clear_selected_prim_paths()
+        hide_guides()
+        dollhouse_camera(stage, azimuth_deg=pv.camera_azimuth(group[0][4]))
+        Path(args.record_dir).mkdir(parents=True, exist_ok=True)
+        rec_log = open(Path(args.record_dir) / "captures.log", "w")
+    for _ in range(PRE_MOVE_UPDATES):  # same count recorded or not, so the walk phase does not depend on recording
         app.update()
     tasks = [a.move_to(Gf.Vec3d(s[2][0], s[2][1], 0.0)) for a, s in zip(agents, group)]
     phase = ["move"] * len(group)
@@ -319,8 +461,35 @@ for group in runs:
             p = a.get_world_translation()
             track[i].append((float(p[0]), float(p[1])))
             yaws[i].append(agent_yaw(a))
+            if rec and i == 0:
+                n = len(track[0]) - 1  # the frame just recorded
+                if rec[0] <= n <= rec[1]:
+                    capture(Path(args.record_dir) / pv.record_name(n, rec[0]))
+                    rec_log.write(pv.record_log_line(n, rec[0], omni.kit.app.get_app().get_update_number()) + "\n")
         if all(ph == "done" for ph in phase):
             break
+    if rec:  # the last captures arrive a frame or two later
+        rec_log.close()
+        last = Path(args.record_dir) / pv.record_name(min(rec[1], len(track[0]) - 1), rec[0])
+        for _ in range(300):
+            if last.exists():
+                break
+            app.update()
+        app.update()
+        for png in Path(args.record_dir).glob("*.png"):
+            pv.normal_mode(png)
+    if args.shot:  # a still of each seat as it ended, from in front and a bit to the side
+        tl.pause()
+        ctx.get_selection().clear_selected_prim_paths()
+        wait_frames(app, 5)
+        hide_guides()
+        for s in group:
+            shot = Path(args.shot.replace("{seat}", s[0]))
+            shot.parent.mkdir(parents=True, exist_ok=True)
+            dollhouse_camera(stage, azimuth_deg=pv.camera_azimuth(s[4]))
+            capture_settled(app, shot, 60)
+            if shot.exists():
+                pv.normal_mode(shot)
     tl.stop()
     for i, s in enumerate(group):
         if phase[i] in ("move", "sit"):
