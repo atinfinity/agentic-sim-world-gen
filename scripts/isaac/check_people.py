@@ -158,7 +158,7 @@ def closest(p):
     return q[0] if isinstance(q, tuple) and len(q) == 2 and not isinstance(q[0], float) else q
 
 
-# seats: (object id, object prim path (what sit() takes, as run.py), front point 0.6 m ahead of the hips)
+# seats: (object id, object prim path (what sit() takes), front point 0.6 m ahead of the hips)
 seats = []
 for pr in stage.GetPrimAtPath("/World/Objects").GetChildren():
     b = pr.GetChild("Behavior")
