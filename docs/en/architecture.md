@@ -471,6 +471,14 @@ For `array` and `fill` objects, `/World/Objects/<id>` is a group, and each unit 
 - **Provenance**: the customData `agentic_sim_world_gen:source`, `agentic_sim_world_gen:uri`, `agentic_sim_world_gen:license`, `agentic_sim_world_gen:label`, `agentic_sim_world_gen:origin` (where it came from and version) and `agentic_sim_world_gen:facing_deg` are written on the object prim. `license_report` collects the license list into `LICENSES.md`.
 - **Physics**: setting the asset's `PhysX` variant to `Enabled` gives SimReady assets a rigid body and colliders.
   Assets without physics get an invisible fixed box `Collider` the size of the bbox (when `collider` is `box`, or `auto` and the asset is known to have no physics). Floor and walls have static colliders and a friction material.
+- **Fixed objects**: `fixed: true` on an object (every unit of an array) removes `PhysicsRigidBodyAPI` from the asset and
+  its parts (`_make_fixed`, `usd/reset_parts.py`) and disables every joint in the asset; the colliders stay. Setting
+  only `rigidBodyEnabled = false` is not enough: a person's avoidance (`omni.anim.behavior`) still treats a stopped
+  body as a thing that moves, and chairs fell over and tables shifted. Whether an object is fixed is stated in the
+  scene, never guessed from its category. The customData `agentic_sim_world_gen:fixed` marks the object.
+  Known limitation: placing the same instanced asset both fixed and not fixed makes PhysX log `attachShape` errors
+  (the motion is not affected). Offline, the parts of an http asset that was never fetched cannot be read; only the
+  root loses its body and `compose_scene` warns about it.
 - **Floor, wall and ceiling looks**: materials under `Looks` (UsdPreviewSurface, textures, MDL).
   Materials come from named presets (`scene/looks.py`) or, via `select_surface`, from the indexes of Isaac Sim's bundled MDL (`materials.py`) and CC0 PBR (ambientCG, Poly Haven, `pbr.py`). `moods` / `apply_mood` (`scene/moods.py`) pick floor, walls and lighting together from a sample image.
 - **Object colors**: `tint` (`usd/tint.py`) overrides material colors from the scene side without changing the asset files (the base color of UsdPreviewSurface, OmniPBR, OpenPBR and MaterialX standard_surface; a texture is multiplied by the color).

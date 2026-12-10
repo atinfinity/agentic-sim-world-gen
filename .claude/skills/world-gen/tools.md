@@ -1535,6 +1535,7 @@ How one object is placed in a layout option: only the fields given are changed.
 - `zone`?: str — floor plan zone id (room) this object belongs to
 - `array`?: Array — repeat in rows (racks, desks); ids become <id>.r<row>c<col>
 - `fill`?: Fill — stock another object's shelves with this product
+- `fixed`?: bool — never moves, no rigid bodies
 - `variants`?: {str: str} — USD variant selections for this object: variant set name -> value (e.g. {"Lighting": "Off"}); the asset's sets are in its candidate summary (variants)
 - `opening`?: str — room opening id this object fills (door leaf / frame asset); the solver centers it on the wall and faces it into the room, and the checks skip that wall and the opening's keep-clear area. A window asset is stretched to the window's width and height (fit_scale)
 - `covers`?: str — window id a curtain / blind hangs in front of: centered on the window on the room side, the top 0.1 m above the window head, stretched to the window width + 0.2 m

@@ -1,0 +1,164 @@
+"""fixed objects lose their rigid bodies, colliders stay: offline."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pxr")
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+
+from agentic_sim_world_gen import service
+from agentic_sim_world_gen.assets.providers.local_folder import build_index
+
+
+def make_table(folder: Path) -> Path:
+    """A table whose root and a drawer are rigid bodies; the drawer is on a prismatic joint to the root, a cap
+    (an instance) holds a loose body."""
+    folder.mkdir(parents=True, exist_ok=True)
+    stage = Usd.Stage.CreateNew(str(folder / "table.usda"))
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    UsdGeom.Xform.Define(stage, "/CapProto")
+    stage.GetPrimAtPath("/CapProto").SetSpecifier(Sdf.SpecifierClass)
+    flap = UsdGeom.Xform.Define(stage, "/CapProto/Flap").GetPrim()
+    hinge = UsdPhysics.RevoluteJoint.Define(stage, "/CapProto/Hinge")  # a joint inside the instance
+    hinge.CreateBody1Rel().SetTargets([Sdf.Path("/CapProto/Flap")])
+    UsdPhysics.RigidBodyAPI.Apply(flap)
+    c = UsdGeom.Cube.Define(stage, "/CapProto/Flap/Box")
+    c.CreateSizeAttr(0.1)
+    UsdPhysics.CollisionAPI.Apply(c.GetPrim())
+    root = UsdGeom.Xform.Define(stage, "/Model").GetPrim()
+    stage.SetDefaultPrim(root)
+    UsdPhysics.RigidBodyAPI.Apply(root)
+    top = UsdGeom.Cube.Define(stage, "/Model/Top")
+    top.CreateSizeAttr(1.0)
+    UsdGeom.Xformable(top).AddScaleOp().Set(Gf.Vec3f(1.0, 0.8, 0.05))
+    UsdPhysics.CollisionAPI.Apply(top.GetPrim())
+    drawer = UsdGeom.Xform.Define(stage, "/Model/Drawer").GetPrim()
+    UsdPhysics.RigidBodyAPI.Apply(drawer)
+    box = UsdGeom.Cube.Define(stage, "/Model/Drawer/Box")
+    box.CreateSizeAttr(0.2)
+    UsdPhysics.CollisionAPI.Apply(box.GetPrim())
+    j = UsdPhysics.PrismaticJoint.Define(stage, "/Model/Joint")
+    j.CreateBody0Rel().SetTargets([Sdf.Path("/Model")])
+    j.CreateBody1Rel().SetTargets([Sdf.Path("/Model/Drawer")])
+    j2 = UsdPhysics.PrismaticJoint.Define(stage, "/Model/Joint2")  # SimReady: body1 is a mesh under the body
+    j2.CreateBody0Rel().SetTargets([Sdf.Path("/Model")])
+    j2.CreateBody1Rel().SetTargets([Sdf.Path("/Model/Drawer/Box")])
+    cap = UsdGeom.Xform.Define(stage, "/Model/Cap").GetPrim()
+    cap.GetReferences().AddInternalReference("/CapProto")
+    cap.SetInstanceable(True)
+    stage.GetRootLayer().Save()
+    return folder / "table.usda"
+
+
+def compose(tmp_path, monkeypatch, objects):
+    monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_CACHE", str(tmp_path / "cache"))
+    make_table(tmp_path / "lib" / "table")
+    recs = build_index(tmp_path / "lib", tmp_path / "cache")
+    service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: recs})())
+    try:
+        d = tmp_path / "s"
+        service.create_scene({"name": "s", "room": {"width": 6, "depth": 5, "height": 2.6}, "objects": objects}, d)
+        service.compose_scene(d)
+    finally:
+        service.set_provider(None)
+    return Usd.Stage.Open(str(d / "scene.usda"))
+
+
+def has_body(stage, path) -> bool:
+    return stage.GetPrimAtPath(path).HasAPI(UsdPhysics.RigidBodyAPI)
+
+
+def test_single_fixed(tmp_path, monkeypatch):
+    s = compose(tmp_path, monkeypatch, [
+        {"id": "t", "query": "table", "position": [1.0, 1.0], "fixed": True},
+        {"id": "loose", "query": "table", "position": [3.0, 1.0]}])
+    a = "/World/Objects/t/Asset"
+    assert s.GetPrimAtPath("/World/Objects/t").GetCustomDataByKey("agentic_sim_world_gen:fixed") is True
+    assert not has_body(s, a)
+    assert not has_body(s, f"{a}/Cap/Flap")  # the instance was opened and its body removed
+    assert not s.GetPrimAtPath(f"{a}/Cap").IsInstance()
+    assert s.GetPrimAtPath(f"{a}/Cap/Hinge").GetAttribute("physics:jointEnabled").Get() is False  # joint in the instance
+    assert s.GetPrimAtPath(f"{a}/Top").HasAPI(UsdPhysics.CollisionAPI)  # colliders stay
+    # the drawer is no body either; its joints are disabled, whatever they name
+    assert not has_body(s, f"{a}/Drawer")
+    assert not s.GetPrimAtPath(f"{a}/Drawer").GetAttribute("physics:kinematicEnabled").HasAuthoredValue()
+    for j in ("Joint", "Joint2"):
+        assert s.GetPrimAtPath(f"{a}/{j}").GetAttribute("physics:jointEnabled").Get() is False
+    # an object that is not fixed is unchanged
+    b = "/World/Objects/loose/Asset"
+    assert has_body(s, b) and has_body(s, f"{b}/Cap/Flap") and has_body(s, f"{b}/Drawer")
+    assert not s.GetPrimAtPath("/World/Objects/loose").GetCustomDataByKey("agentic_sim_world_gen:fixed")
+
+
+def test_array_fixed_every_unit(tmp_path, monkeypatch):
+    s = compose(tmp_path, monkeypatch, [
+        {"id": "row", "query": "table", "position": [1.0, 1.0], "fixed": True,
+         "array": {"rows": 1, "count": 2, "spacing": 0.5}}])
+    units = [p for p in s.GetPrimAtPath("/World/Objects/row").GetChildren()]
+    assert len(units) == 2
+    for u in units:
+        assert not has_body(s, f"{u.GetPath()}/Asset")
+        assert not has_body(s, f"{u.GetPath()}/Asset/Cap/Flap")
+        assert u.GetCustomDataByKey("agentic_sim_world_gen:fixed") is True
+
+
+def test_remove_bodies_without_the_asset(tmp_path):
+    """The scene cannot open the asset (an http URL under usd-core): the overs are still written by path."""
+    from agentic_sim_world_gen.usd import reset_parts
+    stage = Usd.Stage.CreateNew(str(tmp_path / "s.usda"))
+    ref = UsdGeom.Xform.Define(stage, "/World/Objects/t/Asset").GetPrim()
+    ref.GetReferences().AddReference("https://example.invalid/t.usd")
+    n = reset_parts.remove_bodies(stage, "/World/Objects/t/Asset", [
+        {"path": "Geometry/Top", "instance": None},
+        {"path": "Geometry/Door/Flap", "instance": "Geometry/Door"},
+        {"path": "Geometry/Drawer", "instance": None}],
+        [{"path": "Geometry/Hinge", "instance": None}, {"path": "Geometry/Door/Joint", "instance": "Geometry/Door"}])
+    assert n == 1
+    layer = stage.GetRootLayer()
+    for p in ("", "/Geometry/Top", "/Geometry/Door/Flap", "/Geometry/Drawer"):
+        spec = layer.GetPrimAtPath(f"/World/Objects/t/Asset{p}")
+        assert "PhysicsRigidBodyAPI" in spec.GetInfo("apiSchemas").deletedItems, p
+    assert layer.GetPrimAtPath("/World/Objects/t/Asset/Geometry/Door").instanceable is False
+    for j in ("Geometry/Hinge", "Geometry/Door/Joint"):
+        assert layer.GetAttributeAtPath(f"/World/Objects/t/Asset/{j}.physics:jointEnabled").default is False
+
+
+def test_fixed_defaults_false():
+    from agentic_sim_world_gen.scene.spec import ObjectSpec
+    assert ObjectSpec(id="a", query="x").fixed is False
+
+
+def test_on_fixed_table_keeps_what_is_on_it(tmp_path, monkeypatch):
+    """What stands on a fixed table is unchanged: still rigid, at the same place as without fixed."""
+    def run(sub, fixed):
+        d = tmp_path / sub
+        d.mkdir()
+        return compose(d, monkeypatch, [
+            {"id": "t", "query": "table", "position": [1.0, 1.0], "fixed": fixed},
+            {"id": "cup", "query": "table", "layout": {"on": "t"}}])
+    a, b = run("a", True), run("b", False)
+    c = "/World/Objects/cup"
+    assert has_body(a, f"{c}/Asset") and has_body(b, f"{c}/Asset")
+    assert not a.GetPrimAtPath(c).GetCustomDataByKey("agentic_sim_world_gen:fixed")
+    ta = UsdGeom.Xformable(a.GetPrimAtPath(c)).ComputeLocalToWorldTransform(0).ExtractTranslation()
+    tb = UsdGeom.Xformable(b.GetPrimAtPath(c)).ComputeLocalToWorldTransform(0).ExtractTranslation()
+    assert (ta - tb).GetLength() < 1e-6
+
+
+def test_fixed_unscanned_http_is_marked(tmp_path, monkeypatch):
+    """An http asset not fetched yet: its parts are unknown, so compose leaves a mark and service warns."""
+    from agentic_sim_world_gen import service
+    from agentic_sim_world_gen.usd.compose import _make_fixed
+    monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_CACHE", str(tmp_path / "cache"))
+    stage = Usd.Stage.CreateInMemory()
+    UsdGeom.Xform.Define(stage, "/World/Objects/t/Asset")
+    _make_fixed(stage, "/World/Objects/t", "https://example.invalid/t.usd")
+    assert stage.GetPrimAtPath("/World/Objects/t").GetCustomDataByKey("agentic_sim_world_gen:fixed_unscanned") is True
+    assert "t" in service._fixed_warnings(stage)[0]
+    other = Usd.Stage.CreateInMemory()
+    UsdGeom.Xform.Define(other, "/World/Objects/u/Asset")
+    _make_fixed(other, "/World/Objects/u", None)
+    assert service._fixed_warnings(other) == []

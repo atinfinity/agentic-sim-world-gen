@@ -473,6 +473,8 @@ depth ┌──────────── Wall_N ─────────
 - **出典**：物のprimのcustomDataに、`agentic_sim_world_gen:source`・`agentic_sim_world_gen:uri`・`agentic_sim_world_gen:license`・`agentic_sim_world_gen:label`・`agentic_sim_world_gen:origin`（入手先と版）・`agentic_sim_world_gen:facing_deg`を書きます。ライセンスの一覧は`license_report`が`LICENSES.md`にまとめます。
 - **物理**：アセットの`PhysX`バリアントを`Enabled`にすると、SimReadyのアセットに剛体とコライダーが付きます。
   物理の無いアセットには、bboxと同じ大きさの見えない固定の箱`Collider`を付けます（`collider`が`box`のとき、または`auto`で物理の無いことが分かっているとき）。床・壁は静的なコライダーと摩擦のマテリアルを持ちます。
+- **動かない物**：物の`fixed: true`（arrayは全ユニット）で、アセットと部品から`PhysicsRigidBodyAPI`を外し（`_make_fixed`、`usd/reset_parts.py`）、アセット内の全関節を無効にします。コライダーは残ります。`rigidBodyEnabled = false`だけでは足りません。止めただけの剛体は、人の回避（`omni.anim.behavior`）が動く物として避けるので、椅子が倒れ卓がずれました。固定かどうかはシーンに明示し、カテゴリ名からは決めません。customData `agentic_sim_world_gen:fixed`が目印です。
+  既知の制限：同じインスタンス化アセットを`fixed`と非`fixed`で混ぜて置くと、PhysXの`attachShape`エラーが出ます（動きには影響しません）。オフラインで未取得のhttpアセットは部品を読めず、ルートの剛体だけを外して`compose_scene`が警告します。
 - **床・壁・天井の見た目**：`Looks`の下のマテリアル（UsdPreviewSurface、テクスチャ、MDL）です。
   材質は、名前のプリセット（`scene/looks.py`）か、索引（Isaac Sim同梱のMDLの`materials.py`、CC0のPBR＝ambientCG・Poly Havenの`pbr.py`）から`select_surface`で選びます。見本の画像から床・壁・照明をまとめて選ぶのが`moods` / `apply_mood`（`scene/moods.py`）です。
 - **物の色**：`tint`（`usd/tint.py`）で、アセットのファイルを変えずにシーンの側からマテリアルの色を上書きします（UsdPreviewSurface・OmniPBR・OpenPBR・MaterialX standard_surfaceの基本色。テクスチャには色を掛けます）。

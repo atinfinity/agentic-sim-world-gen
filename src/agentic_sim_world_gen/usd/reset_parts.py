@@ -165,6 +165,65 @@ def disable_bodies(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
     return len(opened)
 
 
+def scanned(kind: str, uri: str, cache_dir: str | Path) -> bool:
+    """Whether the scan `kind` of `uri` is cached, i.e. the asset could be opened once (an empty result of an http
+    asset that was never fetched is not cached)."""
+    key = Path(cache_dir) / kind / f"{hashlib.sha1(f'{VERSION}:{uri}'.encode()).hexdigest()[:16]}.json"
+    return key.exists()
+
+
+def joint_paths(stage) -> list[dict[str, Any]]:
+    """Every joint under the default prim (see _part_paths)."""
+    from pxr import UsdPhysics
+    return _part_paths(stage, lambda p: p.IsA(UsdPhysics.Joint))
+
+
+def scan_joints(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """Joints of the asset at `uri` (joint_paths), cached by uri."""
+    return _scan_cached("joints", joint_paths, uri, cache_dir)
+
+
+def remove_bodies(stage, ref_path: str, bodies: list[dict[str, Any]], joints: list[dict[str, Any]] = ()) -> int:
+    """Take the asset at ref_path out of physics' moving bodies: PhysicsRigidBodyAPI is deleted from the prim
+    holding the reference and from each body (an over with apiSchemas deleted, written in the edit target layer with
+    Sdf like disable_bodies, so it works whether or not the asset resolves here; instances holding one are opened).
+    Every joint of `joints` gets physics:jointEnabled = false (nothing is left for it to hold). Colliders stay.
+    Returns how many instances were opened."""
+    from pxr import Sdf
+    layer = stage.GetEditTarget().GetLayer()
+    api = "PhysicsRigidBodyAPI"
+
+    def delete_api(spec) -> None:
+        op = spec.GetInfo("apiSchemas")
+        new = Sdf.TokenListOp()
+        if op.isExplicit:  # an explicit list: just leave the API out
+            new.explicitItems = [i for i in op.explicitItems if i != api]
+        else:  # (assigning an empty explicit list would make the op explicit)
+            for name in ("prependedItems", "appendedItems"):
+                kept = [i for i in getattr(op, name) if i != api]
+                if kept:
+                    setattr(new, name, kept)
+            new.deletedItems = [*(i for i in op.deletedItems if i != api), api]
+        spec.SetInfo("apiSchemas", new)
+
+    delete_api(Sdf.CreatePrimInLayer(layer, ref_path))
+    opened = set()
+    for b in bodies:
+        if b.get("instance") and b["instance"] not in opened:
+            Sdf.CreatePrimInLayer(layer, f"{ref_path}/{b['instance']}").instanceable = False
+            opened.add(b["instance"])
+        delete_api(Sdf.CreatePrimInLayer(layer, f"{ref_path}/{b['path']}"))
+    for j in joints:
+        if j.get("instance") and j["instance"] not in opened:
+            Sdf.CreatePrimInLayer(layer, f"{ref_path}/{j['instance']}").instanceable = False
+            opened.add(j["instance"])
+        spec = Sdf.CreatePrimInLayer(layer, f"{ref_path}/{j['path']}")
+        attr = spec.attributes.get("physics:jointEnabled") or Sdf.AttributeSpec(
+            spec, "physics:jointEnabled", Sdf.ValueTypeNames.Bool)
+        attr.default = False
+    return len(opened)
+
+
 def scan_sdf(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
     """SDF mesh colliders of the asset at `uri` (sdf_paths), cached by uri."""
     return _scan_cached("sdf", sdf_paths, uri, cache_dir)
