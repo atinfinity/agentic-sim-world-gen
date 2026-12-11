@@ -477,8 +477,11 @@ For `array` and `fill` objects, `/World/Objects/<id>` is a group, and each unit 
   only `rigidBodyEnabled = false` is not enough: a person's avoidance (`omni.anim.behavior`) still treats a stopped
   body as a thing that moves, and chairs fell over and tables shifted. Whether an object is fixed is stated in the
   scene, never guessed from its category. The customData `agentic_sim_world_gen:fixed` marks the object.
-  Known limitation: placing the same instanced asset both fixed and not fixed makes PhysX log `attachShape` errors
-  (the motion is not affected). Offline, the parts of an http asset that was never fetched cannot be read; only the
+  Known limitation: placing the same instanced asset both fixed and not fixed makes the two share the prototypes of its
+  parts, and PhysX logs `attachShape` errors (the motion is not affected). When they are mixed, the instances of the
+  fixed copy's rigid-body parts are opened (SimReady file cabinet on Isaac Sim 6.1: 9 errors -> 0; fixed only or not
+  fixed only stay at 0; count them with `scripts/isaac/check_attach_shape.py`). Assets whose hierarchy below the
+  rigid-body part is instanced still share. Offline, the parts of an http asset that was never fetched cannot be read; only the
   root loses its body and `compose_scene` warns about it.
 - **People walking and sitting** (`actors`): only when the spec has `actors: true`, `author` in `usd/actors.py` runs at the end of `compose`
   and writes a `NavMeshVolume` (`NavMeshAreaAPI`, `nav:area=Walkable`) over the whole floor (`RoomGeometry.slab`, kitchens

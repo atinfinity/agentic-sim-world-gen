@@ -187,12 +187,15 @@ def scan_joints(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
     return _scan_cached("joints", joint_paths, uri, cache_dir)
 
 
-def remove_bodies(stage, ref_path: str, bodies: list[dict[str, Any]], joints: list[dict[str, Any]] = ()) -> int:
+def remove_bodies(stage, ref_path: str, bodies: list[dict[str, Any]], joints: list[dict[str, Any]] = (),
+                  open_bodies: bool = False) -> int:
     """Take the asset at ref_path out of physics' moving bodies: PhysicsRigidBodyAPI is deleted from the prim
     holding the reference and from each body (an over with apiSchemas deleted, written in the edit target layer with
     Sdf like disable_bodies, so it works whether or not the asset resolves here; instances holding one are opened).
     Every joint of `joints` gets physics:jointEnabled = false (nothing is left for it to hold). Colliders stay.
-    Returns how many instances were opened."""
+    open_bodies also writes instanceable = false on each body prim itself (harmless when it is no instance), so the
+    copy shares no prototype with a moving copy of the same asset.
+    Returns how many instances were opened (ancestors of proxies)."""
     from pxr import Sdf
     layer = stage.GetEditTarget().GetLayer()
     api = "PhysicsRigidBodyAPI"
@@ -216,7 +219,10 @@ def remove_bodies(stage, ref_path: str, bodies: list[dict[str, Any]], joints: li
         if b.get("instance") and b["instance"] not in opened:
             Sdf.CreatePrimInLayer(layer, f"{ref_path}/{b['instance']}").instanceable = False
             opened.add(b["instance"])
-        delete_api(Sdf.CreatePrimInLayer(layer, f"{ref_path}/{b['path']}"))
+        spec = Sdf.CreatePrimInLayer(layer, f"{ref_path}/{b['path']}")
+        if open_bodies:
+            spec.instanceable = False
+        delete_api(spec)
     for j in joints:
         if j.get("instance") and j["instance"] not in opened:
             Sdf.CreatePrimInLayer(layer, f"{ref_path}/{j['instance']}").instanceable = False

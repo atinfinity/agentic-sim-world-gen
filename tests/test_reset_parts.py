@@ -151,3 +151,20 @@ def test_rug_on_the_floor_is_static_and_sunk(tmp_path, monkeypatch):
     top = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default"]).ComputeWorldBound(rug).ComputeAlignedRange().GetMax()[2]
     assert top == pytest.approx(0.001, abs=1e-4)
     assert not stage.GetPrimAtPath("/World/Objects/oven").GetCustomDataByKey("agentic_sim_world_gen:floor_cover")
+
+
+def test_remove_bodies_open_bodies(tmp_path):
+    from agentic_sim_world_gen.usd import reset_parts
+    stage = Usd.Stage.CreateNew(str(tmp_path / "s.usda"))
+    UsdGeom.Xform.Define(stage, "/A")
+    UsdGeom.Xform.Define(stage, "/B")
+    bodies = [{"path": "Geometry/Top", "instance": None}, {"path": "Geometry/Door/Flap", "instance": "Geometry/Door"}]
+    assert reset_parts.remove_bodies(stage, "/A", bodies) == 1
+    assert reset_parts.remove_bodies(stage, "/B", bodies, open_bodies=True) == 1  # the return value is unchanged
+    layer = stage.GetRootLayer()
+    assert not layer.GetPrimAtPath("/A/Geometry/Top").HasInfo("instanceable")
+    assert layer.GetPrimAtPath("/A/Geometry/Door").instanceable is False
+    for p in ("/B/Geometry/Top", "/B/Geometry/Door/Flap", "/B/Geometry/Door"):
+        assert layer.GetPrimAtPath(p).instanceable is False, p
+    for p in ("/B/Geometry/Top", "/B/Geometry/Door/Flap"):
+        assert "PhysicsRigidBodyAPI" in layer.GetPrimAtPath(p).GetInfo("apiSchemas").deletedItems

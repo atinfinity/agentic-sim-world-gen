@@ -538,11 +538,12 @@ def _make_static(stage: Usd.Stage, path: str, uri: str | None = None, key: str =
     stage.GetPrimAtPath(path).SetCustomDataByKey(key, True)
 
 
-def _make_fixed(stage: Usd.Stage, path: str, uri: str | None = None) -> None:
+def _make_fixed(stage: Usd.Stage, path: str, uri: str | None = None, mixed: bool = False) -> None:
     """A fixed object (ObjectSpec.fixed): PhysicsRigidBodyAPI is removed from the asset and its parts (not only
     rigidBodyEnabled = false, which a person's avoidance still treats as a body that moves), colliders stay.
     Every joint is disabled (physics:jointEnabled = false). Bodies and joints on parts of an http asset are read
-    from its layers like _make_static."""
+    from its layers like _make_static. mixed: the same asset is also placed unfixed (#153); the body prims are opened
+    too so the two copies share no prototype (PhysX attachShape errors otherwise)."""
     from agentic_sim_world_gen.usd import reset_parts
     ref = stage.GetPrimAtPath(f"{path}/{ASSET_CHILD}")
     ref_path = ref.GetPath().pathString
@@ -560,9 +561,11 @@ def _make_fixed(stage: Usd.Stage, path: str, uri: str | None = None) -> None:
             bodies.append({"path": rel, "instance": None})
         if rel not in known_joints and p.IsA(UsdPhysics.Joint):
             joints.append({"path": rel, "instance": None})
-    opened = reset_parts.remove_bodies(stage, ref_path, bodies, joints)
+    opened = reset_parts.remove_bodies(stage, ref_path, bodies, joints, open_bodies=mixed)
     prim = stage.GetPrimAtPath(path)
     prim.SetCustomDataByKey("agentic_sim_world_gen:fixed", True)
+    if mixed:
+        prim.SetCustomDataByKey("agentic_sim_world_gen:fixed_mixed", True)
     if unscanned and uri and uri.startswith(("http://", "https://")):  # offline, not fetched: parts keep their bodies
         prim.SetCustomDataByKey("agentic_sim_world_gen:fixed_unscanned", True)
     if bodies:
@@ -786,12 +789,22 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
     UsdGeom.Xform.Define(stage, "/World/Objects")
 
     seats: list[dict] = []
+    fixed_uris: set[str] = set()
+    loose_uris: set[str] = set()
+    for p in scene.placements:  # which assets are placed both fixed and unfixed (#153)
+        o = scene.obj(p.object_id)
+        if p.asset is None or o.position is None:
+            continue
+        (fixed_uris if o.fixed or (o.seat and scene.spec.actors) else loose_uris).add(
+            (uri_map or {}).get(p.asset.uri, p.asset.uri))
+    mixed_uris = fixed_uris & loose_uris
     for p in scene.placements:
         o = scene.obj(p.object_id)
         a = p.asset
         if a is None or o.position is None:
             continue
         uri = (uri_map or {}).get(a.uri, a.uri)
+        mixed = uri in mixed_uris
         if uri.startswith("polyhaven:"):  # fetched on first use, copied into the scene
             from agentic_sim_world_gen import polyhaven_models
 
@@ -817,7 +830,7 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 op.Set(Gf.Vec3d(x, y, z - (a.size_m[2] - COVER_TOP)))
                 _make_static(stage, f"/World/Objects/{o.id}", uri, "agentic_sim_world_gen:floor_cover")
             if o.fixed or (o.seat and scene.spec.actors):
-                _make_fixed(stage, f"/World/Objects/{o.id}", uri)
+                _make_fixed(stage, f"/World/Objects/{o.id}", uri, mixed)
             _note_seat(seats, o, a, f"/World/Objects/{o.id}", insts[0], scene)
             _add_screen(stage, [f"/World/Objects/{o.id}"], a, o, out_path.parent, scene.spec.room.place)
             _add_tint(stage, [f"/World/Objects/{o.id}"], a, o)
@@ -846,7 +859,7 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
             elif o.fill is None and _hung(o):
                 _make_static(stage, path, uri, "agentic_sim_world_gen:hung")
             if o.fixed or (o.seat and scene.spec.actors):
-                _make_fixed(stage, path, uri)
+                _make_fixed(stage, path, uri, mixed)
             _note_seat(seats, o, a, path, inst, scene)
         _add_screen(stage, paths, a, o, out_path.parent, scene.spec.room.place)
         _add_tint(stage, paths, a, o)
