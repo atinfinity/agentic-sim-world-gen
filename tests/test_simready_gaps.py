@@ -37,16 +37,18 @@ def shipped(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "_provider", None)
 
 
-def test_gaps_file_lists_13_searches_and_14_kinds():
-    assert len(GAPS["searches"]) == 13 and len(GAPS["kinds"]) == 14
+def test_gaps_file_lists_4_searches_and_26_kinds():
+    assert len(GAPS["searches"]) == 4 and len(GAPS["kinds"]) == 26
     for _, e in ENTRIES:
         assert e["status"] in ("fixed", "absent"), e["query"]
         assert e["filled_by"] is None or (e["filled_by"] and set(e["filled_by"]) <= SOURCES), e["query"]
         assert e["note"] and re.compile(e["match"]), e["query"]
-    assert sorted(e["status"] for e in GAPS["searches"]).count("absent") == 7
-    assert [e["query"] for e in GAPS["searches"] if e["status"] == "fixed"] == [
-        "loveseat", "backyard swing door", "staff office door", "toilet door", "audit workstation", "payment terminal"]
-    assert [e["query"] for e in GAPS["kinds"] if e["status"] == "fixed"] == ["podium", "freezer", "bento"]
+    assert [e["query"] for e in GAPS["searches"]] == [
+        "sedan", "glass partition", "ceiling cassette air conditioner", "ceiling air diffuser"]
+    assert [e["query"] for e in GAPS["searches"] if e["status"] == "fixed"] == []
+    assert [e["query"] for e in GAPS["kinds"] if e["status"] == "fixed"] == [
+        "nightstand", "cushion", "blackboard", "bento", "pillow", "pylon", "sofa pillow", "throw pillow"]
+    assert len([e for e in GAPS["kinds"] if e["status"] == "absent"]) == 18
 
 
 @pytest.mark.parametrize("entry", FIXED, ids=[e["query"] for e in FIXED])

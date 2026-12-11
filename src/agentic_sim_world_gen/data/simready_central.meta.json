@@ -13,8 +13,9 @@
  },
  "bbox_nonzero": 4758,
  "non_package_lines": 0,
- "http_requests": 0,
- "http_bytes": 0,
- "http_429": 0,
- "seconds": 1
+ "http_requests": 23252,
+ "http_bytes": 4218755167,
+ "http_429": 2,
+ "seconds": 3674,
+ "rebuilt_from_fetch": "2026-12-11: rows rebuilt offline from the fetched work folder with the wider root USD rule; http_requests, http_bytes, http_429 and seconds are the original fetch run"
 }
