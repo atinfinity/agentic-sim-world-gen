@@ -48,7 +48,8 @@ ap.add_argument("--record", help="internal: A:B, with --one-seat and --record-di
                 "(indices into the seat's track) as png files")
 ap.add_argument("--record-dir", help="internal: where --record writes 00000.png ...")
 ap.add_argument("--child-timeout", type=float, default=900.0, help="[s] a child process (one seat, or the seat listing) "
-                "running longer than this is stopped and reported as an error; the next seat goes on")
+                "running longer than this is stopped and reported as an error; the next seat goes on. The child that lists the seats "
+                "has the same limit, so a very small value can cut the listing off before any seat starts")
 ap.add_argument("--slide-speed", type=float)
 ap.add_argument("--jump-lateral", type=float)
 ap.add_argument("--furniture-move", type=float)
