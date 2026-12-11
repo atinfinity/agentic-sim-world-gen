@@ -1,0 +1,457 @@
+{
+ "name": "hundred_yen_shop",
+ "room": {
+  "place": "hundred_yen_shop",
+  "width": 12,
+  "depth": 8,
+  "height": 2.7,
+  "wall_thickness": 0.12,
+  "floor": "tile_white",
+  "walls": "paint_white",
+  "lighting": "office",
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 9.6,
+    "width": 1.6,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "backyard",
+    "kind": "door",
+    "wall": "east",
+    "offset": 7.2,
+    "width": 0.9,
+    "height": 2.04
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "register",
+   "query": "checkout counter",
+   "alt_queries": [
+    "cash register counter"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.45,
+    "gap": 0.9
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.3
+   }
+  },
+  {
+   "id": "basket_stand",
+   "query": "shopping basket stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.71
+   }
+  },
+  {
+   "id": "basket",
+   "query": "shopping basket",
+   "layout": {
+    "on": "basket_stand",
+    "on_height": 0.24
+   }
+  },
+  {
+   "id": "wall_gondola",
+   "query": "hundred yen gondola",
+   "alt_queries": [
+    "100 yen shop bin shelf"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.42
+   },
+   "array": {
+    "count": 10,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "hooks",
+   "query": "pegboard gondola",
+   "alt_queries": [
+    "pegboard hook display empty"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.5
+   },
+   "array": {
+    "count": 4,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "island_a",
+   "query": "hundred yen gondola",
+   "position": [
+    2.3,
+    4.2
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 4,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_b",
+   "query": "hundred yen gondola",
+   "position": [
+    4.5,
+    4.2
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 4,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_c",
+   "query": "hundred yen gondola",
+   "position": [
+    6.7,
+    4.2
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 4,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "wagon",
+   "query": "promo wagon",
+   "alt_queries": [
+    "sale wagon with wire basket"
+   ],
+   "position": [
+    8.6,
+    2.2
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "endcap_a",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    2.3,
+    2.07
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "endcap_b",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    4.5,
+    2.07
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "endcap_c",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    6.7,
+    2.07
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "hook_rack",
+   "query": "hook display rack",
+   "alt_queries": [
+    "freestanding hook display wire panel"
+   ],
+   "position": [
+    8.6,
+    4.6
+   ],
+   "facing_deg": 180,
+   "array": {
+    "count": 3,
+    "spacing": 0.1
+   }
+  },
+  {
+   "id": "umbrellas",
+   "query": "umbrella stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.5
+   }
+  },
+  {
+   "id": "aisle_sign",
+   "query": "aisle sign hanging",
+   "alt_queries": [
+    "hanging aisle sign"
+   ],
+   "position": [
+    3.4,
+    6.4
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "aisle_sign_2",
+   "query": "aisle sign hanging",
+   "position": [
+    5.6,
+    6.4
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "entrance_mat",
+   "query": "entrance mat",
+   "alt_queries": [
+    "door mat"
+   ],
+   "position": [
+    9.6,
+    0.5
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "trash",
+   "query": "trash station",
+   "alt_queries": [
+    "waste bin"
+   ],
+   "layout": {
+    "against_wall": "south",
+    "along": 0.6
+   }
+  },
+  {
+   "id": "wall_foil",
+   "query": "aluminum foil box",
+   "fill": {
+    "on": "wall_gondola",
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "wall_sponges",
+   "query": "kitchen sponge",
+   "fill": {
+    "on": "wall_gondola",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "wall_tape",
+   "query": "duct tape",
+   "fill": {
+    "on": "wall_gondola",
+    "units": [
+     "r0c5",
+     "r0c6",
+     "r0c7",
+     "r0c8",
+     "r0c9"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "wall_wrap",
+   "query": "wet wipes pack",
+   "fill": {
+    "on": "wall_gondola",
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "wall_buckets",
+   "query": "plastic bucket",
+   "fill": {
+    "on": "wall_gondola",
+    "units": [
+     "r0c0",
+     "r0c2",
+     "r0c4",
+     "r0c6",
+     "r0c8"
+    ],
+    "levels": [
+     3
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "hooks_dustpans",
+   "query": "dustpan",
+   "fill": {
+    "on": "hooks",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "hooks_bulbs",
+   "query": "led bulb box",
+   "fill": {
+    "on": "hooks",
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "a_tissue",
+   "query": "pocket tissue",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "a_soap",
+   "query": "dish soap bottle",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "b_brushes",
+   "query": "paint brush",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "b_towels",
+   "query": "face towel pack",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "c_pots",
+   "query": "clay flower pot",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     3
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "c_gloves",
+   "query": "rubber gloves",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "endcap_paper",
+   "query": "paper towel 2roll",
+   "fill": {
+    "on": "endcap_a",
+    "levels": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "endcap_tissue",
+   "query": "box tissue",
+   "fill": {
+    "on": "endcap_b",
+    "levels": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "endcap_bags",
+   "query": "trash bags 45l",
+   "fill": {
+    "on": "endcap_c",
+    "levels": [
+     1
+    ]
+   }
+  }
+ ]
+}

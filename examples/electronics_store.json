@@ -1,0 +1,441 @@
+{
+ "name": "electronics_store",
+ "room": {
+  "place": "electronics_store",
+  "width": 18,
+  "depth": 12,
+  "height": 3.0,
+  "wall_thickness": 0.15,
+  "floor": "tile_white",
+  "walls": "paint_white",
+  "lighting": "office",
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 15.0,
+    "width": 1.8,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "backyard",
+    "kind": "door",
+    "wall": "north",
+    "offset": 16.9,
+    "width": 0.9,
+    "height": 2.04
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "tv_wall",
+   "query": "tv display stand",
+   "alt_queries": [
+    "television display shelf"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.3
+   },
+   "array": {
+    "count": 6,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "tv_sets",
+   "query": "television",
+   "alt_queries": [
+    "flat screen tv"
+   ],
+   "min_size": [
+    0.7,
+    0.05,
+    0.4
+   ],
+   "max_size": [
+    1.6,
+    0.4,
+    0.68
+   ],
+   "fill": {
+    "on": "tv_wall",
+    "levels": [
+     0
+    ],
+    "rows": 1,
+    "gap": 0.2
+   }
+  },
+  {
+   "id": "platform",
+   "query": "appliance display platform",
+   "alt_queries": [
+    "white goods display stage"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.6
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.3
+   }
+  },
+  {
+   "id": "fridges",
+   "query": "refrigerator",
+   "min_size": [
+    0.55,
+    0.55,
+    1.2
+   ],
+   "max_size": [
+    0.9,
+    0.8,
+    1.9
+   ],
+   "fill": {
+    "on": "platform",
+    "levels": [
+     0
+    ],
+    "rows": 1,
+    "gap": 0.15
+   }
+  },
+  {
+   "id": "pegboard",
+   "query": "pegboard batteries bulbs",
+   "alt_queries": [
+    "pegboard with hanging battery and light bulb packs"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.56
+   },
+   "array": {
+    "count": 8,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "peg_batt",
+   "query": "aa battery blister pack",
+   "fill": {
+    "on": "pegboard",
+    "levels": [
+     0
+    ],
+    "rows": 2,
+    "lay_flat": true
+   }
+  },
+  {
+   "id": "island_a",
+   "query": "small appliance gondola",
+   "alt_queries": [
+    "electronics accessory gondola shelf"
+   ],
+   "position": [
+    4.0,
+    7.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 5,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_b",
+   "query": "small appliance gondola",
+   "alt_queries": [
+    "electronics accessory gondola shelf"
+   ],
+   "position": [
+    7.0,
+    7.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 5,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_c",
+   "query": "small appliance gondola",
+   "alt_queries": [
+    "electronics accessory gondola shelf"
+   ],
+   "position": [
+    10.2,
+    7.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 5,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "a_rice",
+   "query": "rice cooker carton",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "a_microwave",
+   "query": "microwave carton",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "b_dryer",
+   "query": "hair dryer box",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "b_vacuum",
+   "query": "stick vacuum carton",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     3
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "c_headphones",
+   "query": "headphones box",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "c_charger",
+   "query": "usb charger box",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     3
+    ],
+    "rows": 1,
+    "gap": 0.03
+   }
+  },
+  {
+   "id": "island_d",
+   "query": "small appliance gondola",
+   "alt_queries": [
+    "electronics accessory gondola shelf"
+   ],
+   "position": [
+    13.6,
+    7.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 5,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "d_rice",
+   "query": "rice cooker carton",
+   "fill": {
+    "on": "island_d",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "showcase",
+   "query": "glass showcase",
+   "alt_queries": [
+    "smartphone camera showcase"
+   ],
+   "position": [
+    13.0,
+    2.6
+   ],
+   "facing_deg": 270,
+   "array": {
+    "count": 3,
+    "spacing": 0.4
+   }
+  },
+  {
+   "id": "sc_battery",
+   "query": "mobile battery blister",
+   "fill": {
+    "on": "showcase",
+    "levels": [
+     0
+    ],
+    "rows": 2,
+    "lay_flat": true,
+    "gap": 0.04
+   }
+  },
+  {
+   "id": "wagon",
+   "query": "promo wagon",
+   "alt_queries": [
+    "sale wagon with wire basket"
+   ],
+   "position": [
+    7.0,
+    2.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "w_batt",
+   "query": "aa battery blister pack",
+   "fill": {
+    "on": "wagon",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "lay_flat": true
+   }
+  },
+  {
+   "id": "wagon_2",
+   "query": "promo wagon",
+   "position": [
+    4.5,
+    2.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "w2_cable",
+   "query": "usb cable blister",
+   "fill": {
+    "on": "wagon_2",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "lay_flat": true
+   }
+  },
+  {
+   "id": "wagon_3",
+   "query": "promo wagon",
+   "position": [
+    9.7,
+    2.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "w3_goods",
+   "query": "usb charger blister",
+   "fill": {
+    "on": "wagon_3",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "lay_flat": true
+   }
+  },
+  {
+   "id": "wagon_4",
+   "query": "promo wagon",
+   "position": [
+    2.0,
+    2.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "w4_goods",
+   "query": "aa battery blister pack",
+   "fill": {
+    "on": "wagon_4",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "lay_flat": true
+   }
+  },
+  {
+   "id": "register",
+   "query": "checkout counter",
+   "alt_queries": [
+    "cash register counter"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.14,
+    "gap": 0.9
+   }
+  },
+  {
+   "id": "entrance_mat",
+   "query": "entrance mat",
+   "alt_queries": [
+    "door mat"
+   ],
+   "position": [
+    15.0,
+    0.5
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "trash",
+   "query": "trash station",
+   "alt_queries": [
+    "waste bin"
+   ],
+   "layout": {
+    "against_wall": "south",
+    "along": 0.7
+   }
+  }
+ ]
+}

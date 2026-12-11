@@ -74,8 +74,8 @@ def _searches(path):
     for o in json.loads(path.read_text(encoding="utf-8")).get("objects", []):
         seen.setdefault((o["query"], tuple(o.get("alt_queries") or [])), o["query"])
     return list(seen)
-def test_examples_have_39_distinct_searches():
-    assert len({s for f in EXAMPLES for s in _searches(f)}) == 39
+def test_examples_have_over_300_distinct_searches():
+    assert len({s for f in EXAMPLES for s in _searches(f)}) > 300
 @pytest.mark.parametrize("path", EXAMPLES, ids=[f.stem for f in EXAMPLES])
 def test_every_example_search_finds_a_candidate_offline(path):
     empty = [(q, alt) for q, alt in _searches(path)

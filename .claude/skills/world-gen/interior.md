@@ -48,7 +48,7 @@ doors and stopping at window sills; against_wall keeps clear of them. Typical: a
 
 Partitions, floor pieces, wall panels and ceiling equipment come from an interior asset folder (`local:<dir>`) if
 there is one; otherwise SimReady stand-ins, reported as substitutes. Example: `examples/office_interior.json` (office with a glass meeting room, raised floor,
-ceiling equipment).
+ceiling equipment) and `examples/washoku.json` (a Japanese restaurant with raised tatami seating).
 
 - Queries: ガラス間仕切り "glass partition" / その扉 "glass partition door"; デスクの間仕切り "office partition panel";
   衝立 "japanese folding screen"; 小上がり "raised tatami platform"; 上がり框 "entrance step"; 置き畳 "tatami mat";

@@ -1,0 +1,710 @@
+{
+ "name": "washoku",
+ "room": {
+  "name": "washoku_restaurant",
+  "place": "restaurant",
+  "width": 10.0,
+  "depth": 7.0,
+  "height": 2.7,
+  "floor": "wood_dark",
+  "walls": "paint_beige",
+  "lighting": "home",
+  "ceiling": true,
+  "baseboard": {
+   "height": 0.06,
+   "thickness": 0.01,
+   "surface": "trim_wood"
+  },
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 2.6,
+    "width": 1.6
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "koagari1",
+   "query": "raised tatami platform",
+   "label": "Raised tatami platform 1",
+   "position": [
+    0.96,
+    2.0
+   ],
+   "facing_deg": 0
+  },
+  {
+   "id": "zataku1",
+   "query": "zataku table",
+   "label": "Low table 1",
+   "layout": {
+    "on": "koagari1",
+    "offset": [
+     -0.05,
+     0
+    ]
+   }
+  },
+  {
+   "id": "zabuton1w",
+   "query": "floor cushion",
+   "label": "Floor cushion 1w",
+   "layout": {
+    "on": "koagari1",
+    "offset": [
+     -0.05,
+     -0.655
+    ],
+    "facing": "north"
+   }
+  },
+  {
+   "id": "zabuton1e",
+   "query": "floor cushion",
+   "label": "Floor cushion 1e",
+   "layout": {
+    "on": "koagari1",
+    "offset": [
+     -0.05,
+     0.655
+    ],
+    "facing": "north"
+   }
+  },
+  {
+   "id": "tsuitate1",
+   "query": "japanese folding screen",
+   "label": "Screen 1",
+   "alt_queries": [
+    "tsuitate screen"
+   ],
+   "layout": {
+    "on": "koagari1",
+    "offset": [
+     0.74,
+     0
+    ],
+    "facing": "south"
+   }
+  },
+  {
+   "id": "koagari2",
+   "query": "raised tatami platform",
+   "label": "Raised tatami platform 2",
+   "position": [
+    0.96,
+    3.85
+   ],
+   "facing_deg": 0
+  },
+  {
+   "id": "zataku2",
+   "query": "zataku table",
+   "label": "Low table 2",
+   "layout": {
+    "on": "koagari2",
+    "offset": [
+     -0.05,
+     0
+    ]
+   }
+  },
+  {
+   "id": "zabuton2w",
+   "query": "floor cushion",
+   "label": "Floor cushion 2w",
+   "layout": {
+    "on": "koagari2",
+    "offset": [
+     -0.05,
+     -0.655
+    ],
+    "facing": "north"
+   }
+  },
+  {
+   "id": "zabuton2e",
+   "query": "floor cushion",
+   "label": "Floor cushion 2e",
+   "layout": {
+    "on": "koagari2",
+    "offset": [
+     -0.05,
+     0.655
+    ],
+    "facing": "north"
+   }
+  },
+  {
+   "id": "tsuitate2",
+   "query": "japanese folding screen",
+   "label": "Screen 2",
+   "alt_queries": [
+    "tsuitate screen"
+   ],
+   "layout": {
+    "on": "koagari2",
+    "offset": [
+     0.74,
+     0
+    ],
+    "facing": "south"
+   }
+  },
+  {
+   "id": "koagari3",
+   "query": "raised tatami platform",
+   "label": "Raised tatami platform 3",
+   "position": [
+    0.96,
+    5.7
+   ],
+   "facing_deg": 0
+  },
+  {
+   "id": "zataku3",
+   "query": "zataku table",
+   "label": "Low table 3",
+   "layout": {
+    "on": "koagari3",
+    "offset": [
+     -0.05,
+     0
+    ]
+   }
+  },
+  {
+   "id": "zabuton3w",
+   "query": "floor cushion",
+   "label": "Floor cushion 3w",
+   "layout": {
+    "on": "koagari3",
+    "offset": [
+     -0.05,
+     -0.655
+    ],
+    "facing": "north"
+   }
+  },
+  {
+   "id": "zabuton3e",
+   "query": "floor cushion",
+   "label": "Floor cushion 3e",
+   "layout": {
+    "on": "koagari3",
+    "offset": [
+     -0.05,
+     0.655
+    ],
+    "facing": "north"
+   }
+  },
+  {
+   "id": "genkan_step",
+   "query": "entrance step",
+   "label": "Entrance step (step up to the raised platform)",
+   "position": [
+    2.33,
+    3.85
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "genkan step"
+   ]
+  },
+  {
+   "id": "tatami0",
+   "query": "tatami mat",
+   "label": "Tatami mat 0",
+   "position": [
+    4.0,
+    5.4
+   ]
+  },
+  {
+   "id": "tatami1",
+   "query": "tatami mat",
+   "label": "Tatami mat 1",
+   "position": [
+    4.82,
+    5.4
+   ]
+  },
+  {
+   "id": "tatami2",
+   "query": "tatami mat",
+   "label": "Tatami mat 2",
+   "position": [
+    4.0,
+    6.22
+   ]
+  },
+  {
+   "id": "tatami3",
+   "query": "tatami mat",
+   "label": "Tatami mat 3",
+   "position": [
+    4.82,
+    6.22
+   ]
+  },
+  {
+   "id": "zataku4",
+   "query": "zataku table",
+   "label": "Low table 4 (tatami mat)",
+   "layout": {
+    "on": "tatami0",
+    "offset": [
+     0.4,
+     -0.4
+    ]
+   }
+  },
+  {
+   "id": "zabuton4s",
+   "query": "floor cushion",
+   "label": "Floor cushion 4s",
+   "layout": {
+    "on": "tatami0",
+    "offset": [
+     0.4,
+     0.26
+    ],
+    "facing": "zataku4"
+   }
+  },
+  {
+   "id": "zabuton4n",
+   "query": "floor cushion",
+   "label": "Floor cushion 4n",
+   "layout": {
+    "on": "tatami2",
+    "offset": [
+     0.4,
+     -0.26
+    ],
+    "facing": "zataku4"
+   }
+  },
+  {
+   "id": "slat0",
+   "query": "wood slat wall panel",
+   "label": "Wooden louver wall 0",
+   "position": [
+    3.2,
+    7.0
+   ],
+   "layout": {
+    "against_wall": "north",
+    "gap": 0.0
+   }
+  },
+  {
+   "id": "slat1",
+   "query": "wood slat wall panel",
+   "label": "Wooden louver wall 1",
+   "position": [
+    4.4,
+    7.0
+   ],
+   "layout": {
+    "against_wall": "north",
+    "gap": 0.0
+   }
+  },
+  {
+   "id": "slat2",
+   "query": "wood slat wall panel",
+   "label": "Wooden louver wall 2",
+   "position": [
+    5.6,
+    7.0
+   ],
+   "layout": {
+    "against_wall": "north",
+    "gap": 0.0
+   }
+  },
+  {
+   "id": "table1",
+   "query": "restaurant table",
+   "label": "Table seat 1",
+   "position": [
+    4.6,
+    2.2
+   ],
+   "facing_deg": 90,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ]
+  },
+  {
+   "id": "chair1s0",
+   "query": "restaurant chair",
+   "label": "Chair 1s0",
+   "position": [
+    4.3,
+    1.58
+   ],
+   "facing_deg": 90
+  },
+  {
+   "id": "chair1s1",
+   "query": "restaurant chair",
+   "label": "Chair 1s1",
+   "position": [
+    4.9,
+    1.58
+   ],
+   "facing_deg": 90
+  },
+  {
+   "id": "chair1n0",
+   "query": "restaurant chair",
+   "label": "Chair 1n0",
+   "position": [
+    4.3,
+    2.82
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "chair1n1",
+   "query": "restaurant chair",
+   "label": "Chair 1n1",
+   "position": [
+    4.9,
+    2.82
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "table2",
+   "query": "restaurant table",
+   "label": "Table seat 2",
+   "position": [
+    6.6,
+    2.2
+   ],
+   "facing_deg": 90,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ]
+  },
+  {
+   "id": "chair2s0",
+   "query": "restaurant chair",
+   "label": "Chair 2s0",
+   "position": [
+    6.3,
+    1.58
+   ],
+   "facing_deg": 90
+  },
+  {
+   "id": "chair2s1",
+   "query": "restaurant chair",
+   "label": "Chair 2s1",
+   "position": [
+    6.9,
+    1.58
+   ],
+   "facing_deg": 90
+  },
+  {
+   "id": "chair2n0",
+   "query": "restaurant chair",
+   "label": "Chair 2n0",
+   "position": [
+    6.3,
+    2.82
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "chair2n1",
+   "query": "restaurant chair",
+   "label": "Chair 2n1",
+   "position": [
+    6.9,
+    2.82
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "gas_range",
+   "query": "gas range",
+   "label": "Gas range",
+   "position": [
+    9.58,
+    3.6
+   ],
+   "facing_deg": 180
+  },
+  {
+   "id": "sink",
+   "query": "kitchen sink",
+   "label": "Sink",
+   "position": [
+    9.7,
+    4.9
+   ],
+   "facing_deg": 180,
+   "min_size": [
+    1.0,
+    0.5,
+    0.8
+   ]
+  },
+  {
+   "id": "fridge",
+   "query": "commercial refrigerator",
+   "label": "Commercial refrigerator",
+   "position": [
+    9.57,
+    6.4
+   ],
+   "facing_deg": 180
+  },
+  {
+   "id": "backsplash",
+   "query": "tile backsplash",
+   "label": "Kitchen wall tile",
+   "position": [
+    9.995,
+    4.25
+   ],
+   "facing_deg": 180,
+   "z": 0.9,
+   "alt_queries": [
+    "kitchen backsplash"
+   ]
+  },
+  {
+   "id": "hood",
+   "query": "exhaust hood",
+   "label": "Exhaust hood",
+   "position": [
+    9.55,
+    3.6
+   ],
+   "yaw_deg": -90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "floor_hatch",
+   "query": "floor access hatch",
+   "label": "Underfloor access hatch",
+   "position": [
+    8.6,
+    1.2
+   ]
+  },
+  {
+   "id": "ac0",
+   "query": "ceiling cassette air conditioner",
+   "label": "Ceiling cassette air conditioner 0",
+   "position": [
+    5.0,
+    2.33
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "ac1",
+   "query": "ceiling cassette air conditioner",
+   "label": "Ceiling cassette air conditioner 1",
+   "position": [
+    5.0,
+    4.67
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "diffuser0",
+   "query": "ceiling air diffuser",
+   "label": "Ceiling air diffuser 0",
+   "position": [
+    2.5,
+    4.67
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "diffuser1",
+   "query": "ceiling air diffuser",
+   "label": "Ceiling air diffuser 1",
+   "position": [
+    7.5,
+    2.33
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sprinkler0",
+   "query": "sprinkler head",
+   "label": "Sprinkler 0",
+   "position": [
+    2.5,
+    1.0
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sprinkler1",
+   "query": "sprinkler head",
+   "label": "Sprinkler 1",
+   "position": [
+    7.5,
+    1.0
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sprinkler2",
+   "query": "sprinkler head",
+   "label": "Sprinkler 2",
+   "position": [
+    2.5,
+    6.4
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sprinkler3",
+   "query": "sprinkler head",
+   "label": "Sprinkler 3",
+   "position": [
+    5.0,
+    6.4
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sprinkler4",
+   "query": "sprinkler head",
+   "label": "Sprinkler 4",
+   "position": [
+    7.5,
+    6.4
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sprinkler5",
+   "query": "sprinkler head",
+   "label": "Sprinkler 5",
+   "position": [
+    7.5,
+    4.67
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "smoke0",
+   "query": "smoke detector",
+   "label": "Smoke detector 0",
+   "position": [
+    2.5,
+    3.5
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "smoke1",
+   "query": "smoke detector",
+   "label": "Smoke detector 1",
+   "position": [
+    6.25,
+    4.67
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "elight0",
+   "query": "emergency light",
+   "label": "Emergency light 0",
+   "position": [
+    6.25,
+    2.33
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "elight1",
+   "query": "emergency light",
+   "label": "Emergency light 1",
+   "position": [
+    1.25,
+    4.67
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "ceiling_hatch",
+   "query": "ceiling access hatch",
+   "label": "Ceiling access hatch",
+   "position": [
+    8.75,
+    5.0
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "exit_sign",
+   "query": "emergency exit sign",
+   "label": "Emergency exit sign",
+   "position": [
+    2.6,
+    0.022
+   ],
+   "facing_deg": 90,
+   "z": 2.2
+  }
+ ]
+}

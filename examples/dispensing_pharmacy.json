@@ -1,0 +1,408 @@
+{
+ "name": "dispensing_pharmacy",
+ "room": {
+  "name": "dispensing_pharmacy",
+  "place": "dispensing_pharmacy",
+  "width": 8.0,
+  "depth": 6.0,
+  "height": 2.7,
+  "wall_thickness": 0.12,
+  "floor": "tile_white",
+  "walls": "paint_white",
+  "lighting": "office",
+  "ceiling": true,
+  "density": "normal",
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 1.5,
+    "width": 1.6,
+    "style": "auto_sliding",
+    "sensor": 1.0
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "picking_shelf",
+   "query": "picking shelf rack",
+   "alt_queries": [
+    "tablet picking shelf",
+    "pharmacy shelf"
+   ],
+   "label": "Picking shelf (north wall)",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.0
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "drawer_cabinet",
+   "query": "dispensing drawer cabinet",
+   "alt_queries": [
+    "pharmacy drawer cabinet"
+   ],
+   "label": "Dispensing shelf (drawers)",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.507
+   }
+  },
+  {
+   "id": "tablet_packager",
+   "query": "tablet packaging machine",
+   "alt_queries": [
+    "tablet packing machine"
+   ],
+   "label": "Tablet packaging machine",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.632
+   }
+  },
+  {
+   "id": "powder_table",
+   "query": "powder dispensing table",
+   "alt_queries": [
+    "powder dispensing bench"
+   ],
+   "label": "Powder dispensing table",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.794
+   },
+   "min_size": [
+    1.0,
+    0.5,
+    1.5
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    2.0
+   ]
+  },
+  {
+   "id": "narcotics_safe",
+   "query": "narcotics safe",
+   "alt_queries": [
+    "small safe"
+   ],
+   "label": "Narcotics safe",
+   "layout": {
+    "against_wall": "north",
+    "along": 1.0
+   }
+  },
+  {
+   "id": "med_fridge",
+   "query": "medicine refrigerator",
+   "alt_queries": [
+    "pharmacy refrigerator"
+   ],
+   "label": "Pharmacy refrigerator",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.899
+   }
+  },
+  {
+   "id": "dispensing_sink",
+   "query": "dispensing sink",
+   "alt_queries": [
+    "pharmacy sink"
+   ],
+   "label": "Dispensing sink (medicine bottle shelf)",
+   "layout": {
+    "against_wall": "west",
+    "along": 0.696
+   }
+  },
+  {
+   "id": "powder_packager",
+   "query": "powder packaging machine",
+   "alt_queries": [
+    "powder packing machine"
+   ],
+   "label": "Powder packaging machine",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.799
+   }
+  },
+  {
+   "id": "audit_station",
+   "query": "audit workstation",
+   "alt_queries": [
+    "dispensing audit desk"
+   ],
+   "label": "Dispensing inspection table (behind the partition)",
+   "position": [
+    2.2,
+    3.78
+   ],
+   "yaw_deg": 180.0
+  },
+  {
+   "id": "medicine_cart",
+   "query": "medicine cart",
+   "alt_queries": [
+    "dispensing cart"
+   ],
+   "label": "Dispensing cart",
+   "position": [
+    3.0,
+    4.7
+   ],
+   "yaw_deg": 0.0
+  },
+  {
+   "id": "partition_w",
+   "query": "low partition panel",
+   "alt_queries": [
+    "office partition panel"
+   ],
+   "label": "Partition (west)",
+   "position": [
+    1.8,
+    3.2
+   ],
+   "yaw_deg": 0.0,
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "reception",
+   "query": "counseling counter",
+   "alt_queries": [
+    "pharmacy counseling counter"
+   ],
+   "label": "Reception and dispensing counter",
+   "position": [
+    4.13,
+    3.4
+   ],
+   "yaw_deg": 0.0,
+   "variants": {
+    "Picture": "Blank"
+   }
+  },
+  {
+   "id": "counseling",
+   "query": "counseling counter",
+   "alt_queries": [
+    "pharmacy counseling counter"
+   ],
+   "label": "Dispensing counter",
+   "position": [
+    5.19,
+    3.4
+   ],
+   "yaw_deg": 0.0,
+   "variants": {
+    "Picture": "Blank"
+   }
+  },
+  {
+   "id": "partition_e",
+   "query": "low partition panel",
+   "alt_queries": [
+    "office partition panel"
+   ],
+   "label": "Partition (east)",
+   "position": [
+    6.32,
+    3.2
+   ],
+   "yaw_deg": 0.0
+  },
+  {
+   "id": "rx_tray",
+   "query": "prescription reception tray",
+   "alt_queries": [
+    "prescription tray"
+   ],
+   "label": "Prescription intake tray",
+   "layout": {
+    "on": "reception",
+    "on_height": 0.72,
+    "offset": [
+     -0.25,
+     0.16
+    ]
+   },
+   "front_offset_deg": 90
+  },
+  {
+   "id": "card_reader",
+   "query": "face authentication card reader",
+   "alt_queries": [
+    "card reader"
+   ],
+   "label": "Card reader with face recognition",
+   "layout": {
+    "on": "reception",
+    "on_height": 0.72,
+    "offset": [
+     0.33,
+     0.18
+    ]
+   }
+  },
+  {
+   "id": "stool_r",
+   "query": "round stool",
+   "alt_queries": [
+    "stool"
+   ],
+   "label": "Round stool (reception)",
+   "layout": {
+    "in_front_of": "reception"
+   }
+  },
+  {
+   "id": "stool_c",
+   "query": "round stool",
+   "alt_queries": [
+    "stool"
+   ],
+   "label": "Round stool (dispensing)",
+   "layout": {
+    "in_front_of": "counseling"
+   }
+  },
+  {
+   "id": "sofa_w",
+   "query": "waiting sofa",
+   "alt_queries": [
+    "waiting room sofa",
+    "lobby sofa"
+   ],
+   "label": "Waiting-room sofa (west)",
+   "layout": {
+    "against_wall": "west",
+    "along": 0.25
+   }
+  },
+  {
+   "id": "sofa_e",
+   "query": "waiting sofa",
+   "alt_queries": [
+    "waiting room sofa",
+    "lobby sofa"
+   ],
+   "label": "Waiting-room sofa (east)",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.08
+   }
+  },
+  {
+   "id": "sofa_c",
+   "query": "waiting sofa",
+   "alt_queries": [
+    "waiting room sofa",
+    "lobby sofa"
+   ],
+   "label": "Waiting-room sofa (center)",
+   "position": [
+    4.5,
+    1.55
+   ],
+   "yaw_deg": 180.0,
+   "array": {
+    "count": 2,
+    "spacing": 0.2
+   }
+  },
+  {
+   "id": "sanitizer",
+   "query": "hand sanitizer stand",
+   "alt_queries": [
+    "sanitizer stand"
+   ],
+   "label": "Hand sanitizer stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.338
+   },
+   "variants": {
+    "Picture": "Blank"
+   }
+  },
+  {
+   "id": "pamphlet_rack",
+   "query": "pamphlet rack",
+   "alt_queries": [
+    "brochure rack"
+   ],
+   "label": "Brochure rack",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.447
+   }
+  },
+  {
+   "id": "ticket_machine",
+   "query": "number ticket machine",
+   "alt_queries": [
+    "queue ticket machine"
+   ],
+   "label": "Ticket number dispenser",
+   "layout": {
+    "on": "reception",
+    "on_height": 0.72,
+    "offset": [
+     0.07,
+     0.16
+    ]
+   }
+  },
+  {
+   "id": "bp_kiosk",
+   "query": "blood pressure kiosk",
+   "alt_queries": [
+    "blood pressure monitor"
+   ],
+   "label": "Automatic blood pressure monitor",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.634
+   }
+  },
+  {
+   "id": "queue_display",
+   "query": "queue number display",
+   "alt_queries": [
+    "calling number display"
+   ],
+   "label": "Call number display",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.269,
+    "wall_height": 1.9
+   }
+  },
+  {
+   "id": "entrance_mat",
+   "query": "entrance mat",
+   "alt_queries": [
+    "door mat"
+   ],
+   "label": "Entrance mat",
+   "position": [
+    1.5,
+    0.5
+   ],
+   "yaw_deg": 0.0
+  }
+ ]
+}

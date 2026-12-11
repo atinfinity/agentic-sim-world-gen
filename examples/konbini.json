@@ -1,0 +1,1007 @@
+{
+ "name": "konbini",
+ "room": {
+  "place": "convenience_store",
+  "width": 8,
+  "depth": 6,
+  "height": 2.7,
+  "wall_thickness": 0.12,
+  "floor": "tile_white",
+  "walls": "paint_white",
+  "lighting": "office",
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 5.2,
+    "width": 1.6,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "toilet",
+    "kind": "door",
+    "wall": "west",
+    "offset": 2.35,
+    "width": 0.9,
+    "height": 2.08
+   },
+   {
+    "id": "office",
+    "kind": "door",
+    "wall": "east",
+    "offset": 4.45,
+    "width": 0.9,
+    "height": 2.08
+   },
+   {
+    "id": "backyard",
+    "kind": "door",
+    "wall": "north",
+    "offset": 7.4,
+    "width": 0.95,
+    "height": 2.04
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "register",
+   "query": "checkout counter",
+   "alt_queries": [
+    "cash register counter"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.4,
+    "gap": 1.0
+   },
+   "array": {
+    "count": 2
+   }
+  },
+  {
+   "id": "atm",
+   "query": "atm",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.07
+   }
+  },
+  {
+   "id": "magazines",
+   "query": "magazine rack",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.275
+   }
+  },
+  {
+   "id": "basket_stand",
+   "query": "shopping basket stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.39
+   }
+  },
+  {
+   "id": "trash",
+   "query": "trash station",
+   "alt_queries": [
+    "waste bin"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.2
+   }
+  },
+  {
+   "id": "deli",
+   "query": "open showcase multideck",
+   "alt_queries": [
+    "refrigerated open showcase"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.68
+   }
+  },
+  {
+   "id": "cooler",
+   "query": "reach-in cooler",
+   "alt_queries": [
+    "beverage cooler"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.5
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.05
+   }
+  },
+  {
+   "id": "gondola_food",
+   "query": "instant food shelf",
+   "position": [
+    2.144,
+    2.75
+   ],
+   "yaw_deg": -90,
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "gondola_snack",
+   "query": "gondola shelf",
+   "position": [
+    2.656,
+    2.75
+   ],
+   "yaw_deg": 90,
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "gondola_daily",
+   "query": "daily goods shelf",
+   "position": [
+    4.244,
+    2.75
+   ],
+   "yaw_deg": -90,
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "gondola_bakery",
+   "query": "bakery shelf",
+   "position": [
+    4.756,
+    2.75
+   ],
+   "yaw_deg": 90,
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "sign_ceiling",
+   "query": "ceiling hung digital signage",
+   "alt_queries": [
+    "hanging digital signage display"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.26,
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sign_stand",
+   "query": "digital signage",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.86
+   },
+   "min_size": [
+    0.5,
+    0.3,
+    1.5
+   ]
+  },
+  {
+   "id": "basket",
+   "query": "shopping basket",
+   "layout": {
+    "on": "basket_stand",
+    "on_height": 0.24
+   }
+  },
+  {
+   "id": "newspapers",
+   "query": "newspaper stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.18
+   }
+  },
+  {
+   "id": "umbrellas",
+   "query": "umbrella stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.494
+   }
+  },
+  {
+   "id": "tobacco",
+   "query": "cigarette display wall",
+   "alt_queries": [
+    "tobacco display shelf"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.4
+   }
+  },
+  {
+   "id": "freezer",
+   "query": "upright freezer",
+   "alt_queries": [
+    "glass door freezer"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.07
+   }
+  },
+  {
+   "id": "hot_case",
+   "query": "hot drink warmer",
+   "alt_queries": [
+    "heated beverage cabinet"
+   ],
+   "layout": {
+    "on": "register",
+    "on_height": 0.93,
+    "offset": [
+     1.25,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "fryer",
+   "query": "counter fryer",
+   "alt_queries": [
+    "electric deep fryer"
+   ],
+   "layout": {
+    "on": "register",
+    "on_height": 0.93,
+    "offset": [
+     -0.292,
+     0.0
+    ],
+    "facing": "east"
+   }
+  },
+  {
+   "id": "step_stool",
+   "query": "step stool",
+   "position": [
+    7.55,
+    0.75
+   ],
+   "yaw_deg": -90
+  },
+  {
+   "id": "toilet_door",
+   "query": "toilet door",
+   "opening": "toilet"
+  },
+  {
+   "id": "office_door",
+   "query": "staff office door",
+   "opening": "office"
+  },
+  {
+   "id": "backyard_door",
+   "query": "backyard swing door",
+   "alt_queries": [
+    "steel swing door"
+   ],
+   "opening": "backyard"
+  },
+  {
+   "id": "ceiling_light",
+   "query": "ceiling base light",
+   "alt_queries": [
+    "led base light"
+   ],
+   "position": [
+    1.2,
+    1.6
+   ],
+   "yaw_deg": 90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "ceiling_light_2",
+   "query": "ceiling base light",
+   "position": [
+    3.45,
+    1.6
+   ],
+   "yaw_deg": 90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "ceiling_light_3",
+   "query": "ceiling base light",
+   "position": [
+    5.7,
+    1.6
+   ],
+   "yaw_deg": 90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "ceiling_light_4",
+   "query": "ceiling base light",
+   "position": [
+    1.2,
+    3.9
+   ],
+   "yaw_deg": 90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "ceiling_light_5",
+   "query": "ceiling base light",
+   "position": [
+    3.45,
+    3.9
+   ],
+   "yaw_deg": 90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "ceiling_light_6",
+   "query": "ceiling base light",
+   "position": [
+    5.7,
+    3.9
+   ],
+   "yaw_deg": 90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "downlight",
+   "query": "ceiling light",
+   "alt_queries": [
+    "recessed light"
+   ],
+   "position": [
+    4.8,
+    0.7
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "downlight_2",
+   "query": "ceiling light",
+   "position": [
+    5.6,
+    0.7
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "aisle_sign",
+   "query": "aisle sign hanging",
+   "alt_queries": [
+    "hanging aisle sign"
+   ],
+   "position": [
+    3.45,
+    0.8
+   ],
+   "yaw_deg": 0,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "aisle_sign_2",
+   "query": "aisle sign hanging",
+   "position": [
+    1.5,
+    0.8
+   ],
+   "yaw_deg": 0,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "entrance_mat",
+   "query": "entrance mat",
+   "alt_queries": [
+    "door mat"
+   ],
+   "position": [
+    5.2,
+    0.5
+   ],
+   "yaw_deg": 0
+  },
+  {
+   "id": "exit_sign",
+   "query": "emergency exit sign",
+   "position": [
+    5.2,
+    0.024
+   ],
+   "yaw_deg": 180,
+   "z": 2.2
+  },
+  {
+   "id": "hours_sign",
+   "query": "business hours sign",
+   "position": [
+    6.25,
+    0.008
+   ],
+   "yaw_deg": 180,
+   "z": 1.3
+  },
+  {
+   "id": "camera_sign",
+   "query": "security camera sign",
+   "position": [
+    4.15,
+    0.002
+   ],
+   "yaw_deg": 180,
+   "z": 1.45
+  },
+  {
+   "id": "window_poster",
+   "query": "window poster",
+   "position": [
+    1.45,
+    0.001
+   ],
+   "yaw_deg": 180,
+   "z": 1.35
+  },
+  {
+   "id": "poster",
+   "query": "wall poster",
+   "alt_queries": [
+    "promotional poster frame"
+   ],
+   "position": [
+    0.007,
+    1.3
+   ],
+   "yaw_deg": 90,
+   "z": 0.95
+  },
+  {
+   "id": "poster_2",
+   "query": "wall poster",
+   "position": [
+    0.007,
+    5.0
+   ],
+   "yaw_deg": 90,
+   "z": 1.1
+  },
+  {
+   "id": "tea",
+   "query": "green tea pet 600ml",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c0"
+    ],
+    "levels": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "sports",
+   "query": "sports drink",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c1"
+    ],
+    "levels": [
+     0,
+     1,
+     2
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "water",
+   "query": "mineral water 550ml",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c1"
+    ],
+    "levels": [
+     4,
+     5
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "beer",
+   "query": "beer can",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     0
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "coffee",
+   "query": "canned coffee",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     3
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "milktea",
+   "query": "milk tea",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     4,
+     5
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "bento",
+   "query": "bento",
+   "fill": {
+    "on": "deli",
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "salad",
+   "query": "salad cup",
+   "fill": {
+    "on": "deli",
+    "levels": [
+     4
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "ramen5",
+   "query": "boxed food",
+   "label": "Instant ramen (boxed food as a stand-in)",
+   "fill": {
+    "on": "gondola_food",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "cupnoodle",
+   "query": "cup noodle",
+   "fill": {
+    "on": "gondola_food",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "yakisoba",
+   "query": "cup yakisoba",
+   "fill": {
+    "on": "gondola_food",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     3
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "candy",
+   "query": "candy bag",
+   "fill": {
+    "on": "gondola_snack",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "senbei",
+   "query": "rice cracker",
+   "fill": {
+    "on": "gondola_snack",
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "chips",
+   "query": "potato chips",
+   "fill": {
+    "on": "gondola_snack",
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "tissue",
+   "query": "box tissue",
+   "fill": {
+    "on": "gondola_daily",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "detergent",
+   "query": "laundry detergent",
+   "fill": {
+    "on": "gondola_daily",
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "toilet",
+   "query": "toilet paper",
+   "fill": {
+    "on": "gondola_daily",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     3
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "dish",
+   "query": "dish soap",
+   "fill": {
+    "on": "gondola_daily",
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "bread",
+   "query": "sliced bread",
+   "fill": {
+    "on": "gondola_bakery",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     2,
+     3
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "melonpan",
+   "query": "melon pan",
+   "fill": {
+    "on": "gondola_bakery",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "cookies",
+   "query": "butter cookie box",
+   "fill": {
+    "on": "gondola_bakery",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "onigiri",
+   "query": "onigiri salmon",
+   "alt_queries": [
+    "rice ball"
+   ],
+   "fill": {
+    "on": "deli",
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "sandwich",
+   "query": "sandwich mixed pack",
+   "fill": {
+    "on": "deli",
+    "levels": [
+     3
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "soba",
+   "query": "zaru soba tray",
+   "fill": {
+    "on": "deli",
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "gyoza",
+   "query": "frozen gyoza bag",
+   "fill": {
+    "on": "freezer",
+    "levels": [
+     0,
+     1,
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "ice_cream",
+   "query": "ice cream cup",
+   "fill": {
+    "on": "freezer",
+    "levels": [
+     3,
+     4,
+     5
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "highball",
+   "query": "highball can 350ml",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "yogurt",
+   "query": "drink yogurt pet",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c1"
+    ],
+    "levels": [
+     3
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "choco",
+   "query": "chocolate stick box",
+   "fill": {
+    "on": "gondola_snack",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     3
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "crisps",
+   "query": "potato crisps canister",
+   "fill": {
+    "on": "gondola_snack",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "nuts",
+   "query": "mixed nuts bag",
+   "fill": {
+    "on": "gondola_snack",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "socks",
+   "query": "socks pack",
+   "fill": {
+    "on": "gondola_daily",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "towel",
+   "query": "face towel pack",
+   "fill": {
+    "on": "gondola_daily",
+    "units": [
+     "r0c2"
+    ],
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "corn_soup",
+   "query": "corn soup can",
+   "fill": {
+    "on": "hot_case",
+    "levels": [
+     0,
+     1,
+     2
+    ],
+    "rows": 2
+   }
+  }
+ ]
+}

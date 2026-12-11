@@ -1,0 +1,827 @@
+{
+ "name": "home_center",
+ "room": {
+  "place": "home_center",
+  "width": 24,
+  "depth": 16,
+  "height": 5.0,
+  "wall_thickness": 0.2,
+  "floor": "concrete",
+  "walls": "metal_panel",
+  "lighting": "warehouse",
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 19.0,
+    "width": 2.4,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "garden_exit",
+    "kind": "door",
+    "wall": "east",
+    "offset": 3.0,
+    "width": 1.8,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "backyard",
+    "kind": "door",
+    "wall": "north",
+    "offset": 22.6,
+    "width": 1.0,
+    "height": 2.1
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "tool_wall",
+   "query": "pegboard tool display",
+   "alt_queries": [
+    "pegboard with tools"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.55
+   },
+   "array": {
+    "count": 12,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "tool_wall_tape",
+   "query": "duct tape",
+   "fill": {
+    "on": "tool_wall",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "units": [
+     "r0c0",
+     "r0c2",
+     "r0c4",
+     "r0c6",
+     "r0c8",
+     "r0c10"
+    ]
+   }
+  },
+  {
+   "id": "tool_wall_paint",
+   "query": "paint can",
+   "fill": {
+    "on": "tool_wall",
+    "levels": [
+     0
+    ],
+    "rows": 2,
+    "units": [
+     "r0c1",
+     "r0c3",
+     "r0c5",
+     "r0c7",
+     "r0c9",
+     "r0c11"
+    ]
+   }
+  },
+  {
+   "id": "long_rack",
+   "query": "long goods rack",
+   "alt_queries": [
+    "lumber rack"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.065
+   },
+   "array": {
+    "count": 4,
+    "spacing": 0.1
+   }
+  },
+  {
+   "id": "lumber",
+   "query": "2x4 lumber",
+   "fill": {
+    "on": "long_rack",
+    "levels": [
+     0,
+     2
+    ],
+    "rows": 4
+   }
+  },
+  {
+   "id": "pipes",
+   "query": "pvc pipe",
+   "fill": {
+    "on": "long_rack",
+    "levels": [
+     1,
+     3
+    ],
+    "rows": 6
+   }
+  },
+  {
+   "id": "wall_racks",
+   "query": "home center tall rack",
+   "alt_queries": [
+    "tall rack top stock"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.75
+   },
+   "array": {
+    "count": 6,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "wall_racks_cans",
+   "query": "watering can",
+   "fill": {
+    "on": "wall_racks",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "wall_racks_buckets",
+   "query": "plastic bucket",
+   "fill": {
+    "on": "wall_racks",
+    "levels": [
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "island_a",
+   "query": "home center tall rack",
+   "position": [
+    3.85,
+    8.1
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 5,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_b",
+   "query": "home center tall rack",
+   "position": [
+    7.65,
+    8.1
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 5,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_c",
+   "query": "home center tall rack",
+   "position": [
+    15.25,
+    9.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 4,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "a_drills",
+   "query": "power drill box",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4"
+    ]
+   }
+  },
+  {
+   "id": "a_cords",
+   "query": "extension cord box",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     2
+    ],
+    "rows": 1,
+    "units": [
+     "r1c0",
+     "r1c1",
+     "r1c2",
+     "r1c3",
+     "r1c4"
+    ]
+   }
+  },
+  {
+   "id": "a_paint",
+   "query": "paint can",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     0
+    ],
+    "rows": 1,
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4"
+    ]
+   }
+  },
+  {
+   "id": "b_cans",
+   "query": "watering can",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "b_buckets",
+   "query": "plastic bucket",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     0,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "c_drills",
+   "query": "power drill box",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "endcap_a",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    3.85,
+    3.28
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "endcap_a_goods",
+   "query": "paint can",
+   "fill": {
+    "on": "endcap_a",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "endcap_b",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    7.65,
+    3.28
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "endcap_b_goods",
+   "query": "potting soil bag",
+   "fill": {
+    "on": "endcap_b",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "endcap_c",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    15.25,
+    5.08
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "endcap_hook",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    11.45,
+    13.0
+   ],
+   "facing_deg": 270,
+   "yaw_deg": 180
+  },
+  {
+   "id": "endcap_b_n",
+   "query": "endcap promo table",
+   "alt_queries": [
+    "end cap sale display"
+   ],
+   "position": [
+    7.65,
+    13.0
+   ],
+   "facing_deg": 270,
+   "yaw_deg": 180
+  },
+  {
+   "id": "endcap_c_goods",
+   "query": "duct tape",
+   "fill": {
+    "on": "endcap_c",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "wagon",
+   "query": "promo wagon",
+   "alt_queries": [
+    "sale wagon with wire basket"
+   ],
+   "position": [
+    17.9,
+    7.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 2,
+    "spacing": 0.3
+   }
+  },
+  {
+   "id": "hook_island",
+   "query": "pegboard gondola",
+   "alt_queries": [
+    "pegboard hook display empty"
+   ],
+   "position": [
+    11.45,
+    9.45
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 7,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "hook_tape",
+   "query": "duct tape",
+   "fill": {
+    "on": "hook_island",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "hook_bulbs",
+   "query": "led bulb box",
+   "fill": {
+    "on": "hook_island",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4",
+     "r0c5",
+     "r0c6"
+    ]
+   }
+  },
+  {
+   "id": "hook_brushes",
+   "query": "paint brush",
+   "fill": {
+    "on": "hook_island",
+    "levels": [
+     1
+    ],
+    "rows": 2,
+    "units": [
+     "r1c0",
+     "r1c1",
+     "r1c2",
+     "r1c3",
+     "r1c4",
+     "r1c5",
+     "r1c6"
+    ]
+   }
+  },
+  {
+   "id": "garden_shelf",
+   "query": "garden outdoor shelf",
+   "alt_queries": [
+    "galvanized wire shelf"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.45
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.1
+   }
+  },
+  {
+   "id": "garden_cans",
+   "query": "watering can",
+   "fill": {
+    "on": "garden_shelf",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "garden_pots",
+   "query": "clay flower pot",
+   "fill": {
+    "on": "garden_shelf",
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "garden_reels",
+   "query": "hose reel",
+   "fill": {
+    "on": "garden_shelf",
+    "levels": [
+     3
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "plant_stand",
+   "query": "tiered plant stand",
+   "alt_queries": [
+    "garden tiered display"
+   ],
+   "position": [
+    20.4,
+    7.4
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 2,
+    "spacing": 0.2
+   }
+  },
+  {
+   "id": "plant_stand_2",
+   "query": "tiered plant stand",
+   "alt_queries": [
+    "garden tiered display"
+   ],
+   "position": [
+    18.0,
+    10.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 2,
+    "spacing": 0.2
+   }
+  },
+  {
+   "id": "stand_plants",
+   "query": "potted house plant",
+   "alt_queries": [
+    "pothos potted plant"
+   ],
+   "fill": {
+    "on": "plant_stand",
+    "levels": [
+     0,
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "stand_plants_2",
+   "query": "potted house plant",
+   "alt_queries": [
+    "pothos potted plant"
+   ],
+   "fill": {
+    "on": "plant_stand_2",
+    "levels": [
+     0,
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "soil_stack",
+   "query": "palletized soil bags",
+   "alt_queries": [
+    "soil bag pallet stack"
+   ],
+   "position": [
+    19.6,
+    12.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "carton_stack",
+   "query": "palletized carton stack",
+   "alt_queries": [
+    "carton pallet stack"
+   ],
+   "position": [
+    18.0,
+    12.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "wood_pallet",
+   "query": "wooden pallet",
+   "position": [
+    21.2,
+    12.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "promo_pallet",
+   "query": "palletized carton stack",
+   "alt_queries": [
+    "carton pallet stack"
+   ],
+   "position": [
+    10.6,
+    3.6
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "promo_pallet_2",
+   "query": "palletized soil bags",
+   "alt_queries": [
+    "soil bag pallet stack"
+   ],
+   "position": [
+    5.7,
+    1.8
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "promo_pallet_3",
+   "query": "palletized soil bags",
+   "alt_queries": [
+    "soil bag pallet stack"
+   ],
+   "position": [
+    2.3,
+    1.8
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "wood_pallet_soil",
+   "query": "potting soil bag",
+   "fill": {
+    "on": "wood_pallet",
+    "levels": [
+     0
+    ],
+    "rows": 3
+   }
+  },
+  {
+   "id": "lane1",
+   "query": "checkout lane conveyor belt",
+   "position": [
+    13.0,
+    2.3
+   ],
+   "facing_deg": 180
+  },
+  {
+   "id": "lane2",
+   "query": "checkout lane conveyor belt",
+   "position": [
+    14.8,
+    2.3
+   ],
+   "facing_deg": 180
+  },
+  {
+   "id": "lane3",
+   "query": "checkout lane conveyor belt",
+   "position": [
+    16.6,
+    2.3
+   ],
+   "facing_deg": 180
+  },
+  {
+   "id": "sacker",
+   "query": "bagging table packing table",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.456
+   }
+  },
+  {
+   "id": "carts",
+   "query": "shopping cart corral",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.977
+   }
+  },
+  {
+   "id": "cart",
+   "query": "shopping cart",
+   "position": [
+    22.3,
+    1.55
+   ],
+   "facing_deg": 90,
+   "array": {
+    "count": 3,
+    "spacing": 0.05
+   }
+  },
+  {
+   "id": "platform_cart",
+   "query": "platform cart",
+   "alt_queries": [
+    "flatbed hand cart"
+   ],
+   "position": [
+    18.4,
+    4.8
+   ],
+   "facing_deg": 90
+  },
+  {
+   "id": "entrance_mat",
+   "query": "entrance mat",
+   "alt_queries": [
+    "door mat"
+   ],
+   "position": [
+    19.0,
+    0.5
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "sign_tools",
+   "query": "tools section sign",
+   "position": [
+    1.85,
+    4.6
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sign_hardware",
+   "query": "hardware diy section sign",
+   "position": [
+    9.45,
+    4.6
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sign_storage",
+   "query": "storage household section sign",
+   "position": [
+    13.3,
+    4.6
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "sign_garden",
+   "query": "garden section sign",
+   "position": [
+    20.4,
+    10.4
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "endcap_hook_goods",
+   "query": "potting soil bag",
+   "fill": {
+    "on": "endcap_hook",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "endcap_b_n_goods",
+   "query": "potting soil bag",
+   "fill": {
+    "on": "endcap_b_n",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  }
+ ]
+}

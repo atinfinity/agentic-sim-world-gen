@@ -271,10 +271,15 @@ def test_too_many_faces_left_out_and_not_opened(tmp_path, monkeypatch):
 
 
 def test_bakery_is_a_store_with_bread():
+    import json
+    from pathlib import Path
+
     from agentic_sim_world_gen.scene import decor
-    from agentic_sim_world_gen.scene.spec import STORE_PLACES
+    from agentic_sim_world_gen.scene.spec import STORE_PLACES, SceneSpec
 
     assert "bakery" in STORE_PLACES and decor.PRODUCTS["bakery"][0][0] == "bread"
+    spec = SceneSpec.model_validate(json.loads((Path(__file__).parent.parent / "examples/bakery.json").read_text()))
+    assert spec.room.place == "bakery"
 
 
 def test_variety_store_goods_and_no_guess_in_a_plain_shop(tmp_path):
