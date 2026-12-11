@@ -19,6 +19,7 @@ Solved with Levenberg-Marquardt in plain Python (a few dozen unknowns).
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, field_validator, model_validator
@@ -238,6 +239,14 @@ def _cross(a, b):
 
 
 def _axes(yaw_deg: float, pitch_deg: float, roll_deg: float = 0.0):
+    """forward, right, up (_axes_of), cached: a fit asks for the same angles many times. Not for a zero:
+    0.0 and -0.0 are one key, and their axes can differ in the sign of a zero."""
+    if yaw_deg and pitch_deg and roll_deg:
+        return _axes_cached(yaw_deg, pitch_deg, roll_deg)
+    return _axes_of(yaw_deg, pitch_deg, roll_deg)
+
+
+def _axes_of(yaw_deg: float, pitch_deg: float, roll_deg: float = 0.0):
     """forward, right, up; pitch > 0 looks down; roll turns right / up about forward (right-handed about the
     view direction: roll > 0 tips the right side of the image down)."""
     y, p = math.radians(yaw_deg), math.radians(pitch_deg)
@@ -248,6 +257,9 @@ def _axes(yaw_deg: float, pitch_deg: float, roll_deg: float = 0.0):
         k = _cross(fw, rt)  # = down without roll
         rt = tuple(math.cos(r) * rt[i] + math.sin(r) * k[i] for i in range(3))
     return fw, rt, _cross(rt, fw)
+
+
+_axes_cached = lru_cache(maxsize=4096)(_axes_of)
 
 
 # ---------- the model ----------
@@ -418,6 +430,32 @@ def _width(p, oid) -> float:
     return v if v >= MIN_WIDTH_M else MIN_WIDTH_M * math.exp(max((v - MIN_WIDTH_M) / MIN_WIDTH_M, -50.0))
 
 
+class _Reads:
+    """The unknowns by name (not copied), remembering which ones were read (_Model._memo). Only `p[k]`: any other
+    way of reading would not be remembered, so it fails."""
+
+    __slots__ = ("p", "read")
+
+    def __init__(self, p):
+        self.p = p
+        self.read: dict[str, None] = {}
+
+    def __getitem__(self, k):
+        self.read[k] = None
+        return self.p[k]
+
+    def __contains__(self, k):
+        raise TypeError("_Reads: read the unknowns as p[k] only")
+
+    def __iter__(self):
+        raise TypeError("_Reads: read the unknowns as p[k] only")
+
+
+def _same(a, b) -> bool:
+    """The same float (0.0 and -0.0 apart: they can give different results; NaN is never the same)."""
+    return a == b and (a != 0.0 or math.copysign(1.0, a) == math.copysign(1.0, b))
+
+
 class _Model:
     def __init__(self, req: FitRequest):
         self.req = req
@@ -464,6 +502,7 @@ class _Model:
         self.one_end = [oid for oid, e in ends.items() if len(e) == 1]  # width held near the guess
         self.size_priors = _size_priors(req)  # (unknown, typical value, sigma): door tops, typical heights
         self.used: set[str] = set()
+        self._cache: dict = {}  # _memo
         self.scale_seen = self._scale_seen()
         # nothing of known length is seen: the depth's scale (±15%) is all there is, so the eye height joins in
         self.depth_only = _depth_seen(req) and not self._length_seen()
@@ -653,37 +692,65 @@ class _Model:
         c = self.req.photos[cid]
         return c.size[0] / 2 / math.tan(math.radians(self.hfov(p, cid)) / 2)
 
+    def _memo(self, key, p, compute):
+        """compute(p), or the result of the last call with the same key when every unknown it read then has the
+        very same value now (a computation that reads the same values takes the same path and gives the same
+        floats). A Jacobian column moves one unknown: a camera's turns only its own photo's rows. The result
+        is shared between calls: compute returns tuples."""
+        hit = self._cache.get(key)
+        if hit is not None:
+            keys, vals, careful, out, used = hit
+            # without a zero, a NaN or an inf among them, == on the tuples is _same on each
+            if (all(_same(p[k], v) for k, v in zip(keys, vals)) if careful
+                    else tuple(map(p.__getitem__, keys)) == vals):
+                self.used |= used  # what the computation would have marked (it is the same)
+                return out
+        rec, before = _Reads(p), set(self.used)
+        out = compute(rec)
+        keys = tuple(rec.read)
+        vals = tuple(p[k] for k in keys)
+        careful = any(v == 0.0 or not math.isfinite(v) for v in vals)
+        self._cache[key] = (keys, vals, careful, out, self.used - before)
+        return out
+
+    def _photo_rows(self, p, cid, c):
+        r, rows = [], []
+        for o in c.points:
+            X = self.point(p, o.at)
+            q = self.project(p, cid, X)
+            e = (100.0, 100.0) if q is None else (q[0] - o.px[0], q[1] - o.px[1])
+            r += e
+            rows.append((cid, o.at, math.hypot(*e), q is None))
+            if o.depth:
+                e = self.depth_error(p, cid, self.depth_of(p, cid, X), o.depth)
+                r.append(e)
+                rows.append((cid, "depth " + o.at, abs(e), "depth"))
+        for o in c.lines:
+            A, B = self.line(p, o.along)
+            e = self.line_dist(p, cid, A, B, o.px)
+            r.append(e)
+            rows.append((cid, "line " + o.along, abs(e), False))
+            if o.depth:
+                z = self.line_depth(p, cid, A, B, o.px)
+                e = 100.0 if z is None else self.depth_error(p, cid, z, o.depth)
+                r.append(e)
+                rows.append((cid, "depth line " + o.along, abs(e), "depth"))
+        for o in c.surfaces:
+            if not o.depth:
+                continue  # no depth (not filled): says nothing
+            z = self.surface_depth(p, cid, o.on, o.px)
+            e = 100.0 if z is None else self.depth_error(p, cid, z, o.depth)
+            r.append(e)
+            rows.append((cid, "depth " + o.on, abs(e), "depth"))
+        return r, rows
+
     def residuals(self, v, detail=False):
         p = dict(zip(self.names, v))
         r, rows = [], []
         for cid, c in self.req.photos.items():
-            for o in c.points:
-                X = self.point(p, o.at)
-                q = self.project(p, cid, X)
-                e = (100.0, 100.0) if q is None else (q[0] - o.px[0], q[1] - o.px[1])
-                r += e
-                rows.append((cid, o.at, math.hypot(*e), q is None))
-                if o.depth:
-                    e = self.depth_error(p, cid, self.depth_of(p, cid, X), o.depth)
-                    r.append(e)
-                    rows.append((cid, "depth " + o.at, abs(e), "depth"))
-            for o in c.lines:
-                A, B = self.line(p, o.along)
-                e = self.line_dist(p, cid, A, B, o.px)
-                r.append(e)
-                rows.append((cid, "line " + o.along, abs(e), False))
-                if o.depth:
-                    z = self.line_depth(p, cid, A, B, o.px)
-                    e = 100.0 if z is None else self.depth_error(p, cid, z, o.depth)
-                    r.append(e)
-                    rows.append((cid, "depth line " + o.along, abs(e), "depth"))
-            for o in c.surfaces:
-                if not o.depth:
-                    continue  # no depth (not filled): says nothing
-                z = self.surface_depth(p, cid, o.on, o.px)
-                e = 100.0 if z is None else self.depth_error(p, cid, z, o.depth)
-                r.append(e)
-                rows.append((cid, "depth " + o.on, abs(e), "depth"))
+            e, rw = self._memo(("photo", cid), p, lambda q, cid=cid, c=c: tuple(map(tuple, self._photo_rows(q, cid, c))))
+            r += e
+            rows += rw
         for k in self.names:  # soft prior on the field of view: keeps a weak view set from running away
             if k == "hfov" or k.endswith(".hfov"):
                 r.append((p[k] - (self.req.hfov_deg or 65.0)) * (0.5 if self.req.hfov_deg else 0.1))
@@ -726,6 +793,27 @@ class _Model:
         return n + sum(2 + (f"{cid}.dscale" in self.index) for cid in self.req.photos)
 
 
+def _gram(cols: list[list[float]], w: list[float] | None = None) -> list[list[float]]:
+    """[[sum_k cols[i][k] * cols[j][k] (* w[k])]]: the same sums in the same order as the plain double loop, but
+    only over the rows where column i is not zero (a camera's parameters touch its own landmarks only) and once
+    per pair (it is symmetric), which made most of a fit's time."""
+    n = len(cols)
+    if not all(math.isfinite(v) for c in cols for v in c):  # a NaN / inf has to spread as in the full sums
+        return [[sum(a * b * (1.0 if w is None else c) for a, b, c in zip(cols[i], cols[j], w or cols[i]))
+                 for j in range(n)] for i in range(n)]
+    nz = [[(k, v) for k, v in enumerate(c) if v != 0.0] for c in cols]
+    out = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i, n):
+            cj = cols[j]
+            if w is None:
+                s = sum((v * cj[k] for k, v in nz[i]), 0.0)
+            else:
+                s = sum((v * cj[k] * w[k] for k, v in nz[i]), 0.0)
+            out[i][j] = out[j][i] = s
+    return out
+
+
 def _lm(f, x0, scale, iters=200):
     x = list(x0)
     r = f(x)
@@ -739,8 +827,9 @@ def _lm(f, x0, scale, iters=200):
             xi = x[:]
             xi[i] += h
             J.append([(a - b) / h for a, b in zip(f(xi), r)])  # column i
-        JtJ = [[sum(a * b for a, b in zip(J[i], J[j])) for j in range(n)] for i in range(n)]
-        Jtr = [sum(a * b for a, b in zip(J[i], r)) for i in range(n)]
+        JtJ = _gram(J)
+        rf = all(math.isfinite(e) for e in r)  # a NaN / inf residual has to spread as in the full sums
+        Jtr = [sum((a * r[k] for k, a in enumerate(J[i]) if a != 0.0 or not rf), 0.0) for i in range(n)]
         improved = False
         for _ in range(10):
             A = [[JtJ[i][j] + (lam * (JtJ[i][i] + 1e-9) if i == j else 0.0) for j in range(n)] for i in range(n)]
@@ -773,7 +862,7 @@ def _normal(f, x, scale, n_prior, noise):
         cols.append([(a - b) / h for a, b in zip(f(xi), r)])
     nd = len(r) - n_prior
     w = [1.0 / max(noise, 1e-12)] * nd + [1.0 / PRIOR_PX ** 2] * n_prior
-    return [[sum(a * b * c for a, b, c in zip(cols[i], cols[j], w)) for j in range(len(x))] for i in range(len(x))]
+    return _gram(cols, w)
 
 
 def _look_at(pos, fw, W, D, H):
