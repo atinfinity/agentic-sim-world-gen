@@ -63,11 +63,11 @@ def listed_kinds() -> list[str]:
     return out
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=kinds.DATA / "kinds.json.gz")
     ap.add_argument("--show", nargs="*", help="print the table's answer for these queries and exit")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     if a.show is not None:
         t = kinds.load(a.out)
         for q in a.show:
@@ -75,6 +75,10 @@ def main() -> int:
         return 0
     simready = list(SimReadyCentralProvider().records())
     isaac = list(IsaacIndexProvider().records())
+    empty = [n for n, recs in (("SimReady", simready), ("Isaac", isaac)) if not recs]
+    if empty:
+        print(f"no {' / '.join(empty)} index (missing or 0 assets): table not written", file=sys.stderr)
+        return 1
     built = dt.date.today().isoformat()
     t = kinds.build({"simready-central": simready, "isaac": isaac}, listed_kinds(), built,
                     notes={"simready-central": f"src/agentic_sim_world_gen/data/simready_central.jsonl.gz ({len(simready)} assets)",

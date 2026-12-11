@@ -1,0 +1,237 @@
+{
+  "about": "The searches and kinds that have no asset of their own in the official SimReady index (#128): the four searches of the issue and the kinds with no strong SimReady match in the kind table. status fixed: an asset of the right kind is in the top 5 (filled_by names the other source that holds it, null when SimReady itself does); status absent: the SimReady index has no asset of the right kind, so stand-ins are not counted. match is a regex over the asset name and uri (fixed) or over name, caption and tags (absent). alt_queries are given when the kind is searched with them. A near asset under another name is not a synonym unless the note says so.",
+  "searches": [
+    {
+      "query": "sedan",
+      "status": "absent",
+      "filled_by": null,
+      "match": "\\bsedan\\b",
+      "note": "SimReady has hatchback, SUV and van only; the top 5 is a car frame (a weak match), so a plain car query is the substitute."
+    },
+    {
+      "query": "glass partition",
+      "status": "absent",
+      "filled_by": null,
+      "match": "partition|glass (wall|panel|divider)",
+      "note": "No glass partition in the official index; the top 5 holds a folding screen and security wire fences, stand-ins only."
+    },
+    {
+      "query": "ceiling cassette air conditioner",
+      "status": "absent",
+      "filled_by": null,
+      "match": "cassette|air.?conditioner",
+      "note": "No ceiling cassette or wall air conditioner in the official index; the only hit is a data center air handler (CW205), a different kind."
+    },
+    {
+      "query": "ceiling air diffuser",
+      "status": "absent",
+      "filled_by": null,
+      "match": "diffuser",
+      "note": "No supply diffuser in the official index (hvac_vent_system_* are duct supports); the Isaac ceiling exhaust vent is only a stand-in."
+    }
+  ],
+  "kinds": [
+    {
+      "query": "nightstand",
+      "status": "fixed",
+      "filled_by": [
+        "isaac",
+        "polyhaven"
+      ],
+      "match": "nightstand|bedside",
+      "note": "No SimReady nightstand; Isaac sm_table_bedside_b01_01 and polyhaven ClassicNightstand_01 are in the top 5."
+    },
+    {
+      "query": "cushion",
+      "alt_queries": [
+        "throw pillow"
+      ],
+      "status": "fixed",
+      "filled_by": [
+        "polyhaven"
+      ],
+      "match": "pillow|cushion",
+      "note": "No SimReady cushion; with the decor alt query throw pillow, polyhaven throw_pillows_01 comes first (the bare word brings up sofas)."
+    },
+    {
+      "query": "blanket",
+      "status": "absent",
+      "filled_by": null,
+      "match": "blanket|duvet",
+      "note": "No source has one; the top 5 holds a fence and a tank heater (weak matches)."
+    },
+    {
+      "query": "air conditioner",
+      "status": "absent",
+      "filled_by": null,
+      "match": "air.?conditioner|cassette",
+      "note": "No wall or ceiling air conditioner; the only strong match is the data center air handler CW205, a different kind."
+    },
+    {
+      "query": "partition",
+      "status": "absent",
+      "filled_by": null,
+      "match": "partition",
+      "note": "No partition panel or wall; SimReady has only a folding screen and a desk divider screen, which are stand-ins; Isaac has only hospital privacy screens (sm_screen_hospital_*), also stand-ins."
+    },
+    {
+      "query": "blackboard",
+      "status": "fixed",
+      "filled_by": [
+        "polyhaven",
+        "generic"
+      ],
+      "match": "blackboard|chalkboard",
+      "note": "No SimReady blackboard; polyhaven standing_chalkboard_01 and the generic chalkboard are the same kind."
+    },
+    {
+      "query": "iv pole",
+      "status": "absent",
+      "filled_by": null,
+      "match": "infusion|drip stand|\\biv\\b (pole|stand)",
+      "note": "No source has one; Isaac matches are medical machines (weak)."
+    },
+    {
+      "query": "copier",
+      "status": "absent",
+      "filled_by": null,
+      "match": "copier|photocopier|copy machine|multifunction",
+      "note": "No synonym copier to printer: a printer is not a copier and the term would match every printer. Only the Isaac office printer is reached (a stand-in)."
+    },
+    {
+      "query": "freezer",
+      "status": "absent",
+      "filled_by": null,
+      "match": "freezer",
+      "note": "No synonym freezer to refrigerator: the existing refrigerator cards already answer a freezer query with refrigerators, which are stand-ins (no chest or standing freezer in any source)."
+    },
+    {
+      "query": "bento",
+      "status": "fixed",
+      "filled_by": null,
+      "match": "lunch.?box",
+      "note": "Reached by a narrow rule: the index adds the tag bento to lunch box assets (Lunch Box, metal_lunch_box, plastic_lunch_box)."
+    },
+    {
+      "query": "bathtub",
+      "status": "absent",
+      "filled_by": null,
+      "match": "bathtub|bath tub",
+      "note": "No source has one."
+    },
+    {
+      "query": "call button",
+      "status": "absent",
+      "filled_by": null,
+      "match": "call button|buzzer|call bell",
+      "note": "No SimReady call button; Isaac matches are unrelated devices (weak)."
+    },
+    {
+      "query": "table call button",
+      "status": "absent",
+      "filled_by": null,
+      "match": "call button|buzzer|call bell",
+      "note": "Same as call button: no source has a tabletop call button."
+    },
+    {
+      "query": "crib",
+      "status": "absent",
+      "filled_by": null,
+      "match": "\\bcrib\\b|baby bed",
+      "note": "No source has one."
+    },
+    {
+      "query": "futon",
+      "status": "absent",
+      "filled_by": null,
+      "match": "\\bfuton\\b",
+      "note": "No source has one."
+    },
+    {
+      "query": "kotatsu",
+      "status": "absent",
+      "filled_by": null,
+      "match": "kotatsu",
+      "note": "No source has one."
+    },
+    {
+      "query": "piano",
+      "status": "absent",
+      "filled_by": null,
+      "match": "\\bpiano\\b",
+      "note": "No source has one."
+    },
+    {
+      "query": "pillow",
+      "status": "fixed",
+      "filled_by": [
+        "polyhaven"
+      ],
+      "match": "pillow",
+      "note": "polyhaven throw_pillows_01; no SimReady pillow."
+    },
+    {
+      "query": "podium",
+      "status": "absent",
+      "filled_by": null,
+      "match": "podium|lectern",
+      "note": "The Wooden Pedestal that a card offers is kitchenware (a cake stand), a stand-in; no podium in any source."
+    },
+    {
+      "query": "projector",
+      "status": "absent",
+      "filled_by": null,
+      "match": "projector",
+      "note": "Only polyhaven filmstrip_projector_8mm, an 8 mm film projector and not a data projector; a stand-in."
+    },
+    {
+      "query": "pylon",
+      "alt_queries": [
+        "traffic cone"
+      ],
+      "status": "fixed",
+      "filled_by": null,
+      "match": "cone|pylon",
+      "note": "SimReady has traffic_cone and safety_cone; the bare word pylon finds nothing, so the search needs the alt query traffic cone. No synonym added."
+    },
+    {
+      "query": "showcase",
+      "status": "absent",
+      "filled_by": null,
+      "match": "showcase|display case|vitrine",
+      "note": "No source has one."
+    },
+    {
+      "query": "sofa pillow",
+      "status": "fixed",
+      "filled_by": [
+        "polyhaven"
+      ],
+      "match": "pillow",
+      "note": "polyhaven throw_pillows_01 comes first; no SimReady pillow."
+    },
+    {
+      "query": "table menu",
+      "status": "absent",
+      "filled_by": null,
+      "match": "menu (stand|holder)|table menu",
+      "note": "No menu stand or holder in any source; the top 5 holds a standing chalkboard and unrelated tabletop items."
+    },
+    {
+      "query": "tatami",
+      "status": "absent",
+      "filled_by": null,
+      "match": "tatami",
+      "note": "No source has one (placemats and kitchen mats are another kind)."
+    },
+    {
+      "query": "throw pillow",
+      "status": "fixed",
+      "filled_by": [
+        "polyhaven"
+      ],
+      "match": "pillow",
+      "note": "polyhaven throw_pillows_01; no SimReady pillow."
+    }
+  ]
+}

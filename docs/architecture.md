@@ -294,6 +294,7 @@ flowchart TD
    全部weakでサイズの指定があるときは、サイズで落とした強い一致を`Placement.size_misses`に挙げます（指定を広げる手がかり）。
    足りなかった物は保存のたびにシーンごとに`AGENTIC_SIM_WORLD_GEN_CACHE/missing/`へ記録され（`missing.py`）、`agentic-sim-world-gen missing`で多い順に見られます。
    無いので外した物（`remove_object(no_asset=true)`）と、報告だけの物（`note_missing`）も残ります。アセットを足したら`agentic-sim-world-gen missing --recheck`で探し直し、見つかった物は別の欄に移ります（`missing-found.json`）。
+   公式のSimReadyの索引で答えられない検索と種類は、[scripts/search_eval/data/simready_gaps.json](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/search_eval/data/simready_gaps.json)に記録しています。それぞれ`fixed`（種類の合う資産が上位5件に入る。どのソースかも記録）か`absent`（索引に無い）かと、注釈が付いています。
 6. **最後の判断**：Claudeが`view_candidates`（サムネイル画像を返す）で決めます。メタデータだけでは色・素材・形が分からないためです。
 
 関係するファイル

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -17,6 +18,8 @@ from agentic_sim_world_gen.assets.record import AssetRecord
 from agentic_sim_world_gen.scene.spec import record_from_dict
 
 DATA = Path(__file__).resolve().parents[2] / "data"
+log = logging.getLogger(__name__)
+_warned: set[str] = set()  # index paths already reported missing (once per path per process)
 
 
 def index_path() -> Path:
@@ -46,8 +49,25 @@ class SimReadyCentralProvider:
     def available(self) -> bool:
         return self.path.exists()
 
+    def _warn_missing(self) -> None:
+        key = str(self.path)
+        if key in _warned:
+            return
+        _warned.add(key)
+        env = os.environ.get("AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX")
+        if env and self.path == Path(env):
+            why = f"AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX points to a file that does not exist ({self.path}): check the variable"
+        elif self.path == DATA / "simready_central.jsonl.gz":
+            why = f"the bundled index {self.path} is missing: the installation is incomplete"
+        else:
+            why = f"the index file {self.path} does not exist"
+        log.warning("SimReady Central index not found, so no SimReady candidates: %s", why)
+
     def records(self) -> tuple[AssetRecord, ...]:
-        return _load(str(self.path)) if self.available else ()
+        if not self.available:
+            self._warn_missing()
+            return ()
+        return _load(str(self.path))
 
     def search(self, query: str, *, limit: int = 10, size: SizeFilter | None = None) -> list[AssetRecord]:
         return search_records(self.records(), query, limit, size)

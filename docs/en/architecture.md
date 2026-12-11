@@ -293,6 +293,7 @@ flowchart TD
    When all are weak and a size was given, the strong matches dropped by size are listed in `Placement.size_misses` (a hint for widening the size).
    Missing objects are recorded per scene in `AGENTIC_SIM_WORLD_GEN_CACHE/missing/` on every save (`missing.py`). `agentic-sim-world-gen missing` lists them, most frequent first.
    Objects removed for want of an asset (`remove_object(no_asset=true)`) and assets only reported (`note_missing`) stay too. After adding assets, `agentic-sim-world-gen missing --recheck` searches again and moves what it finds to a separate list (`missing-found.json`).
+   The searches and kinds the official SimReady index cannot answer are recorded in [scripts/search_eval/data/simready_gaps.json](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/search_eval/data/simready_gaps.json): each is `fixed` (an asset of the right kind is in the top 5, and from which source) or `absent` (the index has none), with a note.
 6. **Final call**: Claude decides with `view_candidates` (returns thumbnail images). Metadata alone does not tell color, material or shape.
 
 Related files
