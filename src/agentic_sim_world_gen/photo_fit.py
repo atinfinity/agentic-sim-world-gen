@@ -814,6 +814,9 @@ def _gram(cols: list[list[float]], w: list[float] | None = None) -> list[list[fl
     return out
 
 
+_SPARSE_JTR = True  # False: the dense sums (the tests compare the two)
+
+
 def _lm(f, x0, scale, iters=200):
     x = list(x0)
     r = f(x)
@@ -829,7 +832,7 @@ def _lm(f, x0, scale, iters=200):
             J.append([(a - b) / h for a, b in zip(f(xi), r)])  # column i
         JtJ = _gram(J)
         rf = all(math.isfinite(e) for e in r)  # a NaN / inf residual has to spread as in the full sums
-        Jtr = [sum((a * r[k] for k, a in enumerate(J[i]) if a != 0.0 or not rf), 0.0) for i in range(n)]
+        Jtr = [sum((a * r[k] for k, a in enumerate(J[i]) if a != 0.0 or not rf or not _SPARSE_JTR), 0.0) for i in range(n)]
         improved = False
         for _ in range(10):
             A = [[JtJ[i][j] + (lam * (JtJ[i][i] + 1e-9) if i == j else 0.0) for j in range(n)] for i in range(n)]

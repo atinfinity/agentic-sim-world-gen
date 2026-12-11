@@ -108,11 +108,17 @@ def test_axes_keep_the_sign_of_a_zero():
     assert str(pf._axes(30.0, -0.0, 5.0)) == str(pf._axes_of(30.0, -0.0, 5.0))
 
 
+def test_the_fixture_has_depth_rows():
+    s = REQ["photos"]["s"]
+    assert s["surfaces"] and all("depth" in o for o in s["points"] + s["lines"] + s["surfaces"])
+
+
 def test_fit_is_the_same_without_the_speed_ups(monkeypatch):
     """The whole fit gives the very same output with the plain axes, the dense sums and no memo."""
     fast = json.dumps(pf.fit(json.loads(json.dumps(REQ))), sort_keys=True)
     monkeypatch.setattr(pf, "_axes", pf._axes_of)
     monkeypatch.setattr(pf, "_gram", dense)
     monkeypatch.setattr(pf._Model, "_memo", lambda self, key, p, compute: compute(p))
+    monkeypatch.setattr(pf, "_SPARSE_JTR", False)
     slow = json.dumps(pf.fit(json.loads(json.dumps(REQ))), sort_keys=True)
     assert fast == slow
