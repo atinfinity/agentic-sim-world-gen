@@ -36,7 +36,7 @@ jobs:
       - name: Install
         run: uv sync --locked ${{ matrix.extras }}
       - name: Test
-        run: uv run pytest -q
+        run: uv run pytest -q -n auto --dist worksteal
 
   # .github/workflows/actions.lock covers every workflow and its pins are valid. The Require lockfile policy pins
   # the actions when a workflow runs; this names what to fix in the pull request (run `gh actions-lock`)
