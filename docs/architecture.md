@@ -550,7 +550,7 @@ workerは仕事ごとにステージを閉じ、その仕事のフォルダの�
 - `nav_map(isaac=true)`（`nav_map.py`）：Isaac SimのOccupancy Mapでナビ地図を作ります。
 - `front_views.py`・`render_view.py`は、決まったコマ数だけ待ってから撮るのではありません。20コマおきに撮り直し、2枚続けて同じ画になったら止めます（`view.capture_settled`、上限900コマ）。シェーダーのコンパイル中に撮って、モデルが抜けることを防ぎます。
 
-- `check_people.py`：`actors`を付けて作ったシーンの各`seat`へ人を1人ずつ歩かせて座らせ、うまくいかなかった数を数えます。席ごとに子プロセスで動かします（1プロセスで2席目を動かすとbehavior coreが落ちるため。`--together`なら全員を同時に）。数える部分は`agentic_sim_world_gen.people_check`（純関数、Isaac不要）：横滑り（体の向きに直交する速さが0.2 sの移動平均で0.25 m/s超）、sitから着座までの間の横の跳び（1コマ0.15 m超。歩きの最大の段差は`walk_max_lateral_step`として出すだけ）、動いた剛体の家具（1コマ0.1 mm超）。終了コードは、子の失敗・reportの欠落・errorの行があるときだけ1です。座れなかった席があっても0なので、statusの列で見てください。
+- `check_people.py`：`actors`を付けて作ったシーンの各`seat`へ人を1人ずつ歩かせて座らせ、うまくいかなかった数を数えます。席ごとに子プロセスで動かします（1プロセスで2席目を動かすとbehavior coreが落ちるため。`--together`なら全員を同時に）。数える部分は`agentic_sim_world_gen.people_check`（純関数、Isaac不要）：横滑り（体の向きに直交する速さが0.2 sの移動平均で0.25 m/s超）、sitから着座までの間の横の跳び（1コマ0.15 m超。歩きの最大の段差は`walk_max_lateral_step`として出すだけ）、動いた剛体の家具（1コマ0.1 mm超）。終了コードは、子の失敗・reportの欠落・errorの行があるときだけ1です。座れなかった席があっても0なので、statusの列で見てください。子が`--child-timeout`（既定900秒）を超えて止まらないときは止めて、その席をエラー扱い（`error: timed out after N s`、終了コード124）にし、次の席へ進みます。席の一覧を取る子にも同じ時間切れがあります。表の家具の2列（`furn_moved`・`furn_off[mm]`）は、動かせる剛体を1つも見られなかったとき`n/a`と出します（動かなかったという意味ではありません）。`--together`では家具の数字は1回の実行の全体で1つなので、各行は`run`と出し、表の下に`furniture (whole run)`の1行で合計を出します。
 どれもcheckと同じく、Isaac SimのPythonで動かします。
 
 ### 合成データ（SDG）

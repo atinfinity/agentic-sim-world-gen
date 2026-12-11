@@ -135,25 +135,49 @@ def pick_spawn(center: Sequence[float], closest: Callable[[float, float], Sequen
 def count_furniture(poses: Mapping[str, Track], fixed: Sequence[str] = (), move_tol: float = FURNITURE_MOVE) -> dict:
     """Per rigid body: the number of frames whose position differs from the previous frame by more than `move_tol`,
     and the final offset from the first frame. `poses` maps a name to per-frame (x, y[, z]); names in `fixed`
-    are left out."""
+    are left out. `watched` is how many bodies were looked at: 0 means nothing could move, not that nothing did."""
     items = {}
     for name, tr in poses.items():
         if name in fixed or len(tr) < 2:
             continue
         moved = sum(1 for a, b in itertools.pairwise(tr) if math.dist(a, b) > move_tol)
         items[name] = {"moved_frames": moved, "final_offset": round(math.dist(tr[0], tr[-1]), 4)}
-    return {"items": items, "moved": sorted(k for k, v in items.items()
+    return {"items": items, "watched": len(items), "moved": sorted(k for k, v in items.items()
                                             if v["moved_frames"] or v["final_offset"] > move_tol),
             "moved_frames": sum(v["moved_frames"] for v in items.values()),
             "max_final_offset": max((v["final_offset"] for v in items.values()), default=0.0)}
 
 
+def furniture_result(poses: Mapping[str, Track], n_seats: int, fixed: Sequence[str] = (),
+                     move_tol: float = FURNITURE_MOVE) -> tuple[dict, str]:
+    """(count_furniture of the run, its scope): "run" when several seats share one run (the furniture is reported
+    once for the run), "seat" for a run of a single seat."""
+    return count_furniture(poses, fixed, move_tol), ("run" if n_seats > 1 else "seat")
+
+
 def table(rows: Sequence[Mapping]) -> str:
-    """A short text table of per-seat results (keys: seat, status, sideslip_frames, jumps, moved, max_final_offset)."""
+    """A short text table of per-seat results (keys: seat, status, sideslip_frames, jumps, moved, max_final_offset,
+    and watched / furniture_scope from count_furniture and the run). The furniture columns read "n/a" when no body
+    was watched (`watched` 0) and "run" when the figure is the whole run's (`furniture_scope` "run", --together:
+    the same on every row); a last line then gives the run's figure once. Rows without `watched` print as before."""
     head = ("seat", "status", "slide", "jumps", "sit_step[m]", "furn_moved", "furn_off[mm]")
     lines = [" ".join(f"{h:<14}" for h in head)]
     for r in rows:
+        furn = (len(r.get("moved", [])), round(1000 * r.get("max_final_offset", 0.0), 2))
+        if r.get("watched") == 0:
+            furn = ("n/a", "n/a")
+        elif r.get("furniture_scope") == "run":
+            furn = ("run", "run")
         cells = (r.get("seat", ""), r.get("status", ""), r.get("sideslip_frames", 0), r.get("jumps", 0),
-                 r.get("max_lateral_step", 0.0), len(r.get("moved", [])), round(1000 * r.get("max_final_offset", 0.0), 2))
+                 r.get("max_lateral_step", 0.0), *furn)
         lines.append(" ".join(f"{c!s:<14}" for c in cells))
+    runs = [r for r in rows if r.get("furniture_scope") == "run"]
+    if runs:
+        if runs[0].get("watched") == 0:
+            lines.append("furniture (whole run): n/a, no rigid body to watch")
+        else:
+            moved = sorted({m for r in runs for m in r.get("moved", [])})
+            off = max(round(1000 * r.get("max_final_offset", 0.0), 2) for r in runs)
+            lines.append(f"furniture (whole run): moved {len(moved)} ({', '.join(moved) or '-'}), "
+                         f"max offset {off} mm, watched {runs[0].get('watched', '?')}")
     return "\n".join(lines)

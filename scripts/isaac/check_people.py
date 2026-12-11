@@ -47,6 +47,9 @@ ap.add_argument("--shot", help="internal: at the end of the run take a still of 
 ap.add_argument("--record", help="internal: A:B, with --one-seat and --record-dir: save the viewport of frames A..B "
                 "(indices into the seat's track) as png files")
 ap.add_argument("--record-dir", help="internal: where --record writes 00000.png ...")
+ap.add_argument("--child-timeout", type=float, default=900.0, help="[s] a child process (one seat, or the seat listing) "
+                "running longer than this is stopped and reported as an error; the next seat goes on. The child that lists the seats "
+                "has the same limit, so a very small value can cut the listing off before any seat starts")
 ap.add_argument("--slide-speed", type=float)
 ap.add_argument("--jump-lateral", type=float)
 ap.add_argument("--furniture-move", type=float)
@@ -114,7 +117,11 @@ def run_child(*extra: str) -> tuple[int, dict | None]:
     """Run this script as a child process (own Isaac Sim) and return (exit code, its JSON report or None)."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "r.json"
-        rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), args.usd, "--report", str(out), *extra]).returncode
+        try:
+            rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), args.usd, "--report", str(out), *extra],
+                                timeout=args.child_timeout).returncode
+        except subprocess.TimeoutExpired:  # run() has killed the child; an error report takes the usual error path
+            return 124, {"error": f"timed out after {args.child_timeout:g} s", "seats": []}
         return rc, (json.loads(out.read_text()) if out.exists() else None)
 
 
@@ -132,15 +139,27 @@ if not args.together and not args.one_seat and not args.list_seats:
     import subprocess
     import tempfile
     report = {"usd": args.usd, "seats": []}
-    ids = args.seat
-    if not ids or args.viz in ("auto", "plot"):  # the plot wants the scene: ask the listing child for it too
-        rc, lst = run_child("--list-seats", *(["--scene"] if args.viz in ("auto", "plot") else []))
-        ids = ids or (lst or {}).get("seat_ids")
-        if not ids:
-            report["errors"] = [f"seat listing failed (exit {rc}): {(lst or {}).get('error', 'no report')}"]
-        for k in ("scene", "scene_error"):
-            if k in (lst or {}):
-                report[k] = lst[k]
+    # always ask the listing child (also with --seat): the names given are checked against what the scene has, and
+    # the plot wants the scene too
+    rc, lst = run_child("--list-seats", *(["--scene"] if args.viz in ("auto", "plot") else []))
+    ids = []
+    if lst is None:
+        report["errors"] = [f"seat listing failed (exit {rc}): no report"]
+    elif "seat_ids" not in lst:
+        report["errors"] = [f"seat listing failed (exit {rc}): {lst.get('error', 'no seat_ids in the report')}"]
+    elif not lst["seat_ids"]:
+        report["errors"] = [lst.get("error", "no seats found")]
+        report["errors"] += [f"unknown seat id {x!r} (the scene has no seats)" for x in dict.fromkeys(args.seat or [])]
+    else:
+        ids = lst["seat_ids"]
+        if args.seat:
+            unknown = [x for x in dict.fromkeys(args.seat) if x not in ids]
+            if unknown:
+                report["errors"] = [f"unknown seat id {x!r} (the scene has: {', '.join(ids)})" for x in unknown]
+            ids = [x for x in dict.fromkeys(args.seat) if x in ids]
+    for k in ("scene", "scene_error"):
+        if k in (lst or {}):
+            report[k] = lst[k]
     opts = ["--seconds", str(args.seconds), "--after-sit", str(args.after_sit), "--settle", str(args.settle),
             "--sit-radius", str(args.sit_radius)]
     for flag, val in (("--spawn", args.spawn), ("--slide-speed", args.slide_speed),
@@ -149,7 +168,7 @@ if not args.together and not args.one_seat and not args.list_seats:
         if val is not None:
             opts += [flag, str(val)]
     written = []  # the shot files the children took
-    for sid in ids or []:
+    for sid in ids:
         shot = Path(viz_dir) / f"shot_{sid}.png" if args.viz in ("auto", "shot") else None
         if shot:
             shot.unlink(missing_ok=True)
@@ -307,6 +326,8 @@ if args.list_seats:
             report["scene"] = scene_of(seats)
         except Exception as e:
             report["scene_error"] = f"{type(e).__name__}: {e}"
+    if not seats:
+        report["error"] = "no seats found (spec needs `actors` and objects with `seat`)"
     finish(0 if seats else 1)
 if not seats:
     report["error"] = "no seats found (spec needs `actors` and objects with `seat`)"
@@ -491,12 +512,16 @@ for group in runs:
             if shot.exists():
                 pv.normal_mode(shot)
     tl.stop()
+    fur, scope = pc.furniture_result(furn, len(group), move_tol=move_tol)  # the group shares the furniture
+    if scope == "run":
+        report["furniture"] = fur
     for i, s in enumerate(group):
         if phase[i] in ("move", "sit"):
             status[i] = f"{phase[i]} timeout"
         row = {"seat": s[0], "status": status[i], "frames": len(track[i])}
         row.update(pc.count_run(track[i], fps, sit_start=sit0[i], yaw=yaws[i], seat_yaw=s[4], **kw))
-        row.update(pc.count_furniture(furn, move_tol=move_tol))
+        row.update(fur)
+        row["furniture_scope"] = scope
         report["seats"].append(row)
         print("[people]", s[0], status[i], row["sideslip_frames"], row["jumps"], row["moved"], flush=True)
     for path in paths:
