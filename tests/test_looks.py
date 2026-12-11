@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("pxr")
@@ -100,7 +102,9 @@ def test_builtin_textures_in_usd(tmp_path):
     stage = Usd.Stage.Open(str(tmp_path / "scene.usda"))
     looks = "/World/Room/Looks/Floor"
     tex = UsdShade.Shader(stage.GetPrimAtPath(f"{looks}/DiffuseTexture"))
-    assert tex.GetInput("file").Get().path == str((tmp_path / "textures/tatami.jpg").resolve())
+    assert tex.GetInput("file").Get().path == "./textures/tatami.jpg"  # relative: the scene folder can be moved
+    resolved = tex.GetPrim().GetAttribute("inputs:file").Get(Usd.TimeCode.Default()).resolvedPath
+    assert Path(resolved).resolve() == (tmp_path / "textures/tatami.jpg").resolve()
     assert (tmp_path / "textures/tatami.jpg").exists() and (tmp_path / "textures/brick_normal.png").exists()
     nt = UsdShade.Shader(stage.GetPrimAtPath(f"{looks}/NormalTexture"))
     assert nt.GetInput("sourceColorSpace").Get() == "raw"

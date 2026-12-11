@@ -42,11 +42,25 @@ def git_state() -> dict[str, Any]:
             "dirty": bool(run("status", "--porcelain"))}
 
 
-def claude(cwd: Path, prompt: str, session: str, first: bool, a: argparse.Namespace, out: Path) -> None:
+def turn_budget(per_turn: float, per_case: float, spent: float) -> float | None:
+    """USD for the next turn: the smaller of the per-turn cap and what is left of the per-case cap; None = stop.
+
+    0 means no cap (as with --max-budget 0); a spent case cap gives None so the remaining turns are not run.
+    """
+    if not per_case:
+        return per_turn
+    left = per_case - spent
+    if left <= 0:
+        return None
+    return min(per_turn, left) if per_turn else left
+
+
+def claude(cwd: Path, prompt: str, session: str, first: bool, a: argparse.Namespace, out: Path,
+           budget: float | None = None) -> None:
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--allowedTools", *TOOLS,
            *(["--session-id", session] if first else ["--resume", session]),
            *(["--model", a.model] if a.model else []),
-           *(["--max-budget-usd", str(a.max_budget)] if a.max_budget else [])]
+           *(["--max-budget-usd", f"{budget:.4f}".rstrip("0").rstrip(".")] if budget else [])]
     with out.open("w", encoding="utf-8") as f, (out.with_suffix(".err")).open("w", encoding="utf-8") as err:
         try:
             subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=f, stderr=err, timeout=a.timeout)
@@ -91,12 +105,21 @@ def run_case(case: dict[str, Any], n: int, run_dir: Path, a: argparse.Namespace)
         shutil.copy(REPO / src, inputs / Path(src).name)
     session = str(uuid.uuid4())
     started = time.time()
+    ran, skipped = 0, None
     for k, prompt in enumerate(case["turns"]):
-        claude(ws, prompt.replace("{inputs}", str(inputs)), session, k == 0, a, d / f"turn{k + 1}.jsonl")
+        spent = metrics.stream_metrics([metrics.read_events(d / f"turn{j + 1}.jsonl") for j in range(k)])["cost_usd"] if k else 0.0
+        budget = turn_budget(a.max_budget, a.max_case_budget, spent)
+        if budget is None:
+            skipped = k + 1
+            break
+        claude(ws, prompt.replace("{inputs}", str(inputs)), session, k == 0, a, d / f"turn{k + 1}.jsonl", budget)
+        ran += 1
     row: dict[str, Any] = {"case": case["id"], "kind": case.get("kind"), "repeat": n, "session": session,
                            "wall_seconds": round(time.time() - started, 1), "model": a.model,
                            **metrics.stream_metrics([metrics.read_events(d / f"turn{k + 1}.jsonl")
-                                                     for k in range(len(case["turns"]))], case.get("lang"))}
+                                                     for k in range(ran)], case.get("lang"))}
+    if skipped:
+        row["failed"] = [*row.get("failed", []), f"case budget ${a.max_case_budget:g} reached before turn {skipped}"]
     scene = latest_scene(ws / "scenes")
     if scene is None:
         row["scene"] = None
@@ -120,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--model", help="model for the sessions (default: Claude Code's)")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds per turn")
     ap.add_argument("--max-budget", type=float, default=15.0, help="USD per turn (claude --max-budget-usd), 0 for none")
+    ap.add_argument("--max-case-budget", type=float, default=0.0, help="USD per case over all its turns (each turn gets min(--max-budget, what is left)), 0 for no cap")
     ap.add_argument("--env", action="append", default=[], metavar="KEY=VALUE", help="more variables for the MCP server")
     ap.add_argument("--judge", action="store_true", help="score check.png against the request with another claude -p")
     ap.add_argument("--judge-model", help="model of the judge")
@@ -143,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     run_dir = Path(a.run_dir).expanduser().absolute()
     run_dir.mkdir(parents=True, exist_ok=True)
     meta = {"started": time.strftime("%Y-%m-%dT%H:%M:%S"), **git_state(), "model": a.model, "repeat": a.repeat,
+            "max_case_budget": a.max_case_budget,
             "claude": subprocess.run(["claude", "--version"], capture_output=True, text=True).stdout.strip(),
             "host": os.uname().nodename, "isaac": bool(os.environ.get("ISAACSIM_PYTHON") or os.environ.get("ISAACSIM_PATH"))}
     (run_dir / "run.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n")

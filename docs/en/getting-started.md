@@ -18,8 +18,9 @@ flowchart LR
 |---|---|---|---|---|
 | 1. All local | Your own Ubuntu + RTX machine (with a display) | The Isaac Sim window, the preview, the terminal | Available | [use-local.md](use-local.md) |
 | 2. Over ssh | An Ubuntu + RTX machine on the LAN, etc. (no display needed) | The ssh terminal and the preview in a browser (`ssh -L`) | Not available (headless) | [use-ssh.md](use-ssh.md) |
+| 3. In the cloud | A cloud GPU instance (no display needed) | The same as over ssh | Not available (headless) | [use-cloud.md](use-cloud.md) |
 
-The sections below apply to both setups (install, environment variables, workflow, output).
+The sections below apply to all setups (install, environment variables, workflow, output).
 
 ## 1. Requirements
 
@@ -199,9 +200,16 @@ agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
 agentic-sim-world-gen preview out/study/scene.resolved.json            # rebuild the preview after editing
 agentic-sim-world-gen preview out/study --open                         # open preview.html in the browser; auto-updates on every change (--serve gives only the URL, no browser)
 agentic-sim-world-gen compose out/study/scene.resolved.json            # -> out/study/scene.usda
+agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # download assets into this machine's cache and reference them by absolute path (nothing is copied next to the USD)
 agentic-sim-world-gen check out/study                                  # physics + screenshots in headless Isaac Sim (about 35 seconds)
 agentic-sim-world-gen licenses out/study                               # -> out/study/LICENSES.md
 agentic-sim-world-gen finish out/study                                 # compose (if stale), check, match against the request and licenses in one go (same as MCP finish)
+```
+
+To run the whole conversation without a terminal session (a quick check that the MCP flow works on a new machine), use `claude -p` from the repository:
+
+```bash
+claude -p "<request>" --mcp-config .mcp.json --strict-mcp-config --allowedTools "mcp__agentic-sim-world-gen__*" Read Skill
 ```
 
 Examples of scene files are in `examples/`. Their format, and calling the Isaac Sim check script directly, are in
@@ -257,7 +265,7 @@ The same steps are at the top of `scripts/depth/moge_depth.py`. Depth is saved n
   scene.resolved.json   the scene itself (SceneSpec + candidates + selections + computed positions). Edit and reuse this
   candidates.html       candidate asset list
   layout.svg            top-down layout drawing
-  scene.usda            world for Isaac Sim (assets referenced by URL; --localize copies them locally)
+  scene.usda            world for Isaac Sim (assets referenced by URL; recolored or screen-image assets and --localize ones reference this machine's cache by absolute path; room textures reference textures/ by relative path)
   check.json / .png     physics check report and screenshot (.gif when gif=true)
   check_orbit/NN.jpg    images taken around the room (drag to rotate in the preview)
   LICENSES.md           licenses and attributions for the assets, input photos and sky (HDRI) used, and for photos and fonts used in asset textures
@@ -315,7 +323,7 @@ For unknown licenses, check the license of the original folder or switch to a di
 
 To use it:
 
-- [use-local.md](use-local.md) / [use-ssh.md](use-ssh.md): steps for the all-local and over-ssh setups
+- [use-local.md](use-local.md) / [use-ssh.md](use-ssh.md) / [use-cloud.md](use-cloud.md): steps for the all-local, over-ssh and cloud setups
 - [tools.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/tools.md): every MCP tool and its arguments
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md): Claude's conversation steps, standard furniture sizes, Japanese-to-English query examples
 

@@ -114,13 +114,14 @@ GPU機に入ってくる通信はsshだけでよい。
 ```bash
 # 写真・図面を GPU 機へ（Claude にはそのパスを渡す）
 scp -r ~/photos/living <gpu-host>:~/agentic_sim_world_gen_inputs/living
-# できたシーンを手元へ。手元の Isaac Sim で開くなら、アセットも同梱して出し直してから
-ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen compose ~/agentic-sim-world-gen-ws/scenes/study/scene.resolved.json --localize'
+# できたシーンを手元へ（scene.resolved.json と textures/ を含むフォルダごと）
 rsync -av <gpu-host>:~/agentic-sim-world-gen-ws/scenes/study ./
+# 手元で scene.usda を作り直す（手元にも agentic-sim-world-gen を入れておく）
+agentic-sim-world-gen compose ./study/scene.resolved.json
 ```
 
-出し直しは、Claudeに「USDをローカル参照で出し直して」と頼んでもよい（MCP `compose_scene(localize=true)`）。
-`--localize`なしのscene.usdaはアセットをURLで参照するので、ネットにつながればどこでも開ける。
+GPU機で作った`scene.usda`は、色や画面の画像を変えた物や`--localize`した物があると、そのままでは手元で開けない。それらはGPU機のHugging FaceキャッシュをGPU機上の絶対パスで参照しているため（`--localize`はそのマシンのキャッシュに落とすだけで、USDの横にはコピーしない）。部屋のテクスチャ（`textures/`）は`scene.usda`からの相対パスなので、フォルダごと持ってくれば切れない。手元で`agentic-sim-world-gen compose`をやり直せば、キャッシュのパスが手元のものに変わる。
+手元でのcomposeは、アセットをURLで参照する分（色や画面の画像を変えない物）はネット越しに開け、色や画面の画像を変えた物は手元のキャッシュに取得する（`huggingface_hub`が要る）。
 
 ## 5. できないこと・注意
 

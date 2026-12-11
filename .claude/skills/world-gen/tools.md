@@ -151,7 +151,9 @@ With several photos, from the second round on only the rows that changed since t
 ## compose_scene
 
 Write scene.usda. Assets are referenced by URL; localize=True downloads them and references local copies
-(a tinted asset is always fetched: its materials must be read to repaint them). `warnings`: tints that
+(a tinted or screened asset is always fetched: its materials must be read to repaint them). A local copy is this
+machine's cache, referenced by absolute path, so such a scene.usda does not open on another machine (the room's
+textures/ are relative): copy the scene folder and compose scene.resolved.json there. `warnings`: tints that
 could not be painted (no material matched, asset not fetched) - fix the materials or say so in the report.
 With photos fitted (photo_fit.json in the scene) it stops while floor furniture is not placed by them
 (status photo_placement: misplaced, unlocated, one_point, located_unknown): locate 2-4 feet of each and

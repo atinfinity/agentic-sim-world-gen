@@ -451,7 +451,8 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("compose", help="write USD from scene.resolved.json")
     c.add_argument("resolved")
     c.add_argument("-o", "--out")
-    c.add_argument("--localize", action="store_true", help="download assets and reference local copies")
+    c.add_argument("--localize", action="store_true", help="download assets and reference local copies "
+                   "(this machine's cache, absolute paths: not portable to another machine)")
     c.set_defaults(fn=cmd_compose)
 
     k = sub.add_parser("check", help="open scene.usda in Isaac Sim headless and run physics")

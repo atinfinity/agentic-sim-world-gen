@@ -137,6 +137,7 @@ To use it:
 | [Getting Started](docs/en/getting-started.md) | from the install to your first world |
 | [Everything on one machine](docs/en/use-local.md) | Ubuntu with an RTX GPU and a screen (live mode too) |
 | [Over ssh](docs/en/use-ssh.md) | the GPU machine is an Ubuntu box on the LAN; you use ssh and a browser from a Mac or similar |
+| [In the cloud](docs/en/use-cloud.md) | a cloud GPU instance with no display; you use ssh and a browser from your own computer |
 
 To change the code:
 

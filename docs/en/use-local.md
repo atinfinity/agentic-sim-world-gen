@@ -129,8 +129,8 @@ python_server runs arbitrary code, so keep it on 127.0.0.1.
 ## 5. Inputs and results
 
 - Pass photos and drawings by their local path as is ("make the room in ~/photos/living.jpg"). Sources go in the `<stem>.source.json` next to them ([Getting Started "6. Other inputs"](getting-started.md#6-other-inputs)).
-- You can open the finished scene in the local Isaac Sim as is. To hand it to another PC, first write a USD that bundles the assets, then hand over the whole folder:
-  "re-export the USD with local references" (MCP `compose_scene(localize=true)`, CLI `agentic-sim-world-gen compose <scene>/scene.resolved.json --localize`).
+- You can open the finished scene in the local Isaac Sim as is. To hand it to another PC, hand over the whole folder containing `scene.resolved.json` (not just `scene.usda`) and run `agentic-sim-world-gen compose <scene>/scene.resolved.json` again there. Recolored or screen-image assets and `--localize`d assets point at this PC's cache by absolute path, which another PC cannot find (the room's `textures/` are relative, so they stay intact with the whole folder).
+  `--localize` only downloads assets into this PC's Hugging Face cache and references them by absolute path; it does not copy them next to the USD. It is not a way to carry a scene to another PC.
 
 ## 6. Troubleshooting
 
