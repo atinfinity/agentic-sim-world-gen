@@ -511,12 +511,16 @@ for group in runs:
             if shot.exists():
                 pv.normal_mode(shot)
     tl.stop()
+    fur, scope = pc.furniture_result(furn, len(group), move_tol=move_tol)  # the group shares the furniture
+    if scope == "run":
+        report["furniture"] = fur
     for i, s in enumerate(group):
         if phase[i] in ("move", "sit"):
             status[i] = f"{phase[i]} timeout"
         row = {"seat": s[0], "status": status[i], "frames": len(track[i])}
         row.update(pc.count_run(track[i], fps, sit_start=sit0[i], yaw=yaws[i], seat_yaw=s[4], **kw))
-        row.update(pc.count_furniture(furn, move_tol=move_tol))
+        row.update(fur)
+        row["furniture_scope"] = scope
         report["seats"].append(row)
         print("[people]", s[0], status[i], row["sideslip_frames"], row["jumps"], row["moved"], flush=True)
     for path in paths:
