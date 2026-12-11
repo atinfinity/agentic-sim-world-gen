@@ -54,9 +54,34 @@ def make_table(folder: Path) -> Path:
     return folder / "table.usda"
 
 
-def compose(tmp_path, monkeypatch, objects, actors_spec=None):
+def make_cabinet(folder: Path, name: str = "cabinet") -> Path:
+    """A SimReady-like asset: the rigid body is an instanceable prim itself (it references a prototype holding the
+    collider), so two copies of it share that prototype (#153)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    stage = Usd.Stage.CreateNew(str(folder / f"{name}.usda"))
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+    proto = UsdGeom.Xform.Define(stage, "/Proto").GetPrim()
+    proto.SetSpecifier(Sdf.SpecifierClass)
+    c = UsdGeom.Cube.Define(stage, "/Proto/Box")
+    c.CreateSizeAttr(0.5)
+    UsdPhysics.CollisionAPI.Apply(c.GetPrim())
+    root = UsdGeom.Xform.Define(stage, "/Model").GetPrim()
+    stage.SetDefaultPrim(root)
+    UsdGeom.Xform.Define(stage, "/Model/Geometry")
+    part = UsdGeom.Xform.Define(stage, "/Model/Geometry/part_obj_00").GetPrim()
+    part.GetReferences().AddInternalReference("/Proto")
+    part.SetInstanceable(True)
+    UsdPhysics.RigidBodyAPI.Apply(part)
+    stage.GetRootLayer().Save()
+    return folder / f"{name}.usda"
+
+
+def compose(tmp_path, monkeypatch, objects, actors_spec=None, extra=()):
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_CACHE", str(tmp_path / "cache"))
     make_table(tmp_path / "lib" / "table")
+    for name in extra:
+        make_cabinet(tmp_path / "lib" / name, name)
     recs = build_index(tmp_path / "lib", tmp_path / "cache")
     service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: recs})())
     try:
@@ -216,3 +241,65 @@ def test_reset_parts_cache_path_is_stable(tmp_path):
     assert reset_parts.VERSION == 1
     got = reset_parts.cache_path("bodies", "https://example.invalid/t.usd", tmp_path)
     assert got == tmp_path / "bodies" / "b5b9772c4dacc0f9.json"
+
+
+PART = "Asset/Geometry/part_obj_00"
+
+
+def _compose_cabinets(tmp_path, monkeypatch, objects):
+    return compose(tmp_path, monkeypatch, objects, extra=("cabinet", "locker"))
+
+
+def _over(stage, obj, rel=PART):
+    """The over written in the scene layer for a prim of an object (None when there is none)."""
+    return stage.GetRootLayer().GetPrimAtPath(f"/World/Objects/{obj}/{rel}")
+
+
+def test_mixed_fixed_opens_its_body_prim(tmp_path, monkeypatch):
+    s = _compose_cabinets(tmp_path, monkeypatch, [
+        {"id": "f", "query": "cabinet", "position": [1.0, 1.0], "fixed": True},
+        {"id": "m", "query": "cabinet", "position": [3.0, 1.0]}])
+    f = s.GetPrimAtPath("/World/Objects/f")
+    assert f.GetCustomDataByKey("agentic_sim_world_gen:fixed_mixed") is True
+    spec = _over(s, "f")
+    assert spec.instanceable is False
+    assert "PhysicsRigidBodyAPI" in spec.GetInfo("apiSchemas").deletedItems
+    part = s.GetPrimAtPath(f"/World/Objects/f/{PART}")
+    assert not part.IsInstance() and not part.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert s.GetPrimAtPath(f"/World/Objects/f/{PART}/Box").HasAPI(UsdPhysics.CollisionAPI)  # collider stays
+    # the unfixed copy is left alone: no over, still an instance and a body
+    assert _over(s, "m") is None
+    m = s.GetPrimAtPath(f"/World/Objects/m/{PART}")
+    assert m.IsInstance() and m.HasAPI(UsdPhysics.RigidBodyAPI)
+    assert s.GetPrimAtPath("/World/Objects/m").GetCustomDataByKey("agentic_sim_world_gen:fixed_mixed") is None
+
+
+def test_fixed_only_is_not_mixed(tmp_path, monkeypatch):
+    s = _compose_cabinets(tmp_path, monkeypatch, [
+        {"id": "f1", "query": "cabinet", "position": [1.0, 1.0], "fixed": True},
+        {"id": "f2", "query": "cabinet", "position": [3.0, 1.0], "fixed": True}])
+    for o in ("f1", "f2"):
+        assert s.GetPrimAtPath(f"/World/Objects/{o}").GetCustomDataByKey("agentic_sim_world_gen:fixed_mixed") is None
+        spec = _over(s, o)
+        assert spec is None or not spec.HasInfo("instanceable")
+
+
+def test_other_uri_unfixed_is_not_mixed(tmp_path, monkeypatch):
+    s = _compose_cabinets(tmp_path, monkeypatch, [
+        {"id": "f", "query": "cabinet", "position": [1.0, 1.0], "fixed": True},
+        {"id": "o", "query": "locker", "position": [3.0, 1.0]}])
+    assert s.GetPrimAtPath("/World/Objects/f").GetCustomDataByKey("agentic_sim_world_gen:fixed_mixed") is None
+    spec = _over(s, "f")
+    assert spec is None or not spec.HasInfo("instanceable")
+
+
+def test_mixed_through_array(tmp_path, monkeypatch):
+    s = _compose_cabinets(tmp_path, monkeypatch, [
+        {"id": "row", "query": "cabinet", "position": [1.0, 1.0], "fixed": True,
+         "array": {"rows": 1, "count": 2, "spacing": 0.6}},
+        {"id": "m", "query": "cabinet", "position": [4.0, 1.0]}])
+    units = list(s.GetPrimAtPath("/World/Objects/row").GetChildren())
+    assert len(units) == 2
+    for u in units:
+        assert u.GetCustomDataByKey("agentic_sim_world_gen:fixed_mixed") is True
+        assert not s.GetPrimAtPath(f"{u.GetPath()}/{PART}").IsInstance()
