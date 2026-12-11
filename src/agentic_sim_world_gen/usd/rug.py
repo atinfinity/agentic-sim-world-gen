@@ -112,13 +112,19 @@ def _surface(p: dict) -> dict:
     return {**plain, **s, "name": r["id"], "metallic": s.get("metallic", 0.0)}
 
 
-def _relative_textures(mat: UsdShade.Material, here: Path) -> None:
-    """Texture paths relative to the rug's file: the scene folder can be moved or copied."""
+def _relative_textures(mat: UsdShade.Material, here: Path, scene_dir: Path | None = None) -> None:
+    """Texture paths relative to the rug's file: the scene folder can be moved or copied. A "./textures/..." path
+    from make_material is relative to scene_dir (the scene USD's folder), so it is rebased onto the rug's folder."""
     for prim in Usd.PrimRange(mat.GetPrim()):
         inp = UsdShade.Shader(prim).GetInput("file") if prim.IsA(UsdShade.Shader) else None
         v = inp.Get() if inp else None
-        if v is not None and v.path and Path(v.path).is_absolute():
-            inp.Set(Sdf.AssetPath(os.path.relpath(v.path, here).replace(os.sep, "/")))
+        if v is None or not v.path or "://" in v.path:
+            continue
+        p = Path(v.path)
+        if not p.is_absolute() and scene_dir is not None:
+            p = scene_dir / p
+        if p.is_absolute():
+            inp.Set(Sdf.AssetPath(os.path.relpath(p, here).replace(os.sep, "/")))
 
 
 def build(stage: Usd.Stage, root: str, p: dict, scene_dir: Path | None = None, here: Path | None = None) -> dict:
@@ -130,7 +136,7 @@ def build(stage: Usd.Stage, root: str, p: dict, scene_dir: Path | None = None, h
     mesh = slab(stage, f"{root}/Slab", p, float(s.get("tile_m") or 1.0))
     mat = make_material(stage, f"{root}/Looks/RugMaterial", s, scene_dir)
     if here is not None:
-        _relative_textures(mat, here)
+        _relative_textures(mat, here, scene_dir)
     bind(mesh.GetPrim(), mat)
     col = _cube(stage, f"{root}/Collider", (0.0, 0.0, COLLIDER_H / 2), (p["w"], p["d"], COLLIDER_H), collider=True)
     col.CreatePurposeAttr(UsdGeom.Tokens.guide)
