@@ -120,10 +120,83 @@ def test_furniture_boundary():
     assert run(0.00011, move_tol=0.001) == 0
 
 
-def test_table():
-    t = pc.table([{"seat": "chair1", "status": "SUCCEEDED", "sideslip_frames": 2, "jumps": 1, "moved": ["a"],
-                   "max_final_offset": 0.002}])
-    assert "chair1" in t and "2.0" in t
+def run_rows():
+    """The rows of a --together run of two seats: the furniture figure is the run's, the same on both."""
+    fur = {"watched": 3, "moved": ["cup", "plate"], "max_final_offset": 0.0123, "furniture_scope": "run"}
+    return [{"seat": "chair1", "status": "SUCCEEDED", "sideslip_frames": 0, "jumps": 0, "max_lateral_step": 0.01, **fur},
+            {"seat": "chair2", "status": "SUCCEEDED", "sideslip_frames": 4, "jumps": 1, "max_lateral_step": 0.2, **fur}]
+
+
+def cells(line):
+    return line.split()
+
+
+def test_table_rows_sat_not_seated_error():
+    rows = [{"seat": "chair1", "status": "SUCCEEDED", "sideslip_frames": 2, "jumps": 1, "max_lateral_step": 0.25,
+             "moved": ["a"], "max_final_offset": 0.002},
+            {"seat": "chair2", "status": "move timeout", "sideslip_frames": 7, "jumps": 0, "max_lateral_step": 0.0,
+             "moved": [], "max_final_offset": 0.0},
+            {"seat": "chair3", "status": "error: child failed (exit 1)"}]
+    head, *body = pc.table(rows).splitlines()
+    assert cells(head) == ["seat", "status", "slide", "jumps", "sit_step[m]", "furn_moved", "furn_off[mm]"]
+    assert len(body) == 3
+    assert cells(body[0]) == ["chair1", "SUCCEEDED", "2", "1", "0.25", "1", "2.0"]
+    assert cells(body[1]) == ["chair2", "move", "timeout", "7", "0", "0.0", "0", "0.0"]
+    assert body[2].split(None, 1)[0] == "chair3" and "error: child failed (exit 1)" in body[2]
+    assert cells(body[2])[-5:] == ["0", "0", "0.0", "0", "0.0"]  # a row with nothing but a status prints zeros
+
+
+def test_table_run_scope_prints_the_furniture_once():
+    _head, *body = pc.table(run_rows()).splitlines()
+    assert len(body) == 3  # two seats and the total
+    for line, seat in zip(body[:2], ("chair1", "chair2"), strict=True):
+        c = cells(line)
+        assert c[0] == seat and c[-2:] == ["run", "run"] and len(c) == 7
+    assert "12.3" not in body[0] and "12.3" not in body[1]
+    assert body[2].startswith("furniture (whole run)") and "moved 2" in body[2] and "12.3 mm" in body[2]
+    assert "cup" in body[2] and "plate" in body[2]
+
+
+def test_table_seat_scope_has_no_total_line():
+    row = {"seat": "c", "status": "SUCCEEDED", "watched": 2, "furniture_scope": "seat", "moved": ["a"],
+           "max_final_offset": 0.005}
+    lines = pc.table([row]).splitlines()
+    assert len(lines) == 2 and cells(lines[1])[-2:] == ["1", "5.0"]
+
+
+def test_table_nothing_watched_reads_n_a():
+    row = {"seat": "c", "status": "SUCCEEDED", "watched": 0, "moved": [], "max_final_offset": 0.0}
+    assert cells(pc.table([row]).splitlines()[1])[-2:] == ["n/a", "n/a"]
+    run = [{**r, "watched": 0, "moved": [], "max_final_offset": 0.0} for r in run_rows()]
+    lines = pc.table(run).splitlines()
+    assert all(cells(x)[-2:] == ["n/a", "n/a"] for x in lines[1:3])
+    assert lines[3].startswith("furniture (whole run): n/a")
+
+
+def test_table_watched_but_still_reads_zero():
+    row = {"seat": "c", "status": "SUCCEEDED", "watched": 4, "moved": [], "max_final_offset": 0.0}
+    assert cells(pc.table([row]).splitlines()[1])[-2:] == ["0", "0.0"]
+
+
+def test_table_report_without_watched_is_as_before():
+    row = {"seat": "c", "status": "SUCCEEDED", "moved": [], "max_final_offset": 0.0}
+    assert cells(pc.table([row]).splitlines()[1])[-2:] == ["0", "0.0"]
+
+
+def test_count_furniture_watched():
+    assert pc.count_furniture({})["watched"] == 0  # nothing to measure
+    assert pc.count_furniture({"seat": [(0.0, 0.0)] * 5}, fixed=["seat"])["watched"] == 0
+    still = pc.count_furniture({"cup": [(0.0, 0.0, 0.4)] * 10})
+    assert still["watched"] == 1 and still["moved"] == [] and still["max_final_offset"] == 0.0
+    assert pc.count_furniture({"cup": [(0.0, 0.0), (0.5, 0.0)], "box": [(0.0, 0.0)] * 2})["watched"] == 2
+
+
+def test_furniture_result_scope():
+    poses = {"cup": [(0.0, 0.0), (0.5, 0.0)]}
+    fur, scope = pc.furniture_result(poses, 2)
+    assert scope == "run" and fur["watched"] == 1 and fur["moved"] == ["cup"]
+    assert pc.furniture_result(poses, 1)[1] == "seat"
+    assert pc.furniture_result(poses, 2, move_tol=1.0)[0]["moved"] == []  # move_tol is passed on
 
 
 def test_jump_only_in_sit_section():
