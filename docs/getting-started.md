@@ -18,8 +18,9 @@ flowchart LR
 |---|---|---|---|---|
 | 1. 全部手元 | 手元のUbuntu＋RTX（画面あり） | Isaac Simの画面・プレビュー・ターミナル | 使える | [use-local.md](use-local.md) |
 | 2. ssh先 | LANのUbuntu＋RTXなど（画面は無くてよい） | sshのターミナルと、ブラウザのプレビュー（`ssh -L`） | 使えない（headless） | [use-ssh.md](use-ssh.md) |
+| 3. クラウド | クラウドのGPUインスタンス（画面は無くてよい） | ssh先と同じ | 使えない（headless） | [use-cloud.md](use-cloud.md) |
 
-下の節は2つに共通の内容（インストール・環境変数・流れ・出力）。
+下の節はどの形にも共通の内容（インストール・環境変数・流れ・出力）。
 
 ## 1. 必要なもの
 
@@ -195,9 +196,16 @@ agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
 agentic-sim-world-gen preview out/study/scene.resolved.json            # 編集後にプレビューを作り直す
 agentic-sim-world-gen preview out/study --open                         # preview.htmlをブラウザで開き、変更のたびに自動更新（--serveはブラウザを開かずURLだけ）
 agentic-sim-world-gen compose out/study/scene.resolved.json            # -> out/study/scene.usda
+agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # URL参照ではなく、アセットを横にコピーする
 agentic-sim-world-gen check out/study                                  # Isaac Sim headless で物理＋スクショ（約 35 秒）
 agentic-sim-world-gen licenses out/study                               # -> out/study/LICENSES.md
 agentic-sim-world-gen finish out/study                                 # compose（古ければ）・check・指示との突き合わせ・licensesをまとめて（MCPのfinishと同じ）
+```
+
+対話のセッションを開かずに、一連の流れ全体を流す（新しい機械でMCPの流れが動くかの確認）には、リポジトリで`claude -p`を使う。
+
+```bash
+claude -p "<依頼>" --mcp-config .mcp.json --strict-mcp-config --allowedTools "mcp__agentic-sim-world-gen__*" Read Skill
 ```
 
 シーンのファイルの例は`examples/`。その形式と、Isaac Simのチェックのスクリプトを直接呼ぶ方法は
@@ -311,7 +319,7 @@ USDのcustomData `agentic_sim_world_gen:origin`）。記録する内容は出ど
 
 使う：
 
-- [use-local.md](use-local.md)・[use-ssh.md](use-ssh.md)：全部手元／ssh先での手順
+- [use-local.md](use-local.md)・[use-ssh.md](use-ssh.md)・[use-cloud.md](use-cloud.md)：全部手元／ssh先／クラウドでの手順
 - [tools.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/tools.md)：全MCPツールと引数
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md)：Claudeの対話手順・家具の標準サイズ・和英クエリ例
 

@@ -21,6 +21,7 @@ python scripts/e2e_eval/report.py ~/agentic-sim-world-gen-e2e/branch --before ~/
   済んだ指示は飛ばすので、途中で止めてもう一度流してよい（やり直すなら results.jsonl のその行を消す）。
 - 使えるツールは agentic-sim-world-gen の MCP と Read・Skill・Glob・Grep だけ。それ以外を使おうとした回数は `permission_denials`。
 - 既定の上限は 1 ターン 3600 秒・$15（`--timeout`・`--max-budget`）。モデルは `--model`、サーバーの環境変数は `--env KEY=VALUE`。
+- 1 本ごとの上限は `--max-case-budget`（ドル。下の「Ubuntu で流す」を参照）。既定の 0 は上限なし。
 - `--judge`：`check.png` を別の `claude -p` に見せて依頼との合い方を 0〜5 で採点する（任意。採点者に渡すのは画像と依頼だけ）。
 - editable install なので、**測るのは今チェックアウトしているブランチ**。比べる時はブランチを切り替えて別の `run_dir` に流す。
 
@@ -48,3 +49,29 @@ python scripts/e2e_eval/report.py ~/agentic-sim-world-gen-e2e/branch --before ~/
 
 指示は `cases.json`（12 本：文章 9・参考画像 1・写真 2、うち複数ターン 4）。足す時は `{id, lang, kind, turns[], inputs?}`、
 写真は `inputs` にリポジトリ内のパスを書き、指示の中では `{inputs}/<ファイル名>` と書く。
+
+## Ubuntu で流す（Isaac Sim の check 込み）
+
+Isaac Sim の check まで含めた数字が欲しい時に使う。Ubuntu のマシンのチェックアウトから流す。
+
+```bash
+export PATH=$HOME/.local/bin:$PATH
+export ISAACSIM_PYTHON=<Isaac Sim の python>        # run.json の `isaac` は run.py 自身の環境を見る（export する。--env では効かない）
+export OMNI_KIT_ACCEPT_EULA=YES
+uv sync --all-extras                                # .venv/bin/agentic-sim-world-gen-mcp ができる。git status は汚れない（run.json: dirty false）
+R=~/agentic-sim-world-gen-e2e/ubuntu/$(date +%F)-$(git rev-parse --short HEAD)
+.venv/bin/python scripts/e2e_eval/run.py $R --model haiku --max-budget 1 --max-case-budget 1 --timeout 1800
+.venv/bin/python scripts/e2e_eval/report.py $R --tools
+# 別のコミットで同じ手順を流した後
+.venv/bin/python scripts/e2e_eval/report.py $R --tools --before ~/agentic-sim-world-gen-e2e/ubuntu/<前の回>
+```
+
+- `--max-case-budget`：1 本（全ターン合計）の費用の上限（ドル）。各ターンの `--max-budget-usd` は
+  `min(--max-budget, 上限 - そのセッションで使った額)`。使った額が上限に達したら残りのターンは流さず、
+  その行の `failed` に `case budget $1 reached before turn <k>` が入る。付けなければ何も変わらない（0 = 上限なし）。
+  上限が効くのは API の往復が終わった後なので、少し超えることがある。
+- 予算：**haiku**、1 本 **$1** まで、全ケースを 1 周（1 本およそ $1。`--repeat` や `--judge` は足さない。どちらも超える）。
+  大きな変更の後に手で 1 回流す。定期実行はしない。
+- 結果（results.jsonl、turn*.jsonl、report.md）はリポジトリの外、`~/agentic-sim-world-gen-e2e/ubuntu/<日付>-<コミット>` に置く。
+  途中で止まったら同じコマンドをもう一度流す（終わった本は飛ばす）。
+- 条件の違う数字（Mac、Isaac Sim なし）とは比べない。同じマシン・同じモデル・同じ上限の回どうしで比べる。

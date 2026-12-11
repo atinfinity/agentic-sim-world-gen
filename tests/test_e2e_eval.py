@@ -198,3 +198,29 @@ def test_context_breakdown(tmp_path):
     assert [c for c, _ in rows] == ["study #1"]
     table = metrics.breakdown_table(rows)
     assert "result: Read 9.0k×1" in table and "画2" in table and "Read の内訳：tools.md 9.0k×1" in table
+
+
+def test_turn_budget():
+    run = _load("run")
+    assert run.turn_budget(15.0, 0.0, 9.0) == 15.0  # no case cap: as before
+    assert run.turn_budget(15.0, 1.0, 0.25) == pytest.approx(0.75)
+    assert run.turn_budget(0.5, 1.0, 0.25) == 0.5  # the per-turn cap is the smaller
+    assert run.turn_budget(15.0, 1.0, 1.0) is None and run.turn_budget(15.0, 1.0, 1.2) is None
+    assert run.turn_budget(0.0, 1.0, 0.4) == pytest.approx(0.6)  # no per-turn cap
+
+
+def test_case_budget_skips_the_rest(tmp_path, monkeypatch):
+    run = _load("run")
+    given = []
+
+    def fake_claude(cwd, prompt, session, first, a, out, budget=None):
+        given.append(budget)
+        out.write_text(json.dumps(_done(0.6 * len(given), 1, 1000)) + "\n")
+
+    monkeypatch.setattr(run, "claude", fake_claude)
+    a = run.argparse.Namespace(max_budget=15.0, max_case_budget=1.0, env=[], judge=False, model=None)
+    row = run.run_case({"id": "c", "turns": ["a", "b", "c"]}, 1, tmp_path, a)
+    assert given == [1.0, pytest.approx(0.4)]  # the third turn is not run
+    assert row["turns"] == 2 and row["cost_usd"] == pytest.approx(1.2)
+    assert row["failed"] == ["case budget $1 reached before turn 3"]
+    assert not (tmp_path / "c__1" / "ws" / "turn3.jsonl").exists() and not (tmp_path / "c__1" / "turn3.jsonl").exists()

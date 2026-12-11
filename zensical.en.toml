@@ -18,6 +18,7 @@ nav = [
     { "Getting started" = "getting-started.md" },
     { "Everything on one machine" = "use-local.md" },
     { "Over ssh" = "use-ssh.md" },
+    { "In the cloud" = "use-cloud.md" },
   ] },
   { "Developer" = [
     { "How it works" = "architecture.md" },

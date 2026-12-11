@@ -18,6 +18,7 @@ nav = [
     { "はじめに" = "getting-started.md" },
     { "手元の1台で使う" = "use-local.md" },
     { "ssh先のGPU機で使う" = "use-ssh.md" },
+    { "クラウドのGPU機で使う" = "use-cloud.md" },
   ] },
   { "開発者向け" = [
     { "仕組み" = "architecture.md" },
