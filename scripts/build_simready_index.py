@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from agentic_sim_world_gen.assets.record import AssetRecord
+from agentic_sim_world_gen.license import normalize as normalize_license
 from agentic_sim_world_gen.scene.spec import record_to_dict
 
 HF = "https://huggingface.co"
@@ -93,7 +94,9 @@ def pick_root_usd(files: list[str], root_usds: list[str] | None, asset: str) -> 
 
     `files` = paths below the asset folder (the HF tree). `root_usds` = entries of
     .metadata/com.nvidia.simready.root_usds.json (first one that exists wins). Otherwise the official find_root_usd:
-    <asset>.usd* next to the packaging file, then one folder down (simready_usd/, usd/ ...), else the only USD.
+    <asset>.usd* next to the packaging file, then one folder down (simready_usd/, usd/ ...), else the only USD, else
+    the only USD of the first folder (top, then one level down) that holds any.
+    Upstream tells extensions apart by case; here they are compared with lower() (a difference only for odd names like .USD).
     """
     present = set(files)
     for e in root_usds or []:
@@ -110,6 +113,14 @@ def pick_root_usd(files: list[str], root_usds: list[str] | None, asset: str) -> 
             return hit[0], ""
     if len(usds) == 1:
         return usds[0], ""
+    # The current official find_root_usd, last: the top folder, then the folders one level down in name order; the
+    # first folder holding any USD decides, and it counts only when it holds exactly one (several: not decided).
+    for folder in [""] + sorted({f.split("/")[0] for f in usds if "/" in f}):
+        here = [f for f in usds if f.rpartition("/")[0] == folder]
+        if here:
+            if len(here) == 1:
+                return here[0], ""
+            break
     if not usds:
         return None, "no USD file"
     return None, f"{len(usds)} USD files, none named {stem}"
@@ -314,7 +325,8 @@ _SOURCE_PREFIX = {"urbanverse"}  # a dataset's name on every asset says nothing 
 # words a query may use for the same kind; added to the tags (not the caption) of assets whose name has the key
 _SYNONYMS = {"couch": ["sofa", "loveseat"], "loveseat": ["couch", "sofa"], "houseplant": ["plant", "potted plant"],
             "safety cone": ["safety cone", "traffic cone"], "traffic cone": ["safety cone", "traffic cone"],
-            "surveillance camera": ["security camera", "cctv camera"], "terminal pos": ["payment terminal", "pos terminal"]}
+            "surveillance camera": ["security camera", "cctv camera"], "terminal pos": ["payment terminal", "pos terminal"],
+            "lunch box": ["bento"]}
 _WHOLE_TAG = {"safety cone"}  # kept whole: split, a bare "safety" would put traffic cones under the "fire safety" kind
 _NOT_BOOKCASE = {"wall", "gondola", "bin", "tray", "steel", "heavy", "duty", "rack", "stall"}
 def name_words(asset_name: str) -> list[str]:
@@ -432,7 +444,7 @@ def build_row(
         qcode=qcode,
         caption=caption,
         tags=tags,
-        license=packaging.get("license"),
+        license=normalize_license(packaging.get("license")),
         author=meta.get("author") or None,
         mass_kg=_f(meta.get("mass")),
         rigid_body_count=int(rbc) if rbc is not None else None,
@@ -460,6 +472,7 @@ def build_row(
 import argparse
 import gzip
 import json
+import subprocess
 import tempfile
 import threading
 import time
@@ -775,6 +788,29 @@ def build_index(
     return rows, dropped
 
 
+SHIPPED = ROOT / "src/agentic_sim_world_gen/data/simready_central.jsonl.gz"
+_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def resolve_source_commit(given: str, submissions: Path) -> str | None:
+    """--source-commit, or `git -C <submissions> rev-parse HEAD` when it is empty. None when it is not a 40-hex commit."""
+    if not given:
+        try:
+            r = subprocess.run(
+                ["git", "-C", str(submissions), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=30
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        given = r.stdout.strip() if r.returncode == 0 else ""
+    given = given.strip().lower()
+    return given if _SHA.fullmatch(given) else None
+
+
+def unfetched(done: dict[str, dict[str, Any]], pkgs: list[dict[str, str]]) -> list[str]:
+    """ids of the packages with no usable checkpoint record (status error, or never fetched). skip is a decision."""
+    return [p["id"] for p in pkgs if done.get(p["id"], {}).get("status") not in ("ok", "skip")]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--submissions", type=Path, required=True, help="submissions/ of a simready-central checkout")
@@ -784,8 +820,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--bbox", action="store_true", help="compute missing bboxes from the USD layers (no textures)")
     ap.add_argument("--bbox-max-mb", type=float, default=50, help="skip --bbox when the USD layers total more than this")
-    ap.add_argument("--source-commit", default="", help="simready-central commit of --submissions (recorded in meta)")
+    ap.add_argument("--source-commit", default="", help="simready-central commit of --submissions (default: its git HEAD)")
+    ap.add_argument("--allow-errors", action="store_true", help="write the index even when packages are unfetched (errors in meta)")
     a = ap.parse_args(argv)
+    if a.limit_per_dataset and a.out.resolve() == SHIPPED.resolve():
+        print("--limit-per-dataset would overwrite the shipped index: give another --out", file=sys.stderr)
+        return 2
+    commit = resolve_source_commit(a.source_commit, a.submissions)
+    if commit is None:
+        print("no 40-hex source commit: give --source-commit, or a --submissions inside a git checkout", file=sys.stderr)
+        return 2
     a.work.mkdir(parents=True, exist_ok=True)
     http = Http(os.environ.get("HF_TOKEN") or None)
     pkgs, bad = collect_packages(a.submissions, a.limit_per_dataset or None)
@@ -797,6 +841,11 @@ def main(argv: list[str] | None = None) -> int:
         http, [(r.get("info") or {}).get("meta", {}).get("qcode") for r in done.values() if r.get("status") == "ok"],
         a.work / "qcode_labels.json",
     )
+    failed = unfetched(done, pkgs)
+    if failed and not a.allow_errors:
+        print(f"{len(failed)} package(s) with error / not fetched, nothing written (rerun, or --allow-errors): "
+              f"{failed[:5]}", file=sys.stderr)
+        return 1
     rows, dropped = build_index(done, pkgs, qlabels, load_checkpoint(a.work / "bbox.jsonl"))
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(a.out, "wt", encoding="utf-8", compresslevel=9) as f:
@@ -805,11 +854,12 @@ def main(argv: list[str] | None = None) -> int:
     nz = sum(1 for r in rows if any(r["bbox_max"][i] > r["bbox_min"][i] for i in range(3)))
     meta = {
         "source": "https://github.com/NVIDIA-Omniverse/simready-central (Apache-2.0), submissions/",
-        "source_commit": a.source_commit,
+        "source_commit": commit,
         "built": time.strftime("%Y-%m-%d"),
         "packages": len(pkgs),
         "rows": len(rows),
         "dropped": dict(dropped),
+        "errors": len(failed),
         "bbox_from": dict(Counter(r["bbox_from"] for r in rows)),
         "bbox_nonzero": nz,
         "non_package_lines": len(bad),

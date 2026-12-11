@@ -61,12 +61,32 @@ def test_pick_root_usd_prefers_root_usds_entry_and_reports_failures():
     files = b.tree_files(json.loads((FX / "nvidia_xray.tree.json").read_text()), a)
     entries = json.loads((FX / "nvidia_xray.root_usds.json").read_text())["entries"]
     assert b.pick_root_usd(files, entries, a)[0] == f"simready_usd/sm_{a}_01.usd"
-    # without the entry list the name does not match and two USD files exist: not decided
-    root, why = b.pick_root_usd(files, None, a)
-    assert root is None and "3 USD files" in why
+    # without the entry list the name does not match; the only USD of simready_usd/ is the same file
+    assert b.pick_root_usd(files, None, a) == (f"simready_usd/sm_{a}_01.usd", "")
     assert b.pick_root_usd(["readme.md"], None, a) == (None, "no USD file")
     assert b.pick_root_usd(["only/one.usd"], None, a)[0] == "only/one.usd"
-    assert b.pick_root_usd(files, ["missing.usd"], a)[0] is None  # an entry that is not in the tree is ignored
+    assert b.pick_root_usd(files, ["missing.usd"], a)[0] == f"simready_usd/sm_{a}_01.usd"  # a missing entry is ignored
+
+
+def test_pick_root_usd_single_usd_in_first_folder_with_usd():
+    a = "1800A_MSB"
+    files = [
+        "simready_usd/_1800A_MSB_main.usd",
+        "simready_usd/layers/_1800A_MSB.usd",
+        "simready_usd/layers/x.usda",
+        ".metadata/z.usd",
+    ]
+    assert b.pick_root_usd(files, None, a) == ("simready_usd/_1800A_MSB_main.usd", "")
+    # the top folder is looked at first, and it decides alone
+    assert b.pick_root_usd(["top.usd", "top2.usd", "sub/one.usd", "sub/two.usd"], None, "x")[0] is None
+    assert b.pick_root_usd(["top.usd", "sub/one.usd", "sub/two.usd"], None, "x")[0] == "top.usd"
+    # several USD files in the first folder: not decided, as before
+    root, why = b.pick_root_usd(["usd/a.usd", "usd/b.usd", "usd/layers/c.usd"], None, "x")
+    assert root is None and "3 USD files" in why
+    # the first folder in name order decides; a folder two levels down is not a candidate
+    assert b.pick_root_usd(["a/one.usd", "b/x.usd", "b/y.usd"], None, "z")[0] == "a/one.usd"
+    assert b.pick_root_usd(["a/x.usd", "a/y.usd", "b/one.usd"], None, "z")[0] is None  # a later folder does not rescue it
+    assert b.pick_root_usd(["a/b/one.usd", "a/b/two.usd", "c/d/e.usd"], None, "z")[0] is None
 
 
 def test_layer_info_from_usda_head():
@@ -157,7 +177,7 @@ def test_build_row_for_forgecad_chair():
     assert row["id"] == "simready:ForgeCAD/simready-assets/dining_chair" and row["source"] == "simready-central"
     assert row["uri"] == f"https://huggingface.co/datasets/ForgeCAD/simready-assets/resolve/{COMMIT}/dining_chair/simready_usd/dining_chair.usda"
     assert row["thumbnail_url"].endswith("/dining_chair/simready_usd/.thumbs/256x256/dining_chair.usda.png")
-    assert row["license"] == "cc-by-4.0" and row["asset_license"] == "CC-BY-4.0"
+    assert row["license"] == "CC-BY-4.0" and row["asset_license"] == "CC-BY-4.0"
     assert row["package_id"].startswith("simready.hf.ForgeCAD")
     assert row["bbox_from"] == "extents"
     assert tuple(row["bbox_min"]) == pytest.approx((-0.224008, -0.236366, 0.0)) and row["bbox_max"][2] == pytest.approx(0.85)
@@ -178,7 +198,7 @@ def test_build_row_extents_hint_and_missing_metadata():
     assert row["bbox_from"] == "extentsHint" and row["bbox_max"] == (1, 1, 2)
     bare = b.build_row(pkg, packaging, root, {}, files)
     assert bare["bbox_from"] == "none" and bare["bbox_min"] == (0, 0, 0)
-    assert bare["name"] == "dining_chair" and bare["license"] == "cc-by-4.0" and bare["thumbnail_url"]
+    assert bare["name"] == "dining_chair" and bare["license"] == "CC-BY-4.0" and bare["thumbnail_url"]
     yup = b.build_row(pkg, packaging, root, {"meta": {"asset_extents": "(1, 2, 3)"}, "up_axis": "Y"}, files)
     assert yup["bbox_max"] == (0.5, 3, 1.0)  # x width, y height, z depth (2 / 2)
 
@@ -207,6 +227,12 @@ def _tags(name: str) -> list[str]:
     return b.synthesize_caption_tags(name, "prop", [], None)[1]
 
 
+def test_lunch_box_is_a_bento():
+    for name in ("Lunch Box", "metal_lunch_box", "plastic_lunch_box"):
+        assert "bento" in _tags(name)
+    assert "bento" not in _tags("lunch_bag") and "bento" not in _tags("tool_box")
+
+
 def test_houseplant_loveseat_and_cone_synonyms():
     assert "houseplant" in _tags("Potted Plant") and "houseplant" in _tags("decor_plant_big_potted_c01")
     assert "loveseat" in _tags("furniture_couch_a01")
@@ -222,3 +248,123 @@ def test_houseplant_loveseat_and_cone_synonyms():
     # not a houseplant: an eggplant (one word), a plant pot, a vase of dried plants
     for name in ("food_produce_eggplant_a01", "plant_pot", "decor_plant_dried_vase_a01", "painted_terracotta_planter"):
         assert "houseplant" not in _tags(name), name
+
+
+# --- main(): --out / --source-commit / errors (#130) ---------------------------------------------------------------
+SUB_COMMIT = "a" * 40
+
+
+def _setup(monkeypatch, tmp_path, *, status="ok"):
+    """A submissions dir with the chair URL and a fake fetch: no network, nothing real is written."""
+    sub = tmp_path / "submissions" / "ForgeCAD"
+    sub.mkdir(parents=True)
+    (sub / "simready-assets").write_text(CHAIR_URL + "\n")
+    pkg, _, root, info, files = _chair()
+    rec = {"id": pkg["id"], "pkg": pkg, "status": status}
+    if status == "ok":
+        rec.update(packaging={"license": "cc-by-4.0", "package_id": "p"}, root=root, info=info, files=files)
+    else:
+        rec["reason"] = "RuntimeError: tree 503"
+    monkeypatch.setattr(b, "run_fetch", lambda http, pkgs, ck, workers: {pkg["id"]: rec})
+    monkeypatch.setattr(b, "fetch_qcode_labels", lambda *a, **k: {})
+    return tmp_path / "submissions"
+
+
+def _run(sub, out, tmp_path, *extra):
+    return b.main(["--submissions", str(sub), "--work", str(tmp_path / "work"), "--out", str(out),
+                   "--source-commit", SUB_COMMIT, *extra])
+
+
+def test_limit_with_the_shipped_out_writes_nothing_and_exits_2(monkeypatch, tmp_path, capsys):
+    sub = _setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(b, "SHIPPED", tmp_path / "shipped.jsonl.gz")
+    out = tmp_path / "shipped.jsonl.gz"
+    assert _run(sub, out, tmp_path, "--limit-per-dataset", "1") == 2
+    assert "shipped" in capsys.readouterr().err
+    assert not out.exists() and not (tmp_path / "shipped.meta.json").exists() and not (tmp_path / "work").exists()
+    # another --out is fine with a limit, and the shipped one is fine without
+    assert _run(sub, tmp_path / "trial.jsonl.gz", tmp_path, "--limit-per-dataset", "1") == 0
+    assert _run(sub, out, tmp_path) == 0 and out.exists()
+
+
+def test_unfetched_package_writes_nothing_and_exits_1(monkeypatch, tmp_path, capsys):
+    sub = _setup(monkeypatch, tmp_path, status="error")
+    out = tmp_path / "out" / "idx.jsonl.gz"
+    assert _run(sub, out, tmp_path) == 1
+    assert "1 package(s)" in capsys.readouterr().err
+    assert not out.exists() and not out.with_name("simready_central.meta.json").exists()
+
+
+def test_allow_errors_writes_and_records_the_count(monkeypatch, tmp_path):
+    sub = _setup(monkeypatch, tmp_path, status="error")
+    out = tmp_path / "idx.jsonl.gz"
+    assert _run(sub, out, tmp_path, "--allow-errors") == 0
+    meta = json.loads(out.with_name("simready_central.meta.json").read_text())
+    assert meta["errors"] == 1 and meta["rows"] == 0 and meta["packages"] == 1
+
+
+def test_clean_run_records_zero_errors_and_a_normalized_license(monkeypatch, tmp_path):
+    import gzip
+
+    sub = _setup(monkeypatch, tmp_path)
+    out = tmp_path / "idx.jsonl.gz"
+    assert _run(sub, out, tmp_path) == 0
+    meta = json.loads(out.with_name("simready_central.meta.json").read_text())
+    assert meta["errors"] == 0 and meta["rows"] == 1 and meta["source_commit"] == SUB_COMMIT
+    with gzip.open(out, "rt") as f:
+        assert json.loads(f.readline())["license"] == "CC-BY-4.0"
+
+
+def test_source_commit_defaults_to_the_submissions_git_head(monkeypatch, tmp_path):
+    import subprocess
+
+    sub = _setup(monkeypatch, tmp_path)
+    out = tmp_path / "idx.jsonl.gz"
+    argv = ["--submissions", str(sub), "--work", str(tmp_path / "work"), "--out", str(out)]
+    assert b.main(argv) == 2 and not out.exists()  # not a git checkout, no --source-commit
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    assert b.main(argv) == 0
+    meta = json.loads(out.with_name("simready_central.meta.json").read_text())
+    assert meta["source_commit"] == head and len(head) == 40
+    assert b.main([*argv, "--source-commit", "abc"]) == 2  # a short / non-hex value is refused too
+
+
+def test_notice_commit_equals_the_shipped_meta_source_commit():
+    import re
+    root = Path(__file__).resolve().parents[1]
+    m = re.search(r"simready-central \(commit ([^)]*)\)", (root / "NOTICE").read_text())
+    assert m, "NOTICE names no SimReady commit"
+    meta = json.loads((root / "src/agentic_sim_world_gen/data/simready_central.meta.json").read_text())
+    assert re.fullmatch(r"[0-9a-f]{40}", m.group(1)) and m.group(1) == meta["source_commit"]
+
+
+def test_forty_non_hex_characters_are_refused(monkeypatch, tmp_path):
+    sub = _setup(monkeypatch, tmp_path)
+    out = tmp_path / "idx.jsonl.gz"
+    argv = ["--submissions", str(sub), "--work", str(tmp_path / "work"), "--out", str(out)]
+    assert b.main([*argv, "--source-commit", "g" * 40]) == 2 and not out.exists()
+
+
+def _shipped_rows():
+    import gzip
+    with gzip.open(ROOT / "src/agentic_sim_world_gen/data/simready_central.jsonl.gz", "rt", encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+def test_shipped_meta_counts_add_up():
+    meta = json.loads((ROOT / "src/agentic_sim_world_gen/data/simready_central.meta.json").read_text())
+    rows = _shipped_rows()
+    assert meta["rows"] == len(rows) == 4958
+    assert meta["packages"] == meta["rows"] + sum(meta["dropped"].values())
+    assert meta["packages"] == 4958 and meta["dropped"] == {}
+    assert meta["errors"] == 0
+
+
+def test_shipped_licenses_use_one_spelling_each():
+    from collections import Counter
+    c = Counter(r["license"] for r in _shipped_rows())
+    assert c == {"CC-BY-4.0": 4914, "Apache-2.0": 24, "BSD-3-Clause": 18, "BSD-2-Clause": 1, "other": 1}

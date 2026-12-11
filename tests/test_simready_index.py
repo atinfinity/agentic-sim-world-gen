@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 import re
 from pathlib import Path
+
+from agentic_sim_world_gen.assets.providers import simready_central
+from agentic_sim_world_gen.assets.providers.simready_central import SimReadyCentralProvider
 
 DATA = Path(__file__).resolve().parents[1] / "src" / "agentic_sim_world_gen" / "data"
 
@@ -36,3 +40,48 @@ def test_bbox_is_mostly_non_zero_and_recorded():
     meta = json.loads((DATA / "simready_central.meta.json").read_text())
     assert meta["rows"] == len(rows) and meta["bbox_from"]
     assert sum(meta["bbox_from"].values()) == len(rows)
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.name == simready_central.log.name and r.levelno == logging.WARNING]
+
+
+def test_missing_index_warns_once_per_path_and_gives_no_candidates(monkeypatch, tmp_path, caplog):
+    simready_central._warned.clear()
+    bad = tmp_path / "typo.jsonl.gz"
+    monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX", str(bad))
+    with caplog.at_level(logging.WARNING, logger=simready_central.log.name):
+        p = SimReadyCentralProvider()
+        assert p.records() == () and p.search("chair") == [] and SimReadyCentralProvider().records() == ()
+    msgs = _warnings(caplog)
+    assert len(msgs) == 1 and "AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX" in msgs[0] and str(bad) in msgs[0]
+    caplog.clear()
+    other = tmp_path / "other.jsonl.gz"  # another path warns again
+    with caplog.at_level(logging.WARNING, logger=simready_central.log.name):
+        assert SimReadyCentralProvider(other).records() == ()
+    assert len(_warnings(caplog)) == 1 and "AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX" not in _warnings(caplog)[0]
+
+
+def test_bundled_index_missing_says_so_and_a_present_index_is_silent(monkeypatch, tmp_path, caplog):
+    simready_central._warned.clear()
+    monkeypatch.delenv("AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX", raising=False)
+    monkeypatch.setattr(simready_central, "DATA", tmp_path)  # no simready_central.jsonl.gz there
+    with caplog.at_level(logging.WARNING, logger=simready_central.log.name):
+        assert SimReadyCentralProvider().records() == ()
+    msgs = _warnings(caplog)
+    assert len(msgs) == 1 and "installation is incomplete" in msgs[0] and "AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX" not in msgs[0]
+    caplog.clear()
+    monkeypatch.undo()
+    with caplog.at_level(logging.WARNING, logger=simready_central.log.name):
+        assert len(SimReadyCentralProvider().records()) >= 4500
+    assert _warnings(caplog) == []
+
+
+def test_relative_env_path_still_names_the_variable(monkeypatch, tmp_path, caplog):
+    simready_central._warned.clear()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX", "./typo.jsonl.gz")
+    with caplog.at_level(logging.WARNING, logger=simready_central.log.name):
+        assert simready_central.SimReadyCentralProvider().records() == ()
+    msgs = _warnings(caplog)
+    assert len(msgs) == 1 and "AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX" in msgs[0]
