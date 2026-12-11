@@ -283,8 +283,27 @@ def test_limit_with_the_shipped_out_writes_nothing_and_exits_2(monkeypatch, tmp_
     assert "shipped" in capsys.readouterr().err
     assert not out.exists() and not (tmp_path / "shipped.meta.json").exists() and not (tmp_path / "work").exists()
     # another --out is fine with a limit, and the shipped one is fine without
-    assert _run(sub, tmp_path / "trial.jsonl.gz", tmp_path, "--limit-per-dataset", "1") == 0
+    assert _run(sub, tmp_path / "trial" / "trial.jsonl.gz", tmp_path, "--limit-per-dataset", "1") == 0
     assert _run(sub, out, tmp_path) == 0 and out.exists()
+
+
+def test_limit_with_another_index_name_in_the_shipped_dir_is_refused(monkeypatch, tmp_path, capsys):
+    # the meta is written next to --out under a fixed name, so a different index name there would still clobber it
+    sub = _setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(b, "SHIPPED", tmp_path / "shipped.jsonl.gz")
+    trial = tmp_path / "trial.jsonl.gz"
+    assert _run(sub, trial, tmp_path, "--limit-per-dataset", "1") == 2
+    assert "meta" in capsys.readouterr().err
+    assert not trial.exists() and not (tmp_path / "simready_central.meta.json").exists()
+
+
+def test_rebuilt_row_keeps_the_shipped_id_and_uri():
+    import gzip
+    pkg, packaging, root, info, files = _chair()
+    row = b.build_row(pkg, packaging, root, info, files, {})
+    with gzip.open(b.SHIPPED, "rt", encoding="utf-8") as f:
+        old = next(r for r in map(json.loads, f) if r["id"] == row["id"])
+    assert (row["id"], row["uri"]) == (old["id"], old["uri"])
 
 
 def test_unfetched_package_writes_nothing_and_exits_1(monkeypatch, tmp_path, capsys):

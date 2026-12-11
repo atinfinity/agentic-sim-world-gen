@@ -823,8 +823,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--source-commit", default="", help="simready-central commit of --submissions (default: its git HEAD)")
     ap.add_argument("--allow-errors", action="store_true", help="write the index even when packages are unfetched (errors in meta)")
     a = ap.parse_args(argv)
-    if a.limit_per_dataset and a.out.resolve() == SHIPPED.resolve():
-        print("--limit-per-dataset would overwrite the shipped index: give another --out", file=sys.stderr)
+    meta_name = "simready_central.meta.json"
+    if a.limit_per_dataset and (
+        a.out.resolve() == SHIPPED.resolve()
+        or a.out.with_name(meta_name).resolve() == SHIPPED.with_name(meta_name).resolve()
+    ):
+        print("--limit-per-dataset would overwrite the shipped index or its meta: give another --out directory", file=sys.stderr)
         return 2
     commit = resolve_source_commit(a.source_commit, a.submissions)
     if commit is None:
@@ -868,7 +872,7 @@ def main(argv: list[str] | None = None) -> int:
         "http_429": http.n429,
         "seconds": round(time.time() - t0),
     }
-    a.out.with_name("simready_central.meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False) + "\n")
+    a.out.with_name(meta_name).write_text(json.dumps(meta, indent=1, ensure_ascii=False) + "\n")
     print(json.dumps(meta, ensure_ascii=False), flush=True)
     return 0
 
