@@ -177,20 +177,39 @@ def tuck_depth(desk: dict[str, Any], desk_pos, desk_yaw: float, desk_half: float
 
 
 def _clear(desk, desk_pos, desk_yaw, chair, cpos, chair_yaw, u0, u1, side, u, v, z_step, v0: float = 0.0) -> bool:
+    """No sample of the chair's top under the desk comes within CLEAR of the desk's underside. The grid look-ups
+    are at(g, key, *_local(...)) written out in the loops (a call for each of millions of samples made most of
+    a classroom's seating): the same arithmetic in the same order, so the same values."""
     nu = max(1, math.ceil((u1 - u0) / SAMPLE))
     nv = max(1, math.ceil(2 * side / SAMPLE))
+    cc, cs = math.cos(math.radians(chair_yaw)), math.sin(math.radians(chair_yaw))
+    cpx, cpy, ccell, cx0, cy0, crows = cpos[0], cpos[1], chair["cell"], chair["x0"], chair["y0"], chair["hi"]
+    dc, ds = math.cos(math.radians(desk_yaw)), math.sin(math.radians(desk_yaw))
+    dpx, dpy, dcell, dx0, dy0, drows = desk_pos[0], desk_pos[1], desk["cell"], desk["x0"], desk["y0"], desk["lo"]
+    cnj, dnj, floor = len(crows), len(drows), math.floor
+    ux, uy, vx, vy = u[0], u[1], v[0], v[1]
+    nbr = ((0.0, 0.0), (-SIDE_CLEAR, 0.0), (0.0, SIDE_CLEAR), (0.0, -SIDE_CLEAR))
     for a in range(nu + 1):
         uu = u0 + (u1 - u0) * a / nu
         for b in range(nv + 1):
             vv = v0 - side + 2 * side * b / nv
-            w = (desk_pos[0] + u[0] * uu + v[0] * vv, desk_pos[1] + u[1] * uu + v[1] * vv)
-            top = at(chair, "hi", *_local(w, cpos, chair_yaw))
-            if top is None:
+            wx, wy = desk_pos[0] + ux * uu + vx * vv, desk_pos[1] + uy * uu + vy * vv
+            ex, ey = wx - cpx, wy - cpy  # chair_hi(wx, wy)
+            j = floor((-cs * ex + cc * ey - cy0) / ccell)
+            if j < 0 or j >= cnj:
                 continue
-            for du, dv in ((0.0, 0.0), (-SIDE_CLEAR, 0.0), (0.0, SIDE_CLEAR), (0.0, -SIDE_CLEAR)):
-                q = (w[0] + u[0] * du + v[0] * dv, w[1] + u[1] * du + v[1] * dv)  # deeper, either side
-                under = at(desk, "lo", *_local(q, desk_pos, desk_yaw))
-                if under is not None and top + z_step + CLEAR > under:
+            row = crows[j]
+            i = floor((cc * ex + cs * ey - cx0) / ccell)
+            if not 0 <= i < len(row) or (top := row[i]) is None:
+                continue
+            for du, dv in nbr:  # deeper, either side
+                ex, ey = wx + ux * du + vx * dv - dpx, wy + uy * du + vy * dv - dpy  # desk_lo(...)
+                j = floor((-ds * ex + dc * ey - dy0) / dcell)
+                if j < 0 or j >= dnj:
+                    continue
+                row = drows[j]
+                i = floor((dc * ex + ds * ey - dx0) / dcell)
+                if 0 <= i < len(row) and (under := row[i]) is not None and top + z_step + CLEAR > under:
                     return False
     return True
 

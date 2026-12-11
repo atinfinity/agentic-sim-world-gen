@@ -19,6 +19,9 @@ import os
 import re
 import shutil
 import subprocess
+import threading
+import time
+from collections.abc import Iterator
 from datetime import UTC
 from pathlib import Path
 from typing import Any
@@ -534,8 +537,9 @@ def _save_scene(scene: ResolvedScene, scene_dir: Path, event: str | None = None,
     _write_options(scene, scene_dir)
     st = status(scene_dir)
     page.write(scene, scene_dir, st["issues"],
-               None if event is None else {"text": _who(event), "focus": focus, "running": _running.get(scene_dir.resolve()),
-                                           "version": version, **_by()},
+               None if event is None else {"text": _who(event), "focus": focus, "version": version,
+                                           "running": _running.get(scene_dir.resolve()),
+                                           "eta": _running_eta.get(scene_dir.resolve()), **_by()},
                usability=st["usability"], taste=st.get("taste"))
     if event is not None:
         missing.record(scene_dir, scene, st, windows_missing)  # what the sources did not have
@@ -665,6 +669,66 @@ def _cache_dir() -> Path:
 ACTOR: contextvars.ContextVar[str | None] = contextvars.ContextVar("agentic_sim_world_gen_actor", default=None)
 
 _running: dict[Path, str] = {}  # scene dir -> long step in progress (a check), kept on the page across other events
+_running_eta: dict[Path, dict[str, Any]] = {}  # scene dir -> {since, expect_s} of that step
+DURATIONS_KEPT = 5  # runs of each kind of long step whose time is remembered (the median is the estimate)
+
+
+def _durations_file() -> Path:
+    return _cache_dir() / "durations.json"
+
+
+def expected_s(key: str) -> float | None:
+    """How long a long step of this kind took (median of the last DURATIONS_KEPT runs), None before the first."""
+    try:
+        runs = json.loads(_durations_file().read_text()).get(key)
+        runs = sorted(float(x) for x in runs if isinstance(x, (int, float)) and x > 0)
+    except Exception:  # none yet, broken, or written by something else: no estimate
+        return None
+    return runs[len(runs) // 2] if runs else None
+
+
+def _record_duration(key: str, seconds: float) -> None:
+    if seconds <= 0:
+        return
+    f = _durations_file()
+    try:
+        try:
+            data = json.loads(f.read_text())
+        except (OSError, ValueError):  # none yet, or broken: start again
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        old = data.get(key)
+        old = [x for x in old if isinstance(x, (int, float))] if isinstance(old, list) else []
+        data[key] = (old + [round(seconds, 1)])[-DURATIONS_KEPT:]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        # last writer wins between processes; each writes its own temporary file
+        tmp = f.with_name(f".{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(data))
+        tmp.replace(f)
+    except Exception:  # only an estimate: never the step's failure
+        log.debug("durations not recorded", exc_info=True)
+
+
+@contextlib.contextmanager
+def _long_step(scene: str | Path, key: str, text: str) -> Iterator[dict[str, Any]]:
+    """A long step on the page: what runs, since when and how long the same kind took before (the page
+    counts the time). Its time is remembered when it ends without an exception, unless the caller sets the
+    yielded dict's "ok" to False (a run that failed early says nothing about how long one takes); "key" and
+    "minus_s" record it under another kind (as it really ran) and without a start-up that is not the step."""
+    d = _resolved_path(scene).parent.resolve()
+    step: dict[str, Any] = {"ok": True}
+    t0 = time.monotonic()
+    try:
+        _running_eta[d] = {"since": time.time(), "expect_s": expected_s(key)}
+        _running[d] = text
+        _event(scene, text, busy=True)
+        yield step
+        if step["ok"]:
+            _record_duration(step.get("key") or key, time.monotonic() - t0 - (step.get("minus_s") or 0))
+    finally:
+        _running.pop(d, None)
+        _running_eta.pop(d, None)
 
 
 def _by() -> dict[str, str]:
@@ -709,7 +773,9 @@ def _event(scene: str | Path, text: str, focus: str | None = None, busy: bool = 
         s = load(scene)
         d = _resolved_path(scene).parent
         page.write(s, d, _issues(s), {"text": _who(text), "focus": focus, "busy": busy, "level": level,
-                                      "running": _running.get(d.resolve()), **_by()}, usability=_usability(s),
+                                      "running": _running.get(d.resolve()), "eta": _running_eta.get(d.resolve()),
+                                      **_by()},
+                   usability=_usability(s),
                    taste=_taste(s, d))
     except Exception:  # the preview must never break the operation itself
         pass
@@ -911,9 +977,7 @@ def check_taste(scene: str | Path, embedder: Any = None) -> dict[str, Any]:
         if embedder is None:
             _event(scene, f"テイストの確認：スキップ（{why}）")
             return {"taste": {"skipped": why}}
-    _running[d.resolve()] = "テイストの確認中（候補を広く検索して画像埋め込み）"
-    _event(scene, "テイストの確認中（候補を広く検索して画像埋め込み）", busy=True)
-    try:
+    with _long_step(scene, "taste", "テイストの確認中（候補を広く検索して画像埋め込み）"):
         pools = _taste_pools(s, d, search=True)
         r = taste.report(s, embedder, cache_only=False, pools=pools)
         added = _add_taste_alternatives(s, r, pools)
@@ -922,8 +986,6 @@ def check_taste(scene: str | Path, embedder: Any = None) -> dict[str, Any]:
 
             s.save(_resolved_path(scene))
             write_html(s, d / "candidates.html")
-    finally:
-        _running.pop(d.resolve(), None)
     n = len(r.get("outliers") or [])
     _event(scene, f"テイストの確認：外れている物 {n} 件" if n else "テイストの確認：外れている物なし",
            (r["outliers"][0]["object"] if n else None), level=None if n else "ok")
@@ -5455,6 +5517,13 @@ print("agentic-sim-world-gen-check:", "error" if "error" in _r else "ok")
 ORBIT_DIR = "check_orbit"  # the settled room shot from all around (NN.jpg), for the preview's viewer
 
 
+def _check_key(draft: bool, gif: bool, orbit: int, mode: str) -> str:
+    """The kind of check run whose times make one estimate: what is done and how Isaac Sim is reached
+    (live: no start-up; worker: started once)."""
+    what = "draft" if draft else "full" + (":gif" if gif else "")
+    return f"check:{what}{':orbit' if orbit else ''}:{mode}"
+
+
 def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gif: bool = False,
                    live: bool = False, orbit: int = 24, draft: bool = False, force: bool = False) -> dict[str, Any]:
     """Open scene.usda in Isaac Sim, run physics, take a screenshot (and record check.gif). orbit > 0: also
@@ -5465,19 +5534,25 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
     live=True: use the Isaac Sim that is already running (python_server on AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE), so the
     scene shows up on its screen and there is no start-up wait; falls back to headless when none is running.
     A scene drawing more than decor.DRAW_BUDGET faces is not opened (status draw_load) unless force."""
-    d = _resolved_path(scene).parent.resolve()
     if not force and (heavy := _draw_view(load(scene))):
         return {"ok": False, "verdict": "failed", "error": "too heavy to open: " + heavy["draw_hint"],
                 "draw_load": heavy["draw_load"],
                 "next": "lighten the scene as draw_hint says, or pass force=true to try anyway"}
     if draft:
         steps, gif = 0, False
-    _running[d] = "Isaac Sim で叩き台の 3D を撮影中（物理なし）…" if draft else "Isaac Sim でチェック中（物理を回してスクショ）…"
-    _event(scene, _running[d], busy=True)
-    try:
+    text = "Isaac Sim で叩き台の 3D を撮影中（物理なし）…" if draft else "Isaac Sim でチェック中（物理を回してスクショ）…"
+    guess = "live" if live and live_available() else "worker" if isaac_worker.enabled() else "headless"
+    with _long_step(scene, _check_key(draft, gif, orbit, guess), text) as step:
         r = _check_in_isaac(scene, steps, timeout_s, gif, live, max(0, int(orbit)))
-    finally:
-        _running.pop(d, None)
+        # remembered under the way it really ran (a live call falls back to headless), without the worker's start;
+        # from this run's result: isaac_worker.last stays from an earlier worker run when this one is live
+        w = r.get("isaac") or {}
+        # the worker failed and it ran one-shot: the time holds the worker's start and a part of the job too
+        fell_back = w.get("mode") == "one-shot" and bool(w.get("why"))
+        w = w if w.get("mode") == "worker" else {}
+        ran = "live" if r.get("mode") == "live" else "worker" if w else "headless"
+        step.update(ok=bool(r.get("ok")) and not fell_back, key=_check_key(draft, gif, orbit, ran),
+                    minus_s=w.get("start_s") or 0)
     if (rep := r.get("report")) is not None:
         from agentic_sim_world_gen.preview.page import mark
 

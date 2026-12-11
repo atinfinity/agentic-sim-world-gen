@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import time
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -163,6 +164,9 @@ table.assume button.send { background:var(--accent); border-color:var(--accent);
 .editable .wg-plan { touch-action:none; user-select:none; -webkit-user-select:none; }
 .editable .wg-obj.edit { cursor:grab; }
 .editable .wg-obj.edit.drag { cursor:grabbing; }
+.eta { margin-left:.6em; }
+/* flagged by the Isaac Sim check: before sel / drag / hit so editing still shows; keeps a layout issue's dashes */
+.wg-obj.chk > polygon { stroke:#8e24aa; stroke-width:3.5; }
 .wg-obj.sel > polygon { stroke:#1565c0; stroke-width:2.5; }
 .wg-obj.drag > polygon { fill-opacity:.55; }
 .wg-obj.good > polygon { fill:#43a047; stroke:#2e7d32; }
@@ -667,12 +671,19 @@ const morph = (a, b) => {
   });
   for (let i = bc.length; i < ac.length; i++) ac[i].remove();
 };
+const clock = {skew: 0};  // browser clock minus the server's, from the polls' HTTP Date (1 s steps)
+const skew = r => {
+  const d = Date.parse(r.headers.get("Date") || "");
+  const s = Math.round((Date.now() - d) / 1000);
+  if (!isNaN(d)) clock.skew = Math.abs(s) >= 2 ? s : 0;  // the same machine: no jitter
+};
 const update = async () => {
   const r = await fetch("preview.html?t=" + Date.now(), {cache: "no-store"});
   const doc = new DOMParser().parseFromString(await r.text(), "text/html");
   const before = document.body.dataset.focus;
   document.title = doc.title;
   morph(document.body, doc.body);
+  tick();  // the fresh page's clock is empty
   applyOpen();
   wire();
   const focus = document.body.dataset.focus;
@@ -684,6 +695,7 @@ if (location.protocol.startsWith("http")) {
     if (ed.drag || ed.pending || fbForm()) { setTimeout(poll, 300); return; }  // an edit in progress: update after it
     try {
       const r = await fetch("preview.json?t=" + Date.now(), {cache: "no-store"});
+      skew(r);
       if ((await r.json()).v !== document.body.dataset.v) {
         try { await update(); } catch (e) { location.reload(); return; }
       }
@@ -694,6 +706,18 @@ if (location.protocol.startsWith("http")) {
 } else {
   document.getElementById("live").textContent = "自動更新なし（agentic-sim-world-gen preview --open か MCP の open_preview で開くと追従します）";
 }
+// a long step's elapsed time and the estimate from the runs before. `since` is the server's clock: the
+// page may be on another machine (ssh -L), so its offset comes from the HTTP Date of the polls.
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const tick = () => document.querySelectorAll(".eta").forEach(e => {
+  if (!location.protocol.startsWith("http")) { e.textContent = ""; return; }  // a file: nothing runs any more
+  const t = Math.max(0, Date.now() / 1000 - clock.skew - Number(e.dataset.since)), x = Number(e.dataset.expect || 0);
+  if (t > Math.max(3 * x, 3600)) { e.textContent = "elapsed " + mmss(t) + " (it may have stalled)"; return; }
+  e.textContent = "elapsed " + mmss(t) + (!x ? "" : t < x ? ` (about ${mmss(x)} last time, about ${mmss(x - t)} left)`
+                                              : ` (about ${mmss(x)} last time, taking longer than that)`);
+});
+tick();
+setInterval(tick, 1000);
 """
 
 
@@ -854,6 +878,46 @@ def obj_name(scene: ResolvedScene, o) -> str:
 
 def _names(scene: ResolvedScene) -> dict[str, str]:
     return {o.id: obj_name(scene, o) for o in scene.spec.objects}
+
+
+def _eta(eta: dict[str, Any] | None) -> str:
+    """The elapsed time of a long step and the time the same kind took before; the page's script counts."""
+    if not eta or not isinstance(eta.get("since"), (int, float)):
+        return ""
+    exp = eta.get("expect_s")
+    exp_attr = f" data-expect='{float(exp):.0f}'" if isinstance(exp, (int, float)) and exp > 0 else ""
+    return f"<span class='muted eta' data-since='{float(eta['since']):.3f}'{exp_attr}></span>"
+
+
+def check_marks(st: dict[str, Any]) -> dict[str, list[str]]:
+    """Object id -> the problems the last Isaac Sim check found on it, for the top view; only while the
+    check is current and failed."""
+    r = st.get("report")
+    if not r or st.get("check") != "ng":
+        return {}
+    out: dict[str, list[str]] = {}
+    for k, label in PHYSICS_KINDS:
+        for n in r.get(k) or []:
+            n = str(n or "")
+            if n and not n.startswith("/") and n != "?":  # a full path: a wall, the floor (no object to outline)
+                out.setdefault(n.split("/")[0], []).append(label)
+    return {k: list(dict.fromkeys(v)) for k, v in out.items()}
+
+
+def mark_svg(svg: str, marks: dict[str, list[str]]) -> str:
+    """The top view with the objects of `check_marks` outlined (class `chk`) and their problems as a tooltip."""
+    if not marks:
+        return svg
+
+    def sub(m: re.Match) -> str:
+        oid = re.search(r' data-id="([^"]*)"', m.group(2))
+        why = marks.get(unescape(oid.group(1))) if oid else None
+        if why is None:
+            return m.group(0)
+        tip = escape("Isaac Sim check: " + ", ".join(why))
+        return f'{m.group(1)} chk" data-check="{tip}"{m.group(2)}><title>{tip}</title>'
+
+    return re.sub(r'(<g class="wg-obj[^"]*)"([^>]*)>', sub, svg)
 
 
 def _physics_lines(scene: ResolvedScene, st: dict[str, Any]) -> list[str]:
@@ -1308,8 +1372,11 @@ def render(scene: ResolvedScene, d: Path, issues: list[dict[str, Any]], event: d
     when = time.strftime("%H:%M:%S", time.localtime(event.get("t", time.time())))
     spin = "<span class='spin'></span>" if event.get("busy") else ""
     running = event.get("running")
-    also = (f"<div class='now-line'><span class='spin'></span><span>{escape(running)}</span></div>"
+    eta = _eta(event.get("eta")) if running else ""
+    also = (f"<div class='now-line'><span class='spin'></span><span>{escape(running)}</span>{eta}</div>"
             if running and running != event.get("text") else "")
+    if also:
+        eta = ""  # on the running step's own line
     phys = _physics_lines(scene, st)
     if issues or phys:
         iss = "<ul class='issues'>" + "".join(_issue_line(scene, i) for i in issues) + "".join(phys) + "</ul>"
@@ -1318,7 +1385,7 @@ def render(scene: ResolvedScene, d: Path, issues: list[dict[str, Any]], event: d
     usd_note = {"none": "", "ok": "<span class='badge ok'>scene.usda 最新</span>",
                 "stale": "<span class='badge warn'>scene.usda は古い（compose_scene で更新）</span>"}[st["usd"]]
     try:
-        svg = (d / "layout.svg").read_text(encoding="utf-8")
+        svg = mark_svg((d / "layout.svg").read_text(encoding="utf-8"), check_marks(st))
     except OSError:
         svg = "<div class='muted'>layout.svg なし</div>"
     room_only = (" <span class='tools' style='display:inline-flex;margin:0'><button id='room-only' type='button'>敷地まで表示</button></span>"
@@ -1333,7 +1400,7 @@ def render(scene: ResolvedScene, d: Path, issues: list[dict[str, Any]], event: d
         f"<header><h1>{escape(scene.spec.name)} <span class='muted'>{escape(size)} · {len(scene.placements)} 物体</span></h1>",
         _steps(st, bool(scene.placements)),
         f"<div class='now-line{_LEVEL_CLASS.get(event.get('level'), '')}'>{spin}{_level_badge(event.get('level'))}"
-        f"<span>{escape(event.get('text') or '')}</span>"
+        f"<span>{escape(event.get('text') or '')}</span>{eta}"
         f"<span class='muted'>{when}</span>{undo}<span class='muted' id='live'></span></div>{also}{_changes(event)}</header>",
         _options(d),
         _requests(scene),
