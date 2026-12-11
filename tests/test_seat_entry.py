@@ -152,3 +152,23 @@ def chair_and_table(gap, seat=True):
 def test_chair_far_with_seat(tmp_path, gap, actors, seat, reported):
     st = make(tmp_path, chair_and_table(gap, seat=seat), actors=actors)
     assert bool([i for i in st["usability"] if i["kind"] == "chair_far"]) == reported, st["usability"]
+
+
+DOORWAY = {"id": "door", "kind": "door", "wall": "north", "offset": 3.5, "width": 1.0, "height": 2.0}
+
+
+def doorway_scene(tmp_path, x):
+    # chair front edge y=7.25+0.25 -> 0.5 m from the north wall (8.0); the doorway spans x 3..4 (offset = centre, from west)
+    spec = {"name": "t", "actors": True, "room": {"width": 8.0, "depth": 8.0, "height": 2.6, "openings": [DOORWAY]},
+            "objects": [facing_north({"id": "chair", "query": "chair", "position": [x, 7.25], "seat": {}})]}
+    return service.create_scene(spec, tmp_path / "t")
+
+
+def test_doorway_ahead_not_a_wall(tmp_path):
+    st = doorway_scene(tmp_path, 3.5)
+    assert not [i for i in seats(st, "seat_entry_gap") if "north" in i["detail"]], st["usability"]
+
+
+def test_wall_piece_beside_doorway_still_counts(tmp_path):
+    st = doorway_scene(tmp_path, 5.5)
+    assert any("north" in i["detail"] for i in seats(st, "seat_entry_gap")), st["usability"]

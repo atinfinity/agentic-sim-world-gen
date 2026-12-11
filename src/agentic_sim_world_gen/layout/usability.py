@@ -295,7 +295,9 @@ def _seats(scene: ResolvedScene, geom, units: list[_Unit]) -> list[Issue]:
     def solid(u: _Unit) -> bool:  # what a walking person bumps into (BODY height band)
         return u.z < BODY[1] and u.top > BODY[0]
 
-    walls = [(w.id, w.rect(0.0, w.length, -w.thickness / 2, w.thickness / 2)) for w in geom.walls]
+    # the solid parts of each wall (as the room shape is built): a doorway or window gap does not block
+    walls = [(w.id, w.rect(u0, u1, -w.thickness / 2, w.thickness / 2)) for w in geom.walls
+             for u0, u1, z0, z1, _ in w.pieces() if z0 < BODY[1] and z1 > BODY[0]]
     out = []
     for s in units:
         if s.o.seat is None:
