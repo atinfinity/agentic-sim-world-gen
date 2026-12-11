@@ -114,6 +114,24 @@ def test_empty_listing_is_not_no_report(tmp_path):
     assert started(cmds) == [] and rep["seats"] == []
 
 
+def test_empty_listing_without_a_child_message_gets_the_default(tmp_path):
+    r, rep, cmds = run_parent(tmp_path, {"list": {"seat_ids": []}, "list_rc": 1, "seats": {}})
+    assert r.returncode == 1
+    assert rep["errors"] == ["no seats found"]
+    assert started(cmds) == []
+
+
+def test_seat_is_named_when_the_listing_is_empty(tmp_path):
+    msg = "no seats found (spec needs `actors` and objects with `seat`)"
+    r, rep, cmds = run_parent(tmp_path, {"list": {"seat_ids": [], "error": msg}, "list_rc": 1, "seats": {}},
+                              "--seat", "x", "--seat", "x", "--seat", "y")
+    assert r.returncode == 1
+    assert rep["errors"][0] == msg and len(rep["errors"]) == 3  # a repeated name is said once
+    assert "'x'" in rep["errors"][1] and "'y'" in rep["errors"][2]
+    assert all("no seats" in e for e in rep["errors"][1:])
+    assert started(cmds) == []
+
+
 def test_listing_without_a_report_says_no_report(tmp_path):
     r, rep, cmds = run_parent(tmp_path, {"list": None, "list_rc": 3, "seats": {}})
     assert r.returncode == 1

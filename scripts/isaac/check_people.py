@@ -149,6 +149,7 @@ if not args.together and not args.one_seat and not args.list_seats:
         report["errors"] = [f"seat listing failed (exit {rc}): {lst.get('error', 'no seat_ids in the report')}"]
     elif not lst["seat_ids"]:
         report["errors"] = [lst.get("error", "no seats found")]
+        report["errors"] += [f"unknown seat id {x!r} (the scene has no seats)" for x in dict.fromkeys(args.seat or [])]
     else:
         ids = lst["seat_ids"]
         if args.seat:
