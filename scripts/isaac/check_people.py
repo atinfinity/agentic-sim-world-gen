@@ -47,6 +47,8 @@ ap.add_argument("--shot", help="internal: at the end of the run take a still of 
 ap.add_argument("--record", help="internal: A:B, with --one-seat and --record-dir: save the viewport of frames A..B "
                 "(indices into the seat's track) as png files")
 ap.add_argument("--record-dir", help="internal: where --record writes 00000.png ...")
+ap.add_argument("--child-timeout", type=float, default=900.0, help="[s] a child process (one seat, or the seat listing) "
+                "running longer than this is stopped and reported as an error; the next seat goes on")
 ap.add_argument("--slide-speed", type=float)
 ap.add_argument("--jump-lateral", type=float)
 ap.add_argument("--furniture-move", type=float)
@@ -114,7 +116,11 @@ def run_child(*extra: str) -> tuple[int, dict | None]:
     """Run this script as a child process (own Isaac Sim) and return (exit code, its JSON report or None)."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "r.json"
-        rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), args.usd, "--report", str(out), *extra]).returncode
+        try:
+            rc = subprocess.run([sys.executable, str(Path(__file__).resolve()), args.usd, "--report", str(out), *extra],
+                                timeout=args.child_timeout).returncode
+        except subprocess.TimeoutExpired:  # run() has killed the child; an error report takes the usual error path
+            return 124, {"error": f"timed out after {args.child_timeout:g} s", "seats": []}
         return rc, (json.loads(out.read_text()) if out.exists() else None)
 
 
