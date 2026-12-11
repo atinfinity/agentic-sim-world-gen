@@ -138,15 +138,26 @@ if not args.together and not args.one_seat and not args.list_seats:
     import subprocess
     import tempfile
     report = {"usd": args.usd, "seats": []}
-    ids = args.seat
-    if not ids or args.viz in ("auto", "plot"):  # the plot wants the scene: ask the listing child for it too
-        rc, lst = run_child("--list-seats", *(["--scene"] if args.viz in ("auto", "plot") else []))
-        ids = ids or (lst or {}).get("seat_ids")
-        if not ids:
-            report["errors"] = [f"seat listing failed (exit {rc}): {(lst or {}).get('error', 'no report')}"]
-        for k in ("scene", "scene_error"):
-            if k in (lst or {}):
-                report[k] = lst[k]
+    # always ask the listing child (also with --seat): the names given are checked against what the scene has, and
+    # the plot wants the scene too
+    rc, lst = run_child("--list-seats", *(["--scene"] if args.viz in ("auto", "plot") else []))
+    ids = []
+    if lst is None:
+        report["errors"] = [f"seat listing failed (exit {rc}): no report"]
+    elif "seat_ids" not in lst:
+        report["errors"] = [f"seat listing failed (exit {rc}): {lst.get('error', 'no seat_ids in the report')}"]
+    elif not lst["seat_ids"]:
+        report["errors"] = [lst.get("error", "no seats found")]
+    else:
+        ids = lst["seat_ids"]
+        if args.seat:
+            unknown = [x for x in dict.fromkeys(args.seat) if x not in ids]
+            if unknown:
+                report["errors"] = [f"unknown seat id {x!r} (the scene has: {', '.join(ids)})" for x in unknown]
+            ids = [x for x in dict.fromkeys(args.seat) if x in ids]
+    for k in ("scene", "scene_error"):
+        if k in (lst or {}):
+            report[k] = lst[k]
     opts = ["--seconds", str(args.seconds), "--after-sit", str(args.after_sit), "--settle", str(args.settle),
             "--sit-radius", str(args.sit_radius)]
     for flag, val in (("--spawn", args.spawn), ("--slide-speed", args.slide_speed),
@@ -155,7 +166,7 @@ if not args.together and not args.one_seat and not args.list_seats:
         if val is not None:
             opts += [flag, str(val)]
     written = []  # the shot files the children took
-    for sid in ids or []:
+    for sid in ids:
         shot = Path(viz_dir) / f"shot_{sid}.png" if args.viz in ("auto", "shot") else None
         if shot:
             shot.unlink(missing_ok=True)
@@ -313,6 +324,8 @@ if args.list_seats:
             report["scene"] = scene_of(seats)
         except Exception as e:
             report["scene_error"] = f"{type(e).__name__}: {e}"
+    if not seats:
+        report["error"] = "no seats found (spec needs `actors` and objects with `seat`)"
     finish(0 if seats else 1)
 if not seats:
     report["error"] = "no seats found (spec needs `actors` and objects with `seat`)"

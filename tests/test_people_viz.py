@@ -264,6 +264,9 @@ def fake_run(cmd, *a, **kw):  # stands in for the Isaac Sim child; ffmpeg is the
     if cmd[0] == "ffmpeg":
         return real_run(cmd, *a, **kw)
     out = Path(cmd[cmd.index("--report") + 1])
+    if "--list-seats" in cmd:
+        out.write_text(json.dumps({"seat_ids": [ROW["seat"]], "seats": []}))
+        return subprocess.CompletedProcess(cmd, 0)
     out.write_text(json.dumps({"seats": [ROW], "fps": 24.0, "spawn": [0.0, 0.0]}))
     if "--record-dir" in cmd:
         d = Path(cmd[cmd.index("--record-dir") + 1])
