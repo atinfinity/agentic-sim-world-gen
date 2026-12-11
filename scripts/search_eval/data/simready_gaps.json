@@ -72,7 +72,7 @@
       "status": "absent",
       "filled_by": null,
       "match": "partition",
-      "note": "No partition panel or wall; SimReady has only a folding screen and a desk divider screen, which are stand-ins."
+      "note": "No partition panel or wall; SimReady has only a folding screen and a desk divider screen, which are stand-ins; Isaac has only hospital privacy screens (sm_screen_hospital_*), also stand-ins."
     },
     {
       "query": "blackboard",
