@@ -1,0 +1,402 @@
+{
+ "name": "apparel_store",
+ "room": {
+  "place": "apparel_store",
+  "width": 15,
+  "depth": 10,
+  "height": 3.0,
+  "wall_thickness": 0.12,
+  "floor": "wood_light",
+  "walls": "paint_white",
+  "lighting": "office",
+  "light_kelvin": 4000,
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 7.5,
+    "width": 1.8,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "window_w",
+    "kind": "window",
+    "wall": "south",
+    "offset": 3.2,
+    "width": 3.6,
+    "sill": 0.3,
+    "height": 2.2
+   },
+   {
+    "id": "window_e",
+    "kind": "window",
+    "wall": "south",
+    "offset": 11.8,
+    "width": 3.6,
+    "sill": 0.3,
+    "height": 2.2
+   },
+   {
+    "id": "backyard",
+    "kind": "door",
+    "wall": "north",
+    "offset": 0.8,
+    "width": 0.9,
+    "height": 2.04
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "fitting",
+   "query": "fitting room",
+   "alt_queries": [
+    "changing room booth"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.84
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "mirror",
+   "query": "full length mirror",
+   "alt_queries": [
+    "standing mirror"
+   ],
+   "layout": {
+    "next_to": "fitting",
+    "side": "right"
+   }
+  },
+  {
+   "id": "wall_shelf",
+   "query": "folded wall shelf",
+   "alt_queries": [
+    "apparel wall shelving"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.4
+   },
+   "array": {
+    "count": 4,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "coats",
+   "query": "garment rack with hanging coats",
+   "alt_queries": [
+    "coat hanger rack outerwear"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.62
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.3
+   }
+  },
+  {
+   "id": "shoes",
+   "query": "shoe wall shelf",
+   "alt_queries": [
+    "shoe display shelf"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.18
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "pants",
+   "query": "garment rack with hanging pants",
+   "alt_queries": [
+    "pants hanger rack trousers"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.6
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.3
+   }
+  },
+  {
+   "id": "shirts",
+   "query": "garment rack",
+   "alt_queries": [
+    "shirt hanger rack"
+   ],
+   "position": [
+    7.5,
+    6.0
+   ],
+   "facing_deg": 270,
+   "array": {
+    "count": 3,
+    "rows": 2,
+    "spacing": 0.5,
+    "aisle": 1.2
+   }
+  },
+  {
+   "query": "garment rack",
+   "alt_queries": [
+    "shirt hanger rack"
+   ],
+   "facing_deg": 270,
+   "id": "shirts_w",
+   "array": {
+    "count": 1,
+    "rows": 2,
+    "spacing": 0.5,
+    "aisle": 1.2
+   },
+   "position": [
+    3.1,
+    6.0
+   ]
+  },
+  {
+   "query": "garment rack",
+   "alt_queries": [
+    "shirt hanger rack"
+   ],
+   "facing_deg": 270,
+   "id": "shirts_e",
+   "array": {
+    "count": 1,
+    "rows": 2,
+    "spacing": 0.5,
+    "aisle": 1.2
+   },
+   "position": [
+    11.9,
+    6.0
+   ]
+  },
+  {
+   "id": "table_w",
+   "query": "folded display table",
+   "alt_queries": [
+    "apparel display table"
+   ],
+   "position": [
+    4.2,
+    3.4
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "table_e",
+   "query": "folded display table",
+   "alt_queries": [
+    "apparel display table"
+   ],
+   "position": [
+    10.8,
+    3.4
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "table_sw",
+   "query": "folded display table",
+   "alt_queries": [
+    "apparel display table"
+   ],
+   "position": [
+    2.2,
+    1.9
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "mannequin_w",
+   "query": "standing mannequin",
+   "alt_queries": [
+    "display mannequin"
+   ],
+   "position": [
+    5.6,
+    1.4
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "mannequin_e",
+   "query": "standing mannequin",
+   "alt_queries": [
+    "display mannequin"
+   ],
+   "position": [
+    9.4,
+    1.4
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "register",
+   "query": "checkout counter",
+   "alt_queries": [
+    "cashier counter"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.2,
+    "gap": 0.9
+   }
+  },
+  {
+   "id": "sign",
+   "query": "apparel section sign",
+   "alt_queries": [
+    "hanging section sign clothing"
+   ],
+   "position": [
+    7.5,
+    6.0
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "entrance_mat",
+   "query": "entrance mat",
+   "alt_queries": [
+    "door mat"
+   ],
+   "position": [
+    7.5,
+    0.5
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "trash",
+   "query": "trash station",
+   "alt_queries": [
+    "waste bin"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.04
+   }
+  },
+  {
+   "id": "wall_tshirts",
+   "query": "folded t-shirt stack",
+   "alt_queries": [
+    "stack of folded shirts"
+   ],
+   "fill": {
+    "on": "wall_shelf",
+    "levels": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "rows": 1,
+    "gap": 0.05
+   }
+  },
+  {
+   "id": "w_jeans",
+   "query": "folded jeans stack",
+   "alt_queries": [
+    "stack of folded denim"
+   ],
+   "fill": {
+    "on": "table_w",
+    "levels": [
+     0,
+     1
+    ],
+    "gap": 0.05,
+    "rows": 2
+   }
+  },
+  {
+   "id": "e_tshirts",
+   "query": "folded t-shirt",
+   "alt_queries": [
+    "folded shirt"
+   ],
+   "fill": {
+    "on": "table_e",
+    "levels": [
+     0,
+     1
+    ],
+    "gap": 0.05,
+    "rows": 2
+   }
+  },
+  {
+   "id": "shoe_boxes",
+   "query": "shoe box",
+   "alt_queries": [
+    "sneaker box"
+   ],
+   "fill": {
+    "on": "shoes",
+    "levels": [
+     0,
+     1
+    ],
+    "rows": 1,
+    "gap": 0.04
+   }
+  },
+  {
+   "id": "sneakers",
+   "query": "sneaker",
+   "alt_queries": [
+    "running shoe"
+   ],
+   "fill": {
+    "on": "shoes",
+    "levels": [
+     2,
+     3,
+     4
+    ],
+    "rows": 1,
+    "gap": 0.06
+   }
+  },
+  {
+   "id": "sw_tshirts",
+   "query": "folded t-shirt",
+   "alt_queries": [
+    "folded shirt"
+   ],
+   "fill": {
+    "on": "table_sw",
+    "levels": [
+     0,
+     1
+    ],
+    "gap": 0.05,
+    "rows": 2
+   }
+  }
+ ]
+}

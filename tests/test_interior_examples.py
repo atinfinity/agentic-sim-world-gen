@@ -1,4 +1,4 @@
-"""The interior-finish example: office_interior.json."""
+"""The interior-finish examples: office_interior.json and washoku.json."""
 
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ def _spec(name):
     return SceneSpec.model_validate(json.loads((EXAMPLES / name).read_text()))
 
 
-@pytest.mark.parametrize("name", ["office_interior.json"])
+@pytest.mark.parametrize("name", ["office_interior.json", "washoku.json"])
 def test_ceiling_equipment_between_the_lights(name):
     spec = _spec(name)
     room = spec.room
@@ -36,7 +36,7 @@ def test_ceiling_equipment_between_the_lights(name):
     assert found == CEILING
 
 
-@pytest.mark.parametrize("name", ["office_interior.json"])
+@pytest.mark.parametrize("name", ["office_interior.json", "washoku.json"])
 def test_wall_pieces(name):
     spec = _spec(name)
     for o in spec.objects:
@@ -58,3 +58,15 @@ def test_office_interior():
     rack = next(o for o in spec.objects if o.id == "rack")
     assert rack.layout.on == "raised0"  # the rack stands on the raised floor
 
+
+
+def test_washoku():
+    spec = _spec("washoku.json")
+    assert spec.room.place == "restaurant"
+    by_id = {o.id: o for o in spec.objects}
+    for k in (1, 2, 3):  # a low table and two cushions on each raised tatami platform
+        assert by_id[f"zataku{k}"].layout.on == f"koagari{k}"
+        assert by_id[f"zabuton{k}w"].layout.on == by_id[f"zabuton{k}e"].layout.on == f"koagari{k}"
+    assert by_id["tsuitate1"].layout.on == "koagari1" and by_id["genkan_step"].query == "entrance step"
+    assert sum(o.query == "tatami mat" for o in spec.objects) == 4
+    assert by_id["zataku4"].layout.on == "tatami0"

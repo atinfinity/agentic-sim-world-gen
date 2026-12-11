@@ -1,0 +1,580 @@
+{
+ "name": "supermarket",
+ "room": {
+  "place": "supermarket",
+  "width": 14,
+  "depth": 10,
+  "height": 3.0,
+  "wall_thickness": 0.15,
+  "floor": "tile_white",
+  "walls": "paint_white",
+  "lighting": "office",
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 11.4,
+    "width": 1.8,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "backyard",
+    "kind": "door",
+    "wall": "north",
+    "offset": 12.4,
+    "width": 1.0,
+    "height": 2.1
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "counter",
+   "query": "serve over counter meat case",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.2
+   },
+   "array": {
+    "count": 3,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "freezer",
+   "query": "glass door freezer",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.72
+   }
+  },
+  {
+   "id": "deli",
+   "query": "deli case hot food case",
+   "layout": {
+    "against_wall": "west",
+    "along": 0.68
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "tiered",
+   "query": "tiered produce stand",
+   "position": [
+    3.6,
+    6.4
+   ],
+   "facing_deg": 270,
+   "array": {
+    "count": 2,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "flat",
+   "query": "produce display table",
+   "position": [
+    6.4,
+    6.4
+   ],
+   "facing_deg": 270,
+   "array": {
+    "count": 2,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "banana_stand",
+   "query": "banana hanger",
+   "position": [
+    8.4,
+    6.4
+   ]
+  },
+  {
+   "id": "island",
+   "query": "island chest freezer",
+   "position": [
+    10.6,
+    6.4
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "endcap",
+   "query": "endcap promo display table",
+   "position": [
+    12.8,
+    6.4
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "grocery",
+   "query": "gondola shelf",
+   "position": [
+    3.0,
+    3.6
+   ],
+   "array": {
+    "count": 2,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "g_ramen",
+   "query": "boxed food",
+   "label": "Instant ramen (boxed food as a stand-in)",
+   "fill": {
+    "on": "grocery",
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "g_cupnoodle",
+   "query": "cup noodle",
+   "fill": {
+    "on": "grocery",
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "g_candy",
+   "query": "candy bag",
+   "fill": {
+    "on": "grocery",
+    "units": [
+     "r1c0",
+     "r1c1"
+    ],
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "g_chips",
+   "query": "potato chips",
+   "fill": {
+    "on": "grocery",
+    "units": [
+     "r1c0",
+     "r1c1"
+    ],
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "wagon",
+   "query": "promo wagon bargain bin",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.48
+   }
+  },
+  {
+   "id": "sample",
+   "query": "food sampling table",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.32
+   }
+  },
+  {
+   "id": "lane1",
+   "query": "checkout lane conveyor belt",
+   "position": [
+    6.0,
+    3.0
+   ],
+   "yaw_deg": 90
+  },
+  {
+   "id": "lane2",
+   "query": "checkout lane conveyor belt",
+   "position": [
+    7.6,
+    3.0
+   ],
+   "yaw_deg": 90
+  },
+  {
+   "id": "lane3",
+   "query": "checkout lane conveyor belt",
+   "position": [
+    9.2,
+    3.0
+   ],
+   "yaw_deg": 90
+  },
+  {
+   "id": "sacker",
+   "query": "bagging table packing table",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.38
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.3
+   }
+  },
+  {
+   "id": "carts",
+   "query": "shopping cart corral",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.12
+   }
+  },
+  {
+   "id": "sign_produce",
+   "query": "produce section sign",
+   "position": [
+    5.0,
+    6.4
+   ],
+   "layout": {
+    "ceiling": true,
+    "facing": "south"
+   }
+  },
+  {
+   "id": "sign_meat",
+   "query": "meat section sign",
+   "position": [
+    2.0,
+    8.2
+   ],
+   "layout": {
+    "ceiling": true,
+    "facing": "south"
+   }
+  },
+  {
+   "id": "sign_fish",
+   "query": "fish seafood section sign",
+   "position": [
+    5.2,
+    8.2
+   ],
+   "layout": {
+    "ceiling": true,
+    "facing": "south"
+   }
+  },
+  {
+   "id": "sign_deli",
+   "query": "deli section sign",
+   "position": [
+    1.6,
+    6.0
+   ],
+   "layout": {
+    "ceiling": true,
+    "facing": "east"
+   }
+  },
+  {
+   "id": "tomato",
+   "query": "tomatoes in tray",
+   "fill": {
+    "on": "tiered",
+    "units": [
+     "r0c0"
+    ],
+    "span": [
+     0,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": "strawberry",
+   "query": "strawberry pack",
+   "fill": {
+    "on": "tiered",
+    "units": [
+     "r0c0"
+    ],
+    "span": [
+     0.5,
+     1
+    ]
+   }
+  },
+  {
+   "id": "mikan",
+   "query": "mandarin oranges in net bag",
+   "fill": {
+    "on": "tiered",
+    "units": [
+     "r0c1"
+    ],
+    "span": [
+     0,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": "cucumber",
+   "query": "cucumbers in bag",
+   "fill": {
+    "on": "tiered",
+    "units": [
+     "r0c1"
+    ],
+    "span": [
+     0.5,
+     1
+    ]
+   }
+  },
+  {
+   "id": "cabbage",
+   "query": "whole cabbage",
+   "fill": {
+    "on": "flat",
+    "units": [
+     "r0c0"
+    ],
+    "span": [
+     0,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": "lettuce",
+   "query": "iceberg lettuce",
+   "fill": {
+    "on": "flat",
+    "units": [
+     "r0c0"
+    ],
+    "span": [
+     0.5,
+     1
+    ]
+   }
+  },
+  {
+   "id": "onion",
+   "query": "onions in bag",
+   "fill": {
+    "on": "flat",
+    "units": [
+     "r0c1"
+    ],
+    "span": [
+     0,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": "carrot",
+   "query": "carrots in bag",
+   "fill": {
+    "on": "flat",
+    "units": [
+     "r0c1"
+    ],
+    "span": [
+     0.5,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pork",
+   "query": "sliced pork meat tray pack",
+   "fill": {
+    "on": "counter",
+    "units": [
+     "r0c0"
+    ],
+    "span": [
+     0,
+     0.5
+    ],
+    "levels": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "chicken",
+   "query": "chicken thigh meat tray pack",
+   "fill": {
+    "on": "counter",
+    "units": [
+     "r0c0"
+    ],
+    "span": [
+     0.5,
+     1
+    ],
+    "levels": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "mince",
+   "query": "ground meat tray pack",
+   "fill": {
+    "on": "counter",
+    "units": [
+     "r0c1"
+    ],
+    "levels": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "salmon",
+   "query": "salmon fillet fish tray pack",
+   "fill": {
+    "on": "counter",
+    "units": [
+     "r0c2"
+    ],
+    "span": [
+     0,
+     0.5
+    ],
+    "levels": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "sashimi",
+   "query": "assorted sashimi",
+   "fill": {
+    "on": "counter",
+    "units": [
+     "r0c2"
+    ],
+    "span": [
+     0.5,
+     1
+    ],
+    "levels": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "bento",
+   "query": "karaage bento lunch box",
+   "fill": {
+    "on": "deli",
+    "units": [
+     "r0c0"
+    ]
+   }
+  },
+  {
+   "id": "sushi",
+   "query": "nigiri sushi pack",
+   "fill": {
+    "on": "deli",
+    "units": [
+     "r0c1"
+    ],
+    "span": [
+     0,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": "fried",
+   "query": "fried food deli pack",
+   "fill": {
+    "on": "deli",
+    "units": [
+     "r0c1"
+    ],
+    "span": [
+     0.5,
+     1
+    ]
+   }
+  },
+  {
+   "id": "gyoza",
+   "query": "frozen gyoza bag",
+   "fill": {
+    "on": "freezer",
+    "span": [
+     0,
+     0.5
+    ]
+   }
+  },
+  {
+   "id": "fried_rice",
+   "query": "frozen fried rice bag",
+   "fill": {
+    "on": "freezer",
+    "span": [
+     0.5,
+     1
+    ]
+   }
+  },
+  {
+   "id": "ice_cream",
+   "query": "ice cream cup",
+   "fill": {
+    "on": "island"
+   }
+  },
+  {
+   "id": "water",
+   "query": "case of water",
+   "fill": {
+    "on": "endcap"
+   }
+  },
+  {
+   "id": "eggs",
+   "query": "egg carton",
+   "fill": {
+    "on": "wagon"
+   }
+  }
+ ]
+}

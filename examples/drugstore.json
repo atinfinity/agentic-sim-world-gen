@@ -1,0 +1,801 @@
+{
+ "name": "drugstore",
+ "room": {
+  "place": "drugstore",
+  "width": 18,
+  "depth": 12,
+  "height": 3.0,
+  "wall_thickness": 0.15,
+  "floor": "tile_white",
+  "walls": "paint_white",
+  "lighting": "office",
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 15.0,
+    "width": 1.8,
+    "style": "auto_sliding"
+   },
+   {
+    "id": "backyard",
+    "kind": "door",
+    "wall": "north",
+    "offset": 16.9,
+    "width": 0.9,
+    "height": 2.04
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "cooler",
+   "query": "reach-in cooler",
+   "alt_queries": [
+    "beverage cooler"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.0238
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.05
+   }
+  },
+  {
+   "id": "tea",
+   "query": "green tea pet 600ml",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c0"
+    ],
+    "levels": [
+     0,
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "water",
+   "query": "mineral water 550ml",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c0"
+    ],
+    "levels": [
+     3,
+     4
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "nutrition",
+   "query": "nutrition drink bottle",
+   "alt_queries": [
+    "energy drink"
+   ],
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c1"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "sports",
+   "query": "sports drink",
+   "fill": {
+    "on": "cooler",
+    "units": [
+     "r0c1"
+    ],
+    "levels": [
+     3,
+     4
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "wall_daily",
+   "query": "daily goods shelf",
+   "alt_queries": [
+    "gondola shelf daily goods"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.3056
+   },
+   "array": {
+    "count": 4,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "wall_shampoo",
+   "query": "shampoo pump bottle",
+   "fill": {
+    "on": "wall_daily",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "wall_detergent",
+   "query": "laundry detergent refill",
+   "fill": {
+    "on": "wall_daily",
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "wall_mouthwash",
+   "query": "mouthwash bottle",
+   "fill": {
+    "on": "wall_daily",
+    "levels": [
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "locked_case",
+   "query": "locked medicine glass case",
+   "alt_queries": [
+    "first class drug locked showcase"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.5556
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "locked_meds",
+   "query": "cold medicine box",
+   "fill": {
+    "on": "locked_case",
+    "levels": [
+     1,
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "pharmacy",
+   "query": "dispensing counter",
+   "alt_queries": [
+    "pharmacy prescription counter"
+   ],
+   "layout": {
+    "against_wall": "north",
+    "along": 0.7469,
+    "gap": 1.0
+   }
+  },
+  {
+   "id": "rx_sign",
+   "query": "prescription sign hanging",
+   "position": [
+    13.0,
+    9.6
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "bench",
+   "query": "waiting bench",
+   "alt_queries": [
+    "waiting room bench 3 seat"
+   ],
+   "position": [
+    13.0,
+    7.9
+   ],
+   "facing_deg": 90
+  },
+  {
+   "id": "baby_shelf",
+   "query": "baby care shelf",
+   "alt_queries": [
+    "baby products shelf"
+   ],
+   "layout": {
+    "against_wall": "west",
+    "along": 0.5
+   },
+   "array": {
+    "count": 5,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "baby_formula",
+   "query": "formula milk can",
+   "fill": {
+    "on": "baby_shelf",
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "baby_wipes",
+   "query": "baby wipes 3pack",
+   "fill": {
+    "on": "baby_shelf",
+    "units": [
+     "r0c3",
+     "r0c4"
+    ],
+    "levels": [
+     1
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "baby_diapers",
+   "query": "baby diaper pack",
+   "fill": {
+    "on": "baby_shelf",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "diaper_stack",
+   "query": "diaper stack platform",
+   "alt_queries": [
+    "bulk display platform"
+   ],
+   "position": [
+    1.25,
+    2.0
+   ],
+   "facing_deg": 0
+  },
+  {
+   "id": "diaper_stack_goods",
+   "query": "adult diaper pack",
+   "fill": {
+    "on": "diaper_stack",
+    "levels": [
+     0
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "island_a",
+   "query": "daily goods shelf",
+   "position": [
+    2.75,
+    6.5
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 6,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_b",
+   "query": "daily goods shelf",
+   "position": [
+    5.35,
+    6.5
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 6,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "island_c",
+   "query": "daily goods shelf",
+   "position": [
+    7.95,
+    6.5
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 6,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "a_tissue",
+   "query": "box tissue",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     2
+    ],
+    "rows": 2
+   }
+  },
+  {
+   "id": "a_toilet",
+   "query": "toilet paper 12 roll",
+   "fill": {
+    "on": "island_a",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "b_soap",
+   "query": "hand soap pump",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     1
+    ],
+    "rows": 1,
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4",
+     "r0c5"
+    ]
+   }
+  },
+  {
+   "id": "b_toothpaste",
+   "query": "toothpaste box",
+   "fill": {
+    "on": "island_b",
+    "levels": [
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "c_supplement",
+   "query": "supplement bottle",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     1
+    ],
+    "rows": 1,
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4",
+     "r0c5"
+    ]
+   }
+  },
+  {
+   "id": "c_vitamin",
+   "query": "vitamin bottle",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     1
+    ],
+    "rows": 1,
+    "units": [
+     "r1c0",
+     "r1c1",
+     "r1c2",
+     "r1c3",
+     "r1c4",
+     "r1c5"
+    ]
+   }
+  },
+  {
+   "id": "c_protein",
+   "query": "protein bag",
+   "fill": {
+    "on": "island_c",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "med_island",
+   "query": "medicine shelf gondola",
+   "alt_queries": [
+    "shallow pharmacy gondola"
+   ],
+   "position": [
+    10.55,
+    6.5
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 6,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "med_cold",
+   "query": "cold medicine box",
+   "fill": {
+    "on": "med_island",
+    "levels": [
+     2
+    ],
+    "rows": 1,
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4",
+     "r0c5"
+    ]
+   }
+  },
+  {
+   "id": "med_headache",
+   "query": "headache medicine box",
+   "fill": {
+    "on": "med_island",
+    "levels": [
+     2
+    ],
+    "rows": 1,
+    "units": [
+     "r1c0",
+     "r1c1",
+     "r1c2",
+     "r1c3",
+     "r1c4",
+     "r1c5"
+    ]
+   }
+  },
+  {
+   "id": "med_stomach",
+   "query": "stomach medicine box",
+   "fill": {
+    "on": "med_island",
+    "levels": [
+     3
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "med_eye",
+   "query": "eye drops box",
+   "fill": {
+    "on": "med_island",
+    "levels": [
+     1
+    ],
+    "rows": 1,
+    "units": [
+     "r0c0",
+     "r0c1",
+     "r0c2",
+     "r0c3",
+     "r0c4",
+     "r0c5"
+    ]
+   }
+  },
+  {
+   "id": "med_compress",
+   "query": "cooling gel sheet box",
+   "fill": {
+    "on": "med_island",
+    "levels": [
+     1
+    ],
+    "rows": 1,
+    "units": [
+     "r1c0",
+     "r1c1",
+     "r1c2",
+     "r1c3",
+     "r1c4",
+     "r1c5"
+    ]
+   }
+  },
+  {
+   "id": "island_d",
+   "query": "daily goods shelf",
+   "position": [
+    13.15,
+    4.6
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 4,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "d_shampoo",
+   "query": "shampoo pump bottle",
+   "fill": {
+    "on": "island_d",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "wagon_2",
+   "query": "promo wagon",
+   "alt_queries": [
+    "sale wagon with wire basket"
+   ],
+   "position": [
+    3.8,
+    1.9
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "wagon_2_tissue",
+   "query": "box tissue",
+   "fill": {
+    "on": "wagon_2",
+    "levels": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "wall_east",
+   "query": "daily goods shelf",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.7
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.0
+   }
+  },
+  {
+   "id": "east_toilet",
+   "query": "toilet paper 12 roll",
+   "fill": {
+    "on": "wall_east",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "cosmetics",
+   "query": "cosmetics tester stand",
+   "alt_queries": [
+    "makeup tester display mirror"
+   ],
+   "position": [
+    10.2,
+    2.0
+   ],
+   "facing_deg": 0,
+   "array": {
+    "count": 2,
+    "rows": 2,
+    "spacing": 0.0,
+    "back_to_back": true
+   }
+  },
+  {
+   "id": "cos_lotion",
+   "query": "lotion bottle",
+   "fill": {
+    "on": "cosmetics",
+    "levels": [
+     0
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "cos_milky",
+   "query": "milky lotion bottle",
+   "fill": {
+    "on": "cosmetics",
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "accessory_rack",
+   "query": "rotating accessory rack",
+   "alt_queries": [
+    "spinner rack"
+   ],
+   "position": [
+    12.2,
+    2.0
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "register",
+   "query": "checkout counter",
+   "alt_queries": [
+    "cash register counter"
+   ],
+   "layout": {
+    "against_wall": "east",
+    "along": 0.35,
+    "gap": 0.9
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.3
+   }
+  },
+  {
+   "id": "basket_stand",
+   "query": "shopping basket stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.752
+   }
+  },
+  {
+   "id": "basket",
+   "query": "shopping basket",
+   "layout": {
+    "on": "basket_stand",
+    "on_height": 0.24
+   }
+  },
+  {
+   "id": "cart",
+   "query": "shopping cart",
+   "position": [
+    16.8,
+    0.55
+   ],
+   "facing_deg": 180,
+   "array": {
+    "count": 2,
+    "spacing": 0.05
+   }
+  },
+  {
+   "id": "entrance_mat",
+   "query": "entrance mat",
+   "alt_queries": [
+    "door mat"
+   ],
+   "position": [
+    15.0,
+    0.5
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "umbrellas",
+   "query": "umbrella stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.6925
+   }
+  },
+  {
+   "id": "wagon",
+   "query": "promo wagon",
+   "alt_queries": [
+    "sale wagon with wire basket"
+   ],
+   "position": [
+    7.0,
+    1.9
+   ],
+   "facing_deg": 270
+  },
+  {
+   "id": "wagon_masks",
+   "query": "face mask box",
+   "fill": {
+    "on": "wagon",
+    "levels": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "aisle_sign",
+   "query": "aisle sign hanging",
+   "alt_queries": [
+    "hanging aisle sign"
+   ],
+   "position": [
+    4.05,
+    9.2
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "aisle_sign_2",
+   "query": "aisle sign hanging",
+   "position": [
+    9.25,
+    9.2
+   ],
+   "facing_deg": 270,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "camera",
+   "query": "security camera dome",
+   "position": [
+    9.0,
+    4.0
+   ],
+   "layout": {
+    "ceiling": true
+   }
+  }
+ ]
+}

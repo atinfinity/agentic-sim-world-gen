@@ -1,0 +1,26 @@
+{
+  "name": "factory_line",
+  "room": {"name": "assembly hall", "place": "factory", "width": 20.0, "depth": 14.0, "height": 7.0, "wall_thickness": 0.25,
+           "floor": "epoxy_gray", "walls": "metal_panel", "lighting": "warehouse",
+           "openings": [{"id": "shutter", "wall": "south", "kind": "door", "offset": 8.0, "width": 4.0, "height": 4.0}]},
+  "objects": [
+    {"id": "conveyor", "label": "Conveyor", "query": "conveyor belt", "alt_queries": ["belt conveyor"],
+     "min_size": [2.0, 0.4, 0.5], "max_size": [6.0, 1.2, 1.4],
+     "position": [10.0, 8.0], "yaw_deg": 0, "array": {"count": 1, "rows": 3, "aisle": 0.0}},
+    {"id": "benches", "label": "Workbench", "query": "workbench", "alt_queries": ["work table"],
+     "min_size": [1.2, 0.6, 0.7], "max_size": [2.4, 1.0, 1.2],
+     "layout": {"against_wall": "north"}, "array": {"count": 6, "rows": 1, "spacing": 0.8}},
+    {"id": "tool_cabinets", "label": "Tool cabinets", "query": "rolling tool cabinet", "alt_queries": ["tool chest"],
+     "min_size": [0.5, 0.4, 0.8], "max_size": [1.5, 0.8, 1.8],
+     "layout": {"against_wall": "west"}, "array": {"count": 3, "rows": 1, "spacing": 0.5}},
+    {"id": "racks", "label": "Parts shelves", "query": "steel shelving", "alt_queries": ["parts shelf", "industrial shelf"],
+     "min_size": [1.5, 0.5, 1.8], "max_size": [3.0, 1.2, 4.0],
+     "layout": {"against_wall": "east"}, "array": {"count": 3, "rows": 1, "spacing": 0.4}},
+    {"id": "barrier", "label": "Safety barrier", "query": "safety barrier gate", "alt_queries": ["safety fence"],
+     "min_size": [0.8, 0.05, 0.8], "max_size": [3.0, 0.6, 1.5],
+     "position": [10.0, 5.6], "yaw_deg": 0},
+    {"id": "extinguisher", "label": "Fire extinguisher", "query": "portable fire extinguisher",
+     "min_size": [0.15, 0.1, 0.4], "max_size": [0.5, 0.4, 0.8],
+     "layout": {"against_wall": "south", "along": 0.2}}
+  ]
+}

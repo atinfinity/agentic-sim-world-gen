@@ -1,0 +1,737 @@
+{
+ "name": "bakery",
+ "room": {
+  "name": "bakery",
+  "place": "bakery",
+  "width": 8.0,
+  "depth": 6.0,
+  "height": 2.7,
+  "wall_thickness": 0.12,
+  "floor": "wood_light",
+  "walls": "paint_white",
+  "baseboard": {
+   "height": 0.06,
+   "thickness": 0.01,
+   "surface": "trim_wood"
+  },
+  "lighting": "home",
+  "ceiling": true,
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "south",
+    "offset": 5.5,
+    "width": 1.6,
+    "style": "auto_sliding",
+    "sensor": 1.0
+   },
+   {
+    "id": "window_eatin",
+    "kind": "window",
+    "wall": "west",
+    "offset": 3.0,
+    "width": 1.8,
+    "height": 1.0,
+    "sill": 1.15
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "bread_shelf",
+   "query": "bakery shelf",
+   "alt_queries": [
+    "bread display",
+    "bakery rack"
+   ],
+   "label": "Bread shelf (north wall)",
+   "layout": {
+    "against_wall": "north",
+    "along": 0.45,
+    "side": "right"
+   },
+   "array": {
+    "count": 4,
+    "rows": 1,
+    "spacing": 0.0,
+    "aisle": 1.2,
+    "back_gap": 0.1
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "bread_shelf_e",
+   "query": "bakery shelf",
+   "alt_queries": [
+    "bread display"
+   ],
+   "label": "Bread shelf (east wall)",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.65,
+    "side": "right"
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "croissant",
+   "query": "croissant",
+   "label": "Croissant",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "levels": [
+     3
+    ],
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   },
+   "alt_queries": [
+    "croissant pastry"
+   ]
+  },
+  {
+   "id": "danish",
+   "query": "danish pastry",
+   "label": "Danish",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     3
+    ],
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "brioche",
+   "query": "brioche loaf",
+   "label": "Brioche",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "levels": [
+     2
+    ],
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   }
+  },
+  {
+   "id": "cinnamon_raisin",
+   "query": "cinnamon raisin bread",
+   "label": "Cinnamon raisin bread",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     2
+    ],
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   }
+  },
+  {
+   "id": "batard",
+   "query": "sourdough batard",
+   "label": "Batard",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "levels": [
+     1
+    ],
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   }
+  },
+  {
+   "id": "rye",
+   "query": "dark rye bread",
+   "label": "Rye bread",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     1
+    ],
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   }
+  },
+  {
+   "id": "baguette",
+   "query": "crusty baguette",
+   "label": "Baguette",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     0
+    ],
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   }
+  },
+  {
+   "id": "donut_glazed",
+   "query": "glazed donut",
+   "label": "Doughnut (glazed)",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "levels": [
+     3
+    ],
+    "units": [
+     "r0c2",
+     "r0c3"
+    ]
+   }
+  },
+  {
+   "id": "donut_chocolate",
+   "query": "chocolate donut",
+   "label": "Doughnut (chocolate)",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     3
+    ],
+    "units": [
+     "r0c2",
+     "r0c3"
+    ]
+   }
+  },
+  {
+   "id": "bagel",
+   "query": "sesame bagel",
+   "label": "Bagel",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "levels": [
+     2
+    ],
+    "units": [
+     "r0c2",
+     "r0c3"
+    ]
+   }
+  },
+  {
+   "id": "deep_score",
+   "query": "deep score sourdough",
+   "label": "Sourdough (deep scoring)",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     2
+    ],
+    "units": [
+     "r0c2",
+     "r0c3"
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "multigrain",
+   "query": "multigrain bread",
+   "label": "Multigrain bread",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "levels": [
+     1
+    ],
+    "units": [
+     "r0c2",
+     "r0c3"
+    ]
+   }
+  },
+  {
+   "id": "harvest",
+   "query": "harvest bread",
+   "label": "Harvest bread",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     1
+    ],
+    "units": [
+     "r0c2",
+     "r0c3"
+    ]
+   }
+  },
+  {
+   "id": "sourdough",
+   "query": "sourdough loaf",
+   "label": "Sourdough",
+   "fill": {
+    "on": "bread_shelf",
+    "span": [
+     0,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     0
+    ],
+    "units": [
+     "r0c2",
+     "r0c3"
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "cupcake_e",
+   "query": "cupcake",
+   "label": "Cupcake",
+   "fill": {
+    "on": "bread_shelf_e",
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "levels": [
+     3
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "tart_e",
+   "query": "raspberry tart",
+   "label": "Raspberry tart",
+   "fill": {
+    "on": "bread_shelf_e",
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     3
+    ]
+   }
+  },
+  {
+   "id": "sesame_roll_e",
+   "query": "sesame bread roll",
+   "label": "Sesame bread",
+   "fill": {
+    "on": "bread_shelf_e",
+    "span": [
+     0,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     2
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "irish_soda_e",
+   "query": "irish soda bread",
+   "label": "Soda bread",
+   "fill": {
+    "on": "bread_shelf_e",
+    "span": [
+     0,
+     1
+    ],
+    "gap": 0.01,
+    "levels": [
+     1
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "brioche_e",
+   "query": "brioche loaf",
+   "label": "Brioche (east)",
+   "fill": {
+    "on": "bread_shelf_e",
+    "levels": [
+     0
+    ],
+    "span": [
+     0,
+     1
+    ],
+    "gap": 0.01,
+    "rows": 1
+   }
+  },
+  {
+   "id": "sweet_roll_center",
+   "query": "heart sweet roll",
+   "label": "Sweet roll (display table)",
+   "fill": {
+    "on": "center_table",
+    "levels": [
+     1
+    ],
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   }
+  },
+  {
+   "id": "croissant_center",
+   "query": "croissant",
+   "label": "Croissant (display table)",
+   "fill": {
+    "on": "center_table",
+    "levels": [
+     1
+    ],
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   },
+   "alt_queries": [
+    "croissant pastry"
+   ]
+  },
+  {
+   "id": "raisin_oat_center",
+   "query": "raisin oat bread",
+   "label": "Raisin oat bread (display table)",
+   "fill": {
+    "on": "center_table",
+    "levels": [
+     0
+    ],
+    "span": [
+     0,
+     0.5
+    ],
+    "gap": 0.01,
+    "units": [
+     "r0c0",
+     "r0c1"
+    ]
+   }
+  },
+  {
+   "id": "danish_center",
+   "query": "danish pastry",
+   "label": "Danish (display table)",
+   "fill": {
+    "on": "center_table",
+    "levels": [
+     0
+    ],
+    "span": [
+     0.5,
+     1
+    ],
+    "gap": 0.01,
+    "units": [
+     "r0c0",
+     "r0c1"
+    ],
+    "rows": 1
+   }
+  },
+  {
+   "id": "center_table",
+   "query": "bakery display table",
+   "alt_queries": [
+    "flat display table",
+    "island display table"
+   ],
+   "label": "Display table (center)",
+   "layout": {
+    "center": true
+   },
+   "array": {
+    "count": 2,
+    "spacing": 0.6
+   }
+  },
+  {
+   "id": "tray_tong",
+   "query": "tray and tongs stand",
+   "alt_queries": [
+    "tong holder",
+    "bakery tray station"
+   ],
+   "label": "Tray and tongs stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.5,
+    "side": "right"
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "register",
+   "query": "checkout counter",
+   "alt_queries": [
+    "cash register counter"
+   ],
+   "label": "Checkout counter",
+   "layout": {
+    "against_wall": "east",
+    "along": 0.25,
+    "side": "right",
+    "gap": 0.8
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "pos",
+   "query": "payment terminal",
+   "label": "Payment terminal",
+   "layout": {
+    "side": "right",
+    "on": "register",
+    "on_height": 0.93,
+    "offset": [
+     0.45,
+     0.0
+    ]
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "eatin_counter",
+   "query": "eat-in counter",
+   "alt_queries": [
+    "window counter table"
+   ],
+   "label": "Eat-in counter",
+   "layout": {
+    "against_wall": "west",
+    "along": 0.5,
+    "side": "right"
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "stool",
+   "query": "eat-in stool",
+   "alt_queries": [
+    "bar stool"
+   ],
+   "label": "Stool",
+   "layout": {
+    "in_front_of": "eatin_counter",
+    "side": "right"
+   },
+   "array": {
+    "count": 3,
+    "rows": 1,
+    "spacing": 0.15,
+    "aisle": 1.2,
+    "back_gap": 0.1
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "tray_return",
+   "query": "tray return station",
+   "label": "Tray return stand",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.08,
+    "side": "right"
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "light_1",
+   "query": "ceiling light",
+   "alt_queries": [
+    "recessed light"
+   ],
+   "label": "Downlight",
+   "position": [
+    1.5,
+    1.5
+   ],
+   "yaw_deg": 0.0,
+   "z": 2.6,
+   "layout": {
+    "side": "right",
+    "ceiling": true
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "light_2",
+   "query": "ceiling light",
+   "label": "Downlight",
+   "position": [
+    4.0,
+    1.5
+   ],
+   "yaw_deg": 0.0,
+   "z": 2.6,
+   "layout": {
+    "side": "right",
+    "ceiling": true
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "light_3",
+   "query": "ceiling light",
+   "label": "Downlight",
+   "position": [
+    6.5,
+    1.5
+   ],
+   "yaw_deg": 0.0,
+   "z": 2.6,
+   "layout": {
+    "side": "right",
+    "ceiling": true
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "light_4",
+   "query": "ceiling light",
+   "label": "Downlight",
+   "position": [
+    1.5,
+    4.5
+   ],
+   "yaw_deg": 0.0,
+   "z": 2.6,
+   "layout": {
+    "side": "right",
+    "ceiling": true
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "light_5",
+   "query": "ceiling light",
+   "label": "Downlight",
+   "position": [
+    4.0,
+    4.5
+   ],
+   "yaw_deg": 0.0,
+   "z": 2.6,
+   "layout": {
+    "side": "right",
+    "ceiling": true
+   },
+   "front_offset_deg": 0.0
+  },
+  {
+   "id": "light_6",
+   "query": "ceiling light",
+   "label": "Downlight",
+   "position": [
+    6.5,
+    4.5
+   ],
+   "yaw_deg": 0.0,
+   "z": 2.6,
+   "layout": {
+    "side": "right",
+    "ceiling": true
+   },
+   "front_offset_deg": 0.0
+  }
+ ]
+}

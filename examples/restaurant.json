@@ -1,0 +1,2056 @@
+{
+ "name": "restaurant",
+ "actors": true,
+ "room": {
+  "name": "family_restaurant",
+  "place": "restaurant",
+  "height": 2.8,
+  "wall_thickness": 0.12,
+  "plan": {
+   "walls": [
+    {
+     "id": "S",
+     "start": [
+      0.06,
+      0.06
+     ],
+     "end": [
+      15.18,
+      0.06
+     ]
+    },
+    {
+     "id": "E",
+     "start": [
+      15.18,
+      0.06
+     ],
+     "end": [
+      15.18,
+      10.18
+     ]
+    },
+    {
+     "id": "N",
+     "start": [
+      15.18,
+      10.18
+     ],
+     "end": [
+      0.06,
+      10.18
+     ]
+    },
+    {
+     "id": "W",
+     "start": [
+      0.06,
+      0.06
+     ],
+     "end": [
+      0.06,
+      10.18
+     ]
+    },
+    {
+     "id": "K",
+     "start": [
+      10.62,
+      0.06
+     ],
+     "end": [
+      10.62,
+      10.18
+     ]
+    }
+   ],
+   "zones": [
+    {
+     "id": "dining",
+     "name": "Dining area",
+     "polygon": [
+      [
+       0.12,
+       0.12
+      ],
+      [
+       10.559999999999999,
+       0.12
+      ],
+      [
+       10.559999999999999,
+       10.12
+      ],
+      [
+       0.12,
+       10.12
+      ]
+     ]
+    },
+    {
+     "id": "kitchen",
+     "name": "Kitchen",
+     "polygon": [
+      [
+       10.68,
+       0.12
+      ],
+      [
+       15.12,
+       0.12
+      ],
+      [
+       15.12,
+       10.12
+      ],
+      [
+       10.68,
+       10.12
+      ]
+     ],
+     "floor": "tile_white"
+    }
+   ]
+  },
+  "floor": "wood_light",
+  "walls": "paint_white",
+  "baseboard": {
+   "height": 0.06,
+   "thickness": 0.01,
+   "surface": "trim_wood"
+  },
+  "lighting": "home",
+  "ceiling": true,
+  "density": "normal",
+  "openings": [
+   {
+    "id": "entrance",
+    "kind": "door",
+    "wall": "S",
+    "offset": 3.2,
+    "width": 1.6,
+    "style": "auto_sliding",
+    "sensor": 1.0
+   },
+   {
+    "id": "pass_window",
+    "kind": "window",
+    "wall": "K",
+    "offset": 5.06,
+    "width": 2.0,
+    "sill": 0.95,
+    "height": 0.85
+   },
+   {
+    "id": "kitchen_door",
+    "kind": "door",
+    "wall": "K",
+    "offset": 1.36,
+    "width": 0.9
+   },
+   {
+    "id": "window_1",
+    "kind": "window",
+    "wall": "W",
+    "offset": 2.445,
+    "width": 1.6,
+    "height": 1.4,
+    "sill": 0.8
+   },
+   {
+    "id": "window_2",
+    "kind": "window",
+    "wall": "W",
+    "offset": 5.995,
+    "width": 1.6,
+    "height": 1.4,
+    "sill": 0.8
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "booth1_s",
+   "query": "booth seat",
+   "label": "Booth 1 (south)",
+   "position": [
+    0.78,
+    1.055
+   ],
+   "facing_deg": 90,
+   "seat": {
+    "spots": 2
+   },
+   "fixed": true
+  },
+  {
+   "id": "table1",
+   "query": "restaurant table",
+   "label": "Booth 1 table",
+   "position": [
+    0.77,
+    2.505
+   ],
+   "facing_deg": 90,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "booth1_n",
+   "query": "booth seat",
+   "label": "Booth 1 (north)",
+   "position": [
+    0.78,
+    3.955
+   ],
+   "facing_deg": 270,
+   "seat": {
+    "spots": 2
+   },
+   "fixed": true
+  },
+  {
+   "id": "booth2_s",
+   "query": "booth seat",
+   "label": "Booth 2 (south)",
+   "position": [
+    0.78,
+    4.605
+   ],
+   "facing_deg": 90,
+   "seat": {
+    "spots": 2
+   },
+   "fixed": true
+  },
+  {
+   "id": "table2",
+   "query": "restaurant table",
+   "label": "Booth 2 table",
+   "position": [
+    0.77,
+    6.055
+   ],
+   "facing_deg": 90,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "booth2_n",
+   "query": "booth seat",
+   "label": "Booth 2 (north)",
+   "position": [
+    0.78,
+    7.505
+   ],
+   "facing_deg": 270,
+   "seat": {
+    "spots": 2
+   },
+   "fixed": true
+  },
+  {
+   "id": "table4",
+   "query": "restaurant table",
+   "label": "Booth 4 table",
+   "position": [
+    1.895,
+    9.47
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "booth4_e",
+   "query": "booth seat",
+   "label": "Booth 4 (east)",
+   "position": [
+    3.345,
+    9.46
+   ],
+   "facing_deg": 180,
+   "seat": {
+    "spots": 2
+   },
+   "fixed": true
+  },
+  {
+   "id": "booth5_w",
+   "query": "booth seat",
+   "label": "Booth 5 (west)",
+   "position": [
+    3.995,
+    9.46
+   ],
+   "facing_deg": 0,
+   "seat": {
+    "spots": 2
+   },
+   "fixed": true
+  },
+  {
+   "id": "table5",
+   "query": "restaurant table",
+   "label": "Booth 5 table",
+   "position": [
+    5.445,
+    9.47
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "booth5_e",
+   "query": "booth seat",
+   "label": "Booth 5 (east)",
+   "position": [
+    6.895,
+    9.46
+   ],
+   "facing_deg": 180,
+   "seat": {
+    "spots": 2
+   },
+   "fixed": true
+  },
+  {
+   "id": "table6",
+   "query": "restaurant table",
+   "label": "Table seat 6",
+   "position": [
+    8.813,
+    9.47
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair9w0",
+   "query": "restaurant chair",
+   "label": "Chair 9w0",
+   "position": [
+    7.454,
+    9.16
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair9w1",
+   "query": "restaurant chair",
+   "label": "Chair 9w1",
+   "position": [
+    7.454,
+    9.76
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair9e0",
+   "query": "restaurant chair",
+   "label": "Chair 9e0",
+   "position": [
+    10.172,
+    9.16
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair9e1",
+   "query": "restaurant chair",
+   "label": "Chair 9e1",
+   "position": [
+    10.172,
+    9.76
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable1",
+   "query": "restaurant table",
+   "label": "Table seat 1",
+   "position": [
+    3.85,
+    1.9
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair1w0",
+   "query": "restaurant chair",
+   "label": "Chair 1w0",
+   "position": [
+    2.491,
+    1.6
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair1e0",
+   "query": "restaurant chair",
+   "label": "Chair 1e0",
+   "position": [
+    5.209,
+    1.6
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair1w1",
+   "query": "restaurant chair",
+   "label": "Chair 1w1",
+   "position": [
+    2.491,
+    2.2
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair1e1",
+   "query": "restaurant chair",
+   "label": "Chair 1e1",
+   "position": [
+    5.209,
+    2.2
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable2",
+   "query": "restaurant table",
+   "label": "Table seat 2",
+   "position": [
+    7.3,
+    1.9
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair2w0",
+   "query": "restaurant chair",
+   "label": "Chair 2w0",
+   "position": [
+    5.941,
+    1.6
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair2e0",
+   "query": "restaurant chair",
+   "label": "Chair 2e0",
+   "position": [
+    8.659,
+    1.6
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair2w1",
+   "query": "restaurant chair",
+   "label": "Chair 2w1",
+   "position": [
+    5.941,
+    2.2
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair2e1",
+   "query": "restaurant chair",
+   "label": "Chair 2e1",
+   "position": [
+    8.659,
+    2.2
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable3",
+   "query": "restaurant table",
+   "label": "Table seat 3",
+   "position": [
+    3.85,
+    3.73
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair3w0",
+   "query": "restaurant chair",
+   "label": "Chair 3w0",
+   "position": [
+    2.491,
+    3.43
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair3e0",
+   "query": "restaurant chair",
+   "label": "Chair 3e0",
+   "position": [
+    5.209,
+    3.43
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair3w1",
+   "query": "restaurant chair",
+   "label": "Chair 3w1",
+   "position": [
+    2.491,
+    4.03
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair3e1",
+   "query": "restaurant chair",
+   "label": "Chair 3e1",
+   "position": [
+    5.209,
+    4.03
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable4",
+   "query": "restaurant table",
+   "label": "Table seat 4",
+   "position": [
+    7.3,
+    3.73
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair4w0",
+   "query": "restaurant chair",
+   "label": "Chair 4w0",
+   "position": [
+    5.941,
+    3.43
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair4e0",
+   "query": "restaurant chair",
+   "label": "Chair 4e0",
+   "position": [
+    8.659,
+    3.43
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair4w1",
+   "query": "restaurant chair",
+   "label": "Chair 4w1",
+   "position": [
+    5.941,
+    4.03
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair4e1",
+   "query": "restaurant chair",
+   "label": "Chair 4e1",
+   "position": [
+    8.659,
+    4.03
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable5",
+   "query": "restaurant table",
+   "label": "Table seat 5",
+   "position": [
+    3.85,
+    5.56
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair5w0",
+   "query": "restaurant chair",
+   "label": "Chair 5w0",
+   "position": [
+    2.491,
+    5.26
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair5e0",
+   "query": "restaurant chair",
+   "label": "Chair 5e0",
+   "position": [
+    5.209,
+    5.26
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair5w1",
+   "query": "restaurant chair",
+   "label": "Chair 5w1",
+   "position": [
+    2.491,
+    5.86
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair5e1",
+   "query": "restaurant chair",
+   "label": "Chair 5e1",
+   "position": [
+    5.209,
+    5.86
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable6",
+   "query": "restaurant table",
+   "label": "Table seat 6",
+   "position": [
+    7.3,
+    5.56
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair6w0",
+   "query": "restaurant chair",
+   "label": "Chair 6w0",
+   "position": [
+    5.941,
+    5.26
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair6e0",
+   "query": "restaurant chair",
+   "label": "Chair 6e0",
+   "position": [
+    8.659,
+    5.26
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair6w1",
+   "query": "restaurant chair",
+   "label": "Chair 6w1",
+   "position": [
+    5.941,
+    5.86
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair6e1",
+   "query": "restaurant chair",
+   "label": "Chair 6e1",
+   "position": [
+    8.659,
+    5.86
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable7",
+   "query": "restaurant table",
+   "label": "Table seat 7",
+   "position": [
+    3.85,
+    7.4
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair7w0",
+   "query": "restaurant chair",
+   "label": "Chair 7w0",
+   "position": [
+    2.491,
+    7.1
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair7e0",
+   "query": "restaurant chair",
+   "label": "Chair 7e0",
+   "position": [
+    5.209,
+    7.1
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair7w1",
+   "query": "restaurant chair",
+   "label": "Chair 7w1",
+   "position": [
+    2.491,
+    7.7
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair7e1",
+   "query": "restaurant chair",
+   "label": "Chair 7e1",
+   "position": [
+    5.209,
+    7.7
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "mtable8",
+   "query": "restaurant table",
+   "label": "Table seat 8",
+   "position": [
+    7.3,
+    7.4
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining table"
+   ],
+   "min_size": [
+    1.1,
+    0.7,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "chair8w0",
+   "query": "restaurant chair",
+   "label": "Chair 8w0",
+   "position": [
+    5.941,
+    7.1
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair8e0",
+   "query": "restaurant chair",
+   "label": "Chair 8e0",
+   "position": [
+    8.659,
+    7.1
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair8w1",
+   "query": "restaurant chair",
+   "label": "Chair 8w1",
+   "position": [
+    5.941,
+    7.7
+   ],
+   "facing_deg": 0,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "chair8e1",
+   "query": "restaurant chair",
+   "label": "Chair 8e1",
+   "position": [
+    8.659,
+    7.7
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "dining chair",
+    "wooden chair"
+   ],
+   "max_size": [
+    0.55,
+    0.6,
+    1.0
+   ],
+   "seat": {
+    "spots": 1
+   }
+  },
+  {
+   "id": "waiting_bench",
+   "query": "waiting bench",
+   "label": "Waiting bench",
+   "position": [
+    6.12,
+    0.45
+   ],
+   "facing_deg": 90,
+   "max_size": [
+    1.8,
+    0.6,
+    1.0
+   ],
+   "fixed": true
+  },
+  {
+   "id": "drink_bar",
+   "query": "drink bar",
+   "label": "Drink bar",
+   "position": [
+    10.225,
+    2.92
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "drink dispenser"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "wagon",
+   "query": "serving wagon",
+   "label": "Serving cart",
+   "position": [
+    10.26,
+    7.02
+   ],
+   "facing_deg": 180,
+   "fixed": true
+  },
+  {
+   "id": "deshap",
+   "query": "pass-through counter",
+   "label": "Pass counter",
+   "position": [
+    11.04,
+    5.12
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "deshap counter"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "fridge",
+   "query": "commercial refrigerator",
+   "label": "Commercial refrigerator",
+   "position": [
+    14.69,
+    8.72
+   ],
+   "facing_deg": 180,
+   "fixed": true
+  },
+  {
+   "id": "cold_table",
+   "query": "cold table",
+   "label": "Cold table",
+   "position": [
+    14.8,
+    7.32
+   ],
+   "facing_deg": 180,
+   "alt_queries": [
+    "refrigerated work table"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "gas_range",
+   "query": "gas range",
+   "label": "Gas range",
+   "position": [
+    14.7,
+    5.72
+   ],
+   "facing_deg": 180,
+   "fixed": true
+  },
+  {
+   "id": "fryer",
+   "query": "deep fryer",
+   "label": "Fryer",
+   "position": [
+    14.79,
+    4.97
+   ],
+   "facing_deg": 180,
+   "min_size": [
+    0.6,
+    0.4,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "hood",
+   "query": "exhaust hood",
+   "label": "Exhaust hood",
+   "position": [
+    14.67,
+    5.47
+   ],
+   "yaw_deg": -90,
+   "layout": {
+    "ceiling": true
+   }
+  },
+  {
+   "id": "dish_rack",
+   "query": "kitchen rack",
+   "label": "Dish shelf (rack)",
+   "position": [
+    11.42,
+    9.89
+   ],
+   "facing_deg": 270,
+   "alt_queries": [
+    "wire shelving"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "sink",
+   "query": "kitchen sink",
+   "label": "2-basin sink",
+   "position": [
+    12.82,
+    9.82
+   ],
+   "facing_deg": 270,
+   "min_size": [
+    1.0,
+    0.5,
+    0.8
+   ],
+   "fixed": true
+  },
+  {
+   "id": "dishwasher",
+   "query": "commercial dishwasher",
+   "label": "Dishwasher",
+   "position": [
+    13.87,
+    9.76
+   ],
+   "facing_deg": 270,
+   "fixed": true
+  },
+  {
+   "id": "rack_s",
+   "query": "kitchen rack",
+   "label": "Ingredient rack",
+   "position": [
+    12.72,
+    0.35
+   ],
+   "facing_deg": 90,
+   "alt_queries": [
+    "wire shelving"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "rack_s2",
+   "query": "kitchen rack",
+   "label": "Ingredient rack 2",
+   "position": [
+    14.12,
+    0.35
+   ],
+   "facing_deg": 90,
+   "alt_queries": [
+    "wire shelving"
+   ],
+   "fixed": true
+  },
+  {
+   "id": "work_table",
+   "query": "cold table",
+   "label": "Workbench (cold table)",
+   "position": [
+    12.72,
+    5.42
+   ],
+   "facing_deg": 180,
+   "fixed": true
+  },
+  {
+   "id": "hamburg_table1",
+   "query": "hamburg steak",
+   "label": "Hamburg steak",
+   "layout": {
+    "on": "table1",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "omurice_table1",
+   "query": "plate",
+   "label": "Omelet rice (plate as a stand-in)",
+   "layout": {
+    "on": "table1",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "curry_table2",
+   "query": "curry rice",
+   "label": "Curry rice",
+   "layout": {
+    "on": "table2",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "ramen_table2",
+   "query": "ramen bowl",
+   "label": "Ramen",
+   "layout": {
+    "on": "table2",
+    "offset": [
+     0.25,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "meat_mtable4",
+   "query": "meat sauce pasta",
+   "label": "Meat sauce pasta",
+   "layout": {
+    "on": "mtable4",
+    "offset": [
+     0.25,
+     -0.12
+    ]
+   }
+  },
+  {
+   "id": "parfait_mtable4",
+   "query": "glass",
+   "label": "Parfait (glass as a stand-in)",
+   "layout": {
+    "on": "mtable4",
+    "offset": [
+     -0.3,
+     0.12
+    ]
+   }
+  },
+  {
+   "id": "karaage_set_mtable3",
+   "query": "karaage set meal",
+   "label": "Fried chicken set meal",
+   "layout": {
+    "on": "mtable3",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "beer_mug_mtable3",
+   "query": "beer mug",
+   "label": "Draft beer",
+   "layout": {
+    "on": "mtable3",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "gyoza_plate_table4",
+   "query": "gyoza plate",
+   "label": "Pan-fried dumplings",
+   "layout": {
+    "on": "table4",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "donburi_bowl_table4",
+   "query": "donburi bowl",
+   "label": "Rice bowl",
+   "layout": {
+    "on": "table4",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "pizza_plate_table5",
+   "query": "pizza plate",
+   "label": "Pizza",
+   "layout": {
+    "on": "table5",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "salad_bowl_table5",
+   "query": "salad bowl",
+   "label": "Salad",
+   "layout": {
+    "on": "table5",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "rice_bowl_table6",
+   "query": "rice bowl",
+   "label": "Rice",
+   "layout": {
+    "on": "table6",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "soup_bowl_table6",
+   "query": "miso soup bowl",
+   "label": "Miso soup",
+   "layout": {
+    "on": "table6",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "deep_plate_mtable7",
+   "query": "deep plate",
+   "label": "Deep plate",
+   "layout": {
+    "on": "mtable7",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "beer_mug_mtable7",
+   "query": "beer mug",
+   "label": "Draft beer",
+   "layout": {
+    "on": "mtable7",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "pizza_plate_mtable1",
+   "query": "pizza plate",
+   "label": "Pizza",
+   "layout": {
+    "on": "mtable1",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "salad_bowl_mtable1",
+   "query": "salad bowl",
+   "label": "Salad",
+   "layout": {
+    "on": "mtable1",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "karaage_set_mtable2",
+   "query": "karaage set meal",
+   "label": "Fried chicken set meal",
+   "layout": {
+    "on": "mtable2",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "soup_bowl_mtable2",
+   "query": "miso soup bowl",
+   "label": "Miso soup",
+   "layout": {
+    "on": "mtable2",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "gyoza_plate_mtable5",
+   "query": "gyoza plate",
+   "label": "Pan-fried dumplings",
+   "layout": {
+    "on": "mtable5",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "beer_mug_mtable5",
+   "query": "beer mug",
+   "label": "Draft beer",
+   "layout": {
+    "on": "mtable5",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "donburi_bowl_mtable6",
+   "query": "donburi bowl",
+   "label": "Rice bowl",
+   "layout": {
+    "on": "mtable6",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "rice_bowl_mtable6",
+   "query": "rice bowl",
+   "label": "Rice",
+   "layout": {
+    "on": "mtable6",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "hamburg_mtable8",
+   "query": "hamburg steak",
+   "label": "Hamburg steak",
+   "layout": {
+    "on": "mtable8",
+    "offset": [
+     -0.2,
+     0.2
+    ]
+   }
+  },
+  {
+   "id": "salad_bowl_mtable8",
+   "query": "salad bowl",
+   "label": "Salad",
+   "layout": {
+    "on": "mtable8",
+    "offset": [
+     0.2,
+     -0.2
+    ]
+   }
+  },
+  {
+   "id": "slip_holder",
+   "query": "order slip holder",
+   "label": "Check holder",
+   "layout": {
+    "on": "table1",
+    "offset": [
+     0.45,
+     0.25
+    ]
+   }
+  },
+  {
+   "id": "toothpick",
+   "query": "toothpick holder",
+   "label": "Toothpick holder",
+   "layout": {
+    "on": "table2",
+    "offset": [
+     0.45,
+     0.25
+    ]
+   }
+  },
+  {
+   "id": "tray_wagon",
+   "query": "serving tray",
+   "label": "Serving tray",
+   "layout": {
+    "on": "wagon",
+    "offset": [
+     0.0,
+     0.0
+    ],
+    "on_height": 0.88
+   }
+  },
+  {
+   "id": "pitcher_deshap",
+   "query": "water pitcher",
+   "label": "Water pitcher",
+   "layout": {
+    "on": "deshap",
+    "offset": [
+     0.8,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "tray_deshap0",
+   "query": "serving tray",
+   "label": "Serving tray (pass)",
+   "layout": {
+    "on": "deshap",
+    "offset": [
+     -0.6,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "tray_deshap1",
+   "query": "serving tray",
+   "label": "Serving tray (pass)",
+   "layout": {
+    "on": "deshap",
+    "offset": [
+     -0.12,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "tray_deshap2",
+   "query": "serving tray",
+   "label": "Serving tray (pass)",
+   "layout": {
+    "on": "deshap",
+    "offset": [
+     0.36,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "cutlery_table1",
+   "query": "cutlery holder",
+   "label": "Cutlery case",
+   "layout": {
+    "on": "table1",
+    "offset": [
+     0.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "cutlery_table2",
+   "query": "cutlery holder",
+   "label": "Cutlery case",
+   "layout": {
+    "on": "table2",
+    "offset": [
+     0.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "cutlery_mtable3",
+   "query": "cutlery holder",
+   "label": "Cutlery case",
+   "layout": {
+    "on": "mtable3",
+    "offset": [
+     0.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "cutlery_table4",
+   "query": "cutlery holder",
+   "label": "Cutlery case",
+   "layout": {
+    "on": "table4",
+    "offset": [
+     0.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "cutlery_table5",
+   "query": "cutlery holder",
+   "label": "Cutlery case",
+   "layout": {
+    "on": "table5",
+    "offset": [
+     0.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "cutlery_table6",
+   "query": "cutlery holder",
+   "label": "Cutlery case",
+   "layout": {
+    "on": "table6",
+    "offset": [
+     0.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "cutlery_mtable7",
+   "query": "cutlery holder",
+   "label": "Cutlery case",
+   "layout": {
+    "on": "mtable7",
+    "offset": [
+     0.5,
+     0.0
+    ]
+   }
+  }
+ ]
+}
