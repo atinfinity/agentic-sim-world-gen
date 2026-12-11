@@ -3,7 +3,7 @@ Run with Isaac Sim's Python (NOT the project venv), like check_scene.py:
     ~/isaacsim/python.sh scripts/isaac/check_people.py out/study/scene.usda \
         [--seat chair1 ...] [--spawn X,Y] [--seconds 40] [--together] --report out/study/people.json
 Per seat: the person is created at --spawn (default: the navmesh point nearest the middle of the objects that is 0.6 m or more from every object's footprint), move_to the point
-0.6 m in front of the seat, then sit. Every frame the person's position and every rigid body's position are recorded; the
+--front-dist (default 0.6) m in front of the seat, then sit. Every frame the person's position and every rigid body's position are recorded; the
 counting is agentic_sim_world_gen.people_check (sideslip > 0.25 m/s across the body's facing direction, also while turning (feet slip then too), a lateral step > 0.15 m in one frame between sit and seated (the walk's largest step is walk_max_lateral_step, reference only),
 rigid furniture that moved > 0.1 mm per frame and its final offset; objects without a rigid body = `fixed` are left out).
 One seat at a time by default, each in its own child process (--one-seat is the internal flag; behavior core aborts on a
@@ -28,6 +28,10 @@ ap.add_argument("--spawn", help="X,Y where the person starts (default: navmesh p
 ap.add_argument("--seconds", type=float, default=40.0, help="time limit per run (walk + sit)")
 ap.add_argument("--after-sit", type=float, default=3.0, help="seconds to keep recording after sit succeeds")
 ap.add_argument("--one-seat", help="internal: run this one seat in this process (the parent starts one child per seat)")
+ap.add_argument("--front-dist", type=float, default=0.6,
+                help="[m] the point in front of the seat (along its facing) the person walks to before sitting")
+ap.add_argument("--full-track", action="store_true",
+                help="also write every frame of the track and the body yaw per seat, plus the hips and front points")
 ap.add_argument("--settle", type=float, default=2.0, help="seconds of physics before the person is created, so loose "
                 "furniture settles first (the baseline poses are taken after it)")
 ap.add_argument("--sit-radius", type=float, default=0.10, help="[m] person within this of the seat's Sit_0_Hips = at the seat")
@@ -161,7 +165,9 @@ if not args.together and not args.one_seat and not args.list_seats:
         if k in (lst or {}):
             report[k] = lst[k]
     opts = ["--seconds", str(args.seconds), "--after-sit", str(args.after_sit), "--settle", str(args.settle),
-            "--sit-radius", str(args.sit_radius)]
+            "--sit-radius", str(args.sit_radius), "--front-dist", str(args.front_dist)]
+    if args.full_track:
+        opts.append("--full-track")
     for flag, val in (("--spawn", args.spawn), ("--slide-speed", args.slide_speed),
                       ("--jump-lateral", args.jump_lateral), ("--furniture-move", args.furniture_move),
                       ("--slide-window", args.slide_window)):
@@ -305,7 +311,7 @@ def scene_of(seats) -> dict:
 
 
 
-# seats: (object id, object prim path (what sit() takes), front point 0.6 m ahead of the hips)
+# seats: (object id, object prim path (what sit() takes), front point --front-dist ahead of the hips)
 seats = []
 for pr in stage.GetPrimAtPath("/World/Objects").GetChildren():
     b = pr.GetChild("Behavior")
@@ -316,7 +322,8 @@ for pr in stage.GetPrimAtPath("/World/Objects").GetChildren():
             ops = {o.GetOpName(): o.Get() for o in UsdGeom.Xformable(h).GetOrderedXformOps()}
             t, fac = ops["xformOp:translate"], math.radians(ops["xformOp:rotateXYZ"][2] - 90.0)
             hw = UsdGeom.XformCache().GetLocalToWorldTransform(h).ExtractTranslation()
-            seats.append((pr.GetName(), str(pr.GetPath()), (t[0] + 0.6 * math.cos(fac), t[1] + 0.6 * math.sin(fac)),
+            seats.append((pr.GetName(), str(pr.GetPath()), (t[0] + args.front_dist * math.cos(fac),
+                                                        t[1] + args.front_dist * math.sin(fac)),
                           (float(hw[0]), float(hw[1])), fac))  # [3] Sit_0_Hips in world xy, [4] seat_yaw
             break  # Sit_0 only: one seat per object
 if args.list_seats:
@@ -520,6 +527,10 @@ for group in runs:
             status[i] = f"{phase[i]} timeout"
         row = {"seat": s[0], "status": status[i], "frames": len(track[i])}
         row.update(pc.count_run(track[i], fps, sit_start=sit0[i], yaw=yaws[i], seat_yaw=s[4], **kw))
+        if args.full_track:
+            row.update({"track": [[round(v, 4) for v in q] for q in track[i]], "yaw": [round(v, 4) for v in yaws[i]],
+                        "seat_yaw": round(s[4], 4), "hips": [round(s[3][0], 4), round(s[3][1], 4)],
+                        "front": [round(s[2][0], 4), round(s[2][1], 4)]})
         row.update(fur)
         row["furniture_scope"] = scope
         report["seats"].append(row)

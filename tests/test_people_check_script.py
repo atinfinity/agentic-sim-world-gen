@@ -166,3 +166,15 @@ def test_hung_child_is_an_error_and_the_next_seat_runs(tmp_path):
     assert rows == {"slow": "error: timed out after 1 s", "b": "sat"}
     assert rep["errors"] == ["slow: timed out after 1 s"]
     assert started(cmds) == ["slow", "b"]
+
+
+def test_front_dist_and_full_track_reach_the_child(tmp_path):
+    sc = {"list": {"seat_ids": ["a"]}, "seats": {"a": {"report": sat("a")}}}
+    (tmp_path / "x").mkdir()
+    (tmp_path / "y").mkdir()
+    *_, cmds = run_parent(tmp_path / "x", sc, "--seat", "a", "--front-dist", "0.4", "--full-track")
+    child = next(c for c in cmds if "--one-seat" in c)
+    assert child[child.index("--front-dist") + 1] == "0.4" and "--full-track" in child
+    *_, cmds = run_parent(tmp_path / "y", sc, "--seat", "a")
+    child = next(c for c in cmds if "--one-seat" in c)
+    assert child[child.index("--front-dist") + 1] == "0.6" and "--full-track" not in child
