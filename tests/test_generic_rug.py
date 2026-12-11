@@ -2,6 +2,7 @@
 with a CC0 carpet texture; furniture stands on it and aisles / doors / robots pass over it (no network)."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -240,6 +241,20 @@ def test_compose_builds_the_textured_rug(tmp_path, carpet_tex):
 
     rep = report(service.load(tmp_path / "s"))
     assert not rep["warnings"] and mat.split("/")[1] in json.dumps(rep, ensure_ascii=False)
+
+
+def test_rug_texture_resolves_from_a_relative_scene_dir(tmp_path, carpet_tex, monkeypatch):
+    """compose -o with a relative path: the rug's texture still resolves from its own file."""
+    pytest.importorskip("pxr")
+    from pxr import Usd, UsdShade
+
+    living(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    out = service.compose_scene("s", "s/scene_local.usda")
+    stage = Usd.Stage.Open(str(Path(out["usd"]).resolve()))
+    tex = [UsdShade.Shader(q).GetInput("file").Get() for q in Usd.PrimRange(stage.GetPrimAtPath("/World/Objects/rug"))
+           if q.IsA(UsdShade.Shader) and UsdShade.Shader(q).GetInput("file")]
+    assert tex and any(t.resolvedPath.endswith("_color.jpg") for t in tex)
 
 
 def test_compose_rug_offline_is_a_plain_color(tmp_path, monkeypatch):

@@ -129,7 +129,7 @@ def prism_mesh(stage: Usd.Stage, path: str, poly, z0: float, z1: float, tile_m: 
 
 
 def _resolve_tex(path: str, base_dir: Path | None) -> str:
-    """Absolute path or URL. A built-in texture, or a CC0 PBR map from the cache ("pbr:", agentic_sim_world_gen.pbr; fetched
+    """URL, absolute path, or "./textures/<name>" relative to base_dir. A built-in texture, or a CC0 PBR map from the cache ("pbr:", agentic_sim_world_gen.pbr; fetched
     again if the cache was cleared), is copied to <base_dir>/textures/ (kept with the scene) and referenced
     relative to it (./textures/<name>; base_dir is the folder of the USD written), so the scene folder can be moved."""
     if path.startswith((BUILTIN, pbr.REF)):

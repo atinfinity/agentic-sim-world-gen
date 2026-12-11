@@ -122,7 +122,7 @@ def _relative_textures(mat: UsdShade.Material, here: Path, scene_dir: Path | Non
             continue
         p = Path(v.path)
         if not p.is_absolute() and scene_dir is not None:
-            p = scene_dir / p
+            p = (scene_dir / p).resolve()  # scene_dir may be relative (compose -o out/...)
         if p.is_absolute():
             inp.Set(Sdf.AssetPath(os.path.relpath(p, here).replace(os.sep, "/")))
 
