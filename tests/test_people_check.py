@@ -1,6 +1,7 @@
 """people_check: counting sideslip, jumps and furniture motion on synthetic tracks: offline."""
 from __future__ import annotations
 
+import itertools
 import math
 
 from agentic_sim_world_gen import people_check as pc
@@ -263,3 +264,41 @@ def test_sideslip_ranges_phase_and_route():
     assert r["sideslip_frames"] == sum(x["frames"] for x in r["sideslip_ranges"])
     assert r["route"][0][0] == 0.0
     assert pc.thin_route([], FPS) == [] and len(pc.thin_route(tr, FPS, 1000)) == 180
+
+
+def test_sit_start_at_last_frame_and_past_the_end():
+    # slides sideways in frames 20-39 and again 120-179 (up to the last frame of 180)
+    tr = []
+    x = y = 0.0
+    for i in range(180):
+        x += 0.01
+        if 20 <= i < 40 or i >= 120:
+            y += 0.02
+        tr.append((x, y))
+    n = len(tr)
+    yaw = [0.0] * n
+    whole = pc.count_run(tr, FPS, sit_start=None, yaw=yaw, seat_yaw=0.0)["sideslip_ranges"]
+    assert whole[-1]["end"] == n - 1 and {x["phase"] for x in whole} == {"walk"}
+    # sit issued at the last frame: only that frame is "sit", the range crossing it is split in two
+    r = pc.count_run(tr, FPS, sit_start=n - 1, yaw=yaw, seat_yaw=0.0, route_points=30)
+    rg = r["sideslip_ranges"]
+    assert [x["phase"] for x in rg] == ["walk", "walk", "sit"]
+    assert (rg[1]["start"], rg[1]["end"]) == (whole[-1]["start"], n - 2)
+    assert (rg[2]["start"], rg[2]["end"], rg[2]["frames"]) == (n - 1, n - 1, 1)
+    assert abs(rg[2]["t_start"] - (n - 1) / FPS) < 1e-3 and rg[2]["t_end"] == rg[2]["t_start"]
+    assert sum(x["frames"] for x in rg) == r["sideslip_frames"]
+    assert r["sit_start"] == n - 1 and r["jumps"] == 0 and r["jump_list"] == []  # a one-frame sit section has no step
+    rt = r["route"]
+    assert [p[0] for p in rt].count(round((n - 1) / FPS, 4)) == 1  # the last frame is kept once, not twice
+    assert rt[0][0] == 0.0 and abs(rt[-1][0] - (n - 1) / FPS) < 1e-3 and all(a[0] < b[0] for a, b in itertools.pairwise(rt))
+    # sit issued past the end (never reached): nothing is "sit", the ranges are those of the whole walk
+    for k in (n, n + 50):
+        r = pc.count_run(tr, FPS, sit_start=k, yaw=yaw, seat_yaw=0.0, route_points=30)
+        rg = r["sideslip_ranges"]
+        assert {x["phase"] for x in rg} == {"walk"}
+        assert [(x["start"], x["end"]) for x in rg] == [(x["start"], x["end"]) for x in whole]
+        assert sum(x["frames"] for x in rg) == r["sideslip_frames"]
+        assert r["jumps"] == 0 and r["jump_list"] == [] and r["sit_start"] == k
+        rt = r["route"]
+        assert [p[0] for p in rt].count(round((n - 1) / FPS, 4)) == 1  # the last frame once, no frame >= len(track)
+        assert rt[0][0] == 0.0 and abs(rt[-1][0] - (n - 1) / FPS) < 1e-3 and all(a[0] < b[0] for a, b in itertools.pairwise(rt))
