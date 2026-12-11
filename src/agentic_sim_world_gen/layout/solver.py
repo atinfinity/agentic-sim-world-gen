@@ -124,7 +124,7 @@ def _facing_ref(lay, ids: set[str]) -> str | None:
     return None if f is None or (f not in ids and f in FACING_DIRS) else f
 
 
-def _order(scene: ResolvedScene) -> tuple[list[str], list[Issue]]:
+def _order(scene: ResolvedScene) -> tuple[list[str], list[Issue], dict[str, set[str]]]:
     deps: dict[str, set[str]] = {}
     ids = {o.id for o in scene.spec.objects}
     issues = []
@@ -154,7 +154,7 @@ def _order(scene: ResolvedScene) -> tuple[list[str], list[Issue]]:
 
     for o in scene.spec.objects:
         visit(o.id)
-    return order, issues
+    return order, issues, deps
 
 
 def _polys(o: ObjectSpec, a: AssetRecord, pos, yaw) -> list:
@@ -201,9 +201,11 @@ def _penetration(scene: ResolvedScene, asset: dict[str, AssetRecord], o: ObjectS
 
 
 def _against_face(scene, geom, ext, asset, o, a, face: Face, along, placed,
-                  yaw: float | None = None) -> tuple[tuple[float, float], float, float]:
+                  yaw: float | None = None, reserve: float = 0.0) -> tuple[tuple[float, float], float, float]:
     """Best (position, yaw, penetration) with the back to one wall face. along 0..1 runs p0 -> p1. yaw given (a corner
-    piece): turned so, and kept the gap off the wall at the ends too."""
+    piece): turned so, and kept the gap off the wall at the ends too. reserve: the length the pieces placed
+    after it on the same wall need: when the middle leaves less than that on either side but the ends would
+    not, the ends are tried first."""
     if a.corner and yaw is None:
         return _into_corner(scene, geom, ext, asset, o, a, face, along, placed)
     e = ext[o.id]
@@ -237,6 +239,9 @@ def _against_face(scene, geom, ext, asset, o, a, face: Face, along, placed,
         ts += [t for t in (mid - k * STEP, mid + k * STEP) if lo - 1e-9 <= t <= hi + 1e-9]
         k += 1
     ts += [lo, hi]
+    if reserve > 0 and hi > lo:  # hi - lo: what the face leaves free beside it (its own width and the ends taken)
+        if (hi - lo) / 2 < reserve <= hi - lo:
+            ts = [lo, hi, *ts]  # packed to an end, the rest of the wall stays in one piece
     best = None
     for t in ts:
         pen = _penetration(scene, asset, o, at(t), yaw, placed, geom)
@@ -267,8 +272,8 @@ def _concave_end(geom, face: Face, end: int) -> bool:
 
 
 def _into_corner(scene, geom, ext, asset, o, a, face: Face, along, placed) -> tuple[tuple[float, float], float, float]:
-    """A corner piece (AssetRecord.corner) at an end of the face that is a room corner: its front (the open corner of
-    its footprint) turned to the room's diagonal there, so the filled corner across goes into the corner.
+    """A corner piece (AssetRecord.corner) at an end of the face that is a room corner: its front (the open
+    corner of its footprint) turned to the room's diagonal there, so the filled corner across goes into the corner.
     along < 0.5 takes the p0 end, along >= 0.5 the p1 end; None the end with less penetration. No square room corner
     at that end (a free wall end, a plan's T, a non-square corner): along the face as given, turned the same way."""
     (x0, y0), (x1, y1) = face.p0, face.p1
@@ -464,6 +469,81 @@ def _floor_at(scene: ResolvedScene, geom: RoomGeometry, o: ObjectSpec, p: tuple[
     return o.z or 0.0
 
 
+RETRIES = 3  # solves again with the wall pieces that did not fit moved earlier
+
+
+def _wall_key(geom: RoomGeometry, o: ObjectSpec) -> tuple | None:
+    """The wall faces a wall piece can go on; None for anything else and for against_wall "any" (any wall)."""
+    lay = o.layout
+    if (lay is None or not lay.against_wall or lay.against_wall == "any" or o.fill is not None
+            or o.opening is not None or o.covers is not None):
+        return None
+    return tuple((f.p0, f.p1) for f in geom.faces_for(lay.against_wall, o.zone)) or None
+
+
+def _along_wall(o: ObjectSpec, a: AssetRecord) -> float:
+    """Its width along the wall when its back is to it (an array: the whole block)."""
+    return 2 * half_extent(block_record(o, a), yaw_for_facing(a, o, 0.0), 90.0)
+
+
+def _reserves(scene: ResolvedScene, geom: RoomGeometry, order: list[str],
+              asset: dict[str, AssetRecord]) -> dict[str, float]:
+    """For each free wall piece (no along, not a corner piece): what the free pieces after it on the same wall take
+    along it, their widths plus SIDE_GAP each. Pieces with a spot (along) or a corner do not need the middle."""
+    out: dict[str, float] = {}
+    later: dict[tuple, float] = {}
+    for oid in reversed(order):
+        o, a = scene.obj(oid), asset.get(oid)
+        k = _wall_key(geom, o)
+        if k is None or a is None or o.layout.along is not None or a.corner:
+            continue
+        out[oid] = later.get(k, 0.0)
+        later[k] = later.get(k, 0.0) + _along_wall(o, a) + SIDE_GAP
+    return out
+
+
+def _earlier(geom: RoomGeometry, scene: ResolvedScene, order: list[str], late: list[str],
+             deps: dict[str, set[str]]) -> list[str]:
+    """The order with each piece in `late` moved before the first piece on its wall, but after what it refers to."""
+    out = list(order)
+    for oid in late:
+        k = _wall_key(geom, scene.obj(oid))
+        if k is None:
+            continue
+        i = out.index(oid)
+        first = next((j for j, q in enumerate(out[:i]) if _wall_key(geom, scene.obj(q)) == k), None)
+        if first is None:
+            continue
+        to = max(first, max((out.index(d) + 1 for d in deps.get(oid, ()) if d in out), default=0))
+        if to < i:
+            out.insert(to, out.pop(i))
+    return out
+
+
+def _score(scene: ResolvedScene, geom: RoomGeometry, asset: dict[str, AssetRecord]) -> float:
+    """How much every placed floor object overlaps the others, the walls, door clearances and the room's outside."""
+    done: list[str] = []
+    total = 0.0
+    for o in scene.spec.objects:
+        a = asset.get(o.id)
+        if a is None or o.position is None or o.fill is not None or (o.layout is not None and o.layout.on):
+            continue
+        total += _penetration(scene, asset, o, o.position, o.yaw_deg, done, geom)
+        done.append(o.id)
+    return total
+
+
+def _snapshot(scene: ResolvedScene) -> list[tuple[ObjectSpec, ObjectSpec]]:
+    return [(o, o.model_copy(deep=True)) for o in scene.spec.objects]
+
+
+def _restore(snap: list[tuple[ObjectSpec, ObjectSpec]]) -> None:
+    for o, saved in snap:
+        for f in type(o).model_fields:
+            setattr(o, f, getattr(saved, f).model_copy(deep=True) if hasattr(getattr(saved, f), "model_copy")
+                    else getattr(saved, f))
+
+
 _memo: ContextVar[dict[tuple[str, bytes], Any] | None] = ContextVar("solve_memo", default=None)
 
 
@@ -483,8 +563,10 @@ def remembered() -> Iterator[None]:
 
 
 def solve(scene: ResolvedScene) -> list[Issue]:
-    """Fill position/yaw_deg/z of objects that have `layout`. Mutates the scene; returns problems. Inside remembered(), a scene
-    solved before is not solved again."""
+    """Fill position/yaw_deg/z of objects that have `layout`. Mutates the scene; returns problems. When wall pieces
+    end up overlapping, they are placed again earlier on their wall, up to RETRIES times while that lowers the
+    overlap of the whole room; the best pass is kept. Inside remembered(), a scene solved before is not
+    solved again."""
     memo = _memo.get()
     if memo is None:
         return _solve(scene)
@@ -498,7 +580,7 @@ def solve(scene: ResolvedScene) -> list[Issue]:
     # only the objects change (spec.objects; checked over the tests): their fields, as the models themselves
     got = ([{f: copy.deepcopy(getattr(o, f)) for f in type(o).model_fields} for o in scene.spec.objects],
            copy.deepcopy(out))
-    # a solved scene solves to itself with the same issues (checked over the tests): the auto fix and the
+    # a solved scene solves to itself with the same issues (all 3724 solves of the tests): the auto fix and the
     # status solve what the save solved
     memo[key] = memo["solve", _key(scene)] = got
     return out
@@ -526,13 +608,43 @@ def _key(scene: ResolvedScene) -> bytes:
 
 
 def _solve(scene: ResolvedScene) -> list[Issue]:
-    order, issues = _order(scene)
+    order, issues, deps = _order(scene)
+    got, late = _solve_once(scene, order)
+    if not late:
+        return issues + got
+    geom = RoomGeometry(scene.spec.room)
+    asset = {p.object_id: p.asset for p in scene.placements}
+    start = _snapshot(scene)  # the inputs: only what the solver writes differs, and the next pass rewrites it
+    best = (_score(scene, geom, asset), got, _snapshot(scene))
+    tried = [order]
+    for _ in range(RETRIES):
+        order = _earlier(geom, scene, order, late, deps)
+        if order in tried:
+            break
+        tried.append(order)
+        _restore(start)
+        got, late = _solve_once(scene, order)
+        score = _score(scene, geom, asset)
+        if score >= best[0] - 1e-9:
+            break
+        best = (score, got, _snapshot(scene))
+        if not late:
+            break
+    _restore(best[2])
+    return issues + best[1]
+
+
+def _solve_once(scene: ResolvedScene, order: list[str]) -> tuple[list[Issue], list[str]]:
+    """One pass in this order: (problems, the wall pieces left overlapping something)."""
+    issues: list[Issue] = []
+    pens: dict[str, float] = {}
     geom = RoomGeometry(scene.spec.room)
     placed: list[str] = [o.id for o in scene.spec.objects
                          if o.layout is None and o.fill is None and o.opening is None and o.covers is None
                          and o.position is not None]
     asset = {p.object_id: p.asset for p in scene.placements}
     ext = {oid: block_record(scene.obj(oid), a) for oid, a in asset.items() if a is not None}
+    reserve = _reserves(scene, geom, order, asset)
 
     for oid in order:
         o = scene.obj(oid)
@@ -635,12 +747,13 @@ def _solve(scene: ResolvedScene) -> list[Issue]:
                 continue
             best = None
             for face in faces:
-                cand = _against_face(scene, geom, ext, asset, o, a, face, lay.along, placed)
+                cand = _against_face(scene, geom, ext, asset, o, a, face, lay.along, placed,
+                                     reserve=reserve.get(oid, 0.0))
                 if best is None or cand[2] < best[2] - 1e-9:
                     best = cand
                 if cand[2] == 0:
                     break
-            (x, y), o.yaw_deg, _ = best
+            (x, y), o.yaw_deg, pens[oid] = best
             o.position = (round(x, 4), round(y, 4))
         elif lay.center:
             cx, cy = geom.center(o.zone)
@@ -665,4 +778,4 @@ def _solve(scene: ResolvedScene) -> list[Issue]:
             o.z = round(geom.ground_z(o.position) + (lay.wall_height or 0.0), 4)
         o.yaw_deg = round(o.yaw_deg, 3)
         placed.append(oid)
-    return issues
+    return issues, [oid for oid, pen in pens.items() if pen > 1e-9]

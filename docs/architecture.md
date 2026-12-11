@@ -314,7 +314,7 @@ flowchart TD
     objs["ObjectSpec.layout"] --> order["_order<br/>相手を先に解く"]
     order --> rel{"関係の種類"}
     geom --> rel
-    rel -->|"against_wall"| wall["壁面faces_forに背を付ける<br/>alongで位置"]
+    rel -->|"against_wall"| wall["壁面faces_forに背を付ける<br/>alongで位置・後の物の幅を残す"]
     rel -->|"in_front_of"| front["相手の正面に立ち、相手を向く"]
     rel -->|"next_to＋side"| side["相手の横に同じ向きで"]
     rel -->|"on"| on["相手の上面に載せる<br/>zが決まる"]
@@ -346,7 +346,7 @@ flowchart TD
 
 ![RoomGeometry：矩形の部屋と間取りの壁・壁面・開口・ゾーン・柱](images/arch_room_geometry_ja.svg)
 
-- **solve**：`layout`の関係（`against_wall`・`in_front_of`・`next_to`・`on`・`facing`・`center`・`gap`）から位置・向き・高さを決めます。「机を先に、椅子を後に」という解く順は`_order`が決めます。
+- **solve**：`layout`の関係（`against_wall`・`in_front_of`・`next_to`・`on`・`facing`・`center`・`gap`）から位置・向き・高さを決めます。「机を先に、椅子を後に」という解く順は`_order`が決めます。壁沿いの物が重なったら、その物を同じ壁の先頭へ動かして解き直します（`RETRIES`回まで、部屋全体の重なりが減る間だけ。一番小さい回を残す）。
   保存のたびに解き直すので、アセットを差し替えてサイズが変わっても配置が追従します。`move_object`で手で動かした物は`layout`が消え、座標のままになります。
 - **正面の規約**：アセットの正面は+Xです（Isaac Sim 6.1で、約40点を4方向から描いて確認）。
   ForgeCADのアセット（作者または入手先がForgeCAD）は-Y向きです（`FORGECAD_FRONT_DEG`＝270。椅子の背もたれやトイレのタンクが+Y側にある）。

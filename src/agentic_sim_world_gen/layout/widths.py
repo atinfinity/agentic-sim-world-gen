@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import heapq
 import math
+import threading
 
 INF = 1e18
 Cell = tuple[int, int]  # (i, j) = (column, row)
@@ -43,8 +44,33 @@ def edt1d(f: list[float]) -> list[float]:
     return out
 
 
+EDT_KEPT_CELLS = 2_000_000  # cells of the results edt keeps in all (about 64 MB of floats)
+_edt_kept: dict[tuple, list[list[float]]] = {}
+_edt_lock = threading.Lock()
+
+
 def edt(seed: list[list[bool]]) -> list[list[float]]:
-    """Distance (in cells) from every cell to the nearest seed cell."""
+    """Distance (in cells) from every cell to the nearest seed cell. The same grid comes again and again (each save,
+    status and auto fix checks the same floor): the most recently used results, EDT_KEPT_CELLS cells in all,
+    are kept by the grid's width and cells and handed out as copies."""
+    nx = len(seed[0]) if seed else 0
+    key = (nx, *(bytes(map(bool, r)) for r in seed))
+    with _edt_lock:
+        hit = _edt_kept.pop(key, None)
+        if hit is not None:
+            _edt_kept[key] = hit  # most recently used last
+    if hit is None:
+        hit = _edt(seed)
+        n = len(seed) * nx
+        with _edt_lock:
+            if n <= EDT_KEPT_CELLS:
+                _edt_kept[key] = hit
+                while sum(len(v) * len(v[0]) for v in _edt_kept.values()) > EDT_KEPT_CELLS:
+                    del _edt_kept[next(iter(_edt_kept))]
+    return [row[:] for row in hit]
+
+
+def _edt(seed: list[list[bool]]) -> list[list[float]]:
     ny, nx = len(seed), len(seed[0])
     cols = []
     for i in range(nx):

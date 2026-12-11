@@ -313,7 +313,7 @@ flowchart TD
     objs["ObjectSpec.layout"] --> order["_order<br/>solve targets first"]
     order --> rel{"Relation type"}
     geom --> rel
-    rel -->|"against_wall"| wall["Back against a faces_for face<br/>position by along"]
+    rel -->|"against_wall"| wall["Back against a faces_for face<br/>position by along, leaving room for later pieces"]
     rel -->|"in_front_of"| front["Stand in front of target, face it"]
     rel -->|"next_to + side"| side["Beside target, same direction"]
     rel -->|"on"| on["Put on target's top<br/>sets z"]
@@ -345,7 +345,7 @@ An object whose center is on a raised level is placed at that height by the solv
 
 ![RoomGeometry: walls, faces, openings, zones and columns of a rectangular room and a floor plan](../images/arch_room_geometry.svg)
 
-- **solve**: decides position, direction and height from the `layout` relations (`against_wall`, `in_front_of`, `next_to`, `on`, `facing`, `center`, `gap`). `_order` decides the solving order, e.g. desk first, then chair.
+- **solve**: decides position, direction and height from the `layout` relations (`against_wall`, `in_front_of`, `next_to`, `on`, `facing`, `center`, `gap`). `_order` decides the solving order, e.g. desk first, then chair. When wall pieces end up overlapping, they are moved to the front of their wall and solved again (up to `RETRIES` times, only while the overlap of the whole room goes down; the smallest pass is kept).
   Because it re-solves on every save, the layout follows size changes when an asset is swapped. An object moved by hand with `move_object` loses its `layout` and keeps its coordinates.
 - **Front convention**: an asset's front is +X (checked in Isaac Sim 6.1 by rendering about 40 assets from 4 directions).
   Exceptions go in `KNOWN_FRONTS` and `KNOWN_FRONT_PATTERNS`; for your own folders, in `front` in agentic-sim-world-gen.json; per object, in `front_offset_deg`. To set a direction by hand, use `facing_deg` (0 = east = +X, 90 = north = +Y).
