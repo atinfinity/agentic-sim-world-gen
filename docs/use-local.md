@@ -127,8 +127,8 @@ python_serverは任意のコードを実行するので、127.0.0.1のまま使�
 ## 5. 入力と結果
 
 - 写真・図面は、手元のパスをそのまま渡す（「~/photos/living.jpgの部屋を作って」）。出典は隣の`<stem>.source.json`（[Getting Started「6. 他の入力」](getting-started.md#6-他の入力)）。
-- できたシーンはそのまま手元のIsaac Simで開ける。別のPCに渡すときは、アセットも同梱したUSDにしてからフォルダごと渡す：
-  「USDをローカル参照で出し直して」（MCP `compose_scene(localize=true)`、CLI `agentic-sim-world-gen compose <scene>/scene.resolved.json --localize`）。
+- できたシーンはそのまま手元のIsaac Simで開ける。別のPCに渡すときは、`scene.usda`ではなく`scene.resolved.json`を含むフォルダごと渡し、渡し先で`agentic-sim-world-gen compose <scene>/scene.resolved.json`をやり直す。色や画面の画像を変えた物・`--localize`した物は、このPCのキャッシュを絶対パスで指していて、別のPCでは見つからないため（部屋のテクスチャ`textures/`は相対パスなので、フォルダごと渡せば切れない）。
+  `--localize`はアセットをこのPCのHugging Faceキャッシュに落とし、そこを絶対パスで参照するだけで、USDの横にはコピーしない。別のPCへ持っていくためのものではない。
 
 ## 6. トラブルシューティング
 

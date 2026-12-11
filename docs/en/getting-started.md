@@ -200,7 +200,7 @@ agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
 agentic-sim-world-gen preview out/study/scene.resolved.json            # rebuild the preview after editing
 agentic-sim-world-gen preview out/study --open                         # open preview.html in the browser; auto-updates on every change (--serve gives only the URL, no browser)
 agentic-sim-world-gen compose out/study/scene.resolved.json            # -> out/study/scene.usda
-agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # copy the assets next to it instead of referencing URLs
+agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # download assets into this machine's cache and reference them by absolute path (nothing is copied next to the USD)
 agentic-sim-world-gen check out/study                                  # physics + screenshots in headless Isaac Sim (about 35 seconds)
 agentic-sim-world-gen licenses out/study                               # -> out/study/LICENSES.md
 agentic-sim-world-gen finish out/study                                 # compose (if stale), check, match against the request and licenses in one go (same as MCP finish)
@@ -265,7 +265,7 @@ The same steps are at the top of `scripts/depth/moge_depth.py`. Depth is saved n
   scene.resolved.json   the scene itself (SceneSpec + candidates + selections + computed positions). Edit and reuse this
   candidates.html       candidate asset list
   layout.svg            top-down layout drawing
-  scene.usda            world for Isaac Sim (assets referenced by URL; --localize copies them locally)
+  scene.usda            world for Isaac Sim (assets referenced by URL; recolored or screen-image assets and --localize ones reference this machine's cache by absolute path; room textures reference textures/ by relative path)
   check.json / .png     physics check report and screenshot (.gif when gif=true)
   check_orbit/NN.jpg    images taken around the room (drag to rotate in the preview)
   LICENSES.md           licenses and attributions for the assets, input photos and sky (HDRI) used, and for photos and fonts used in asset textures

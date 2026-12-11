@@ -196,7 +196,7 @@ agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
 agentic-sim-world-gen preview out/study/scene.resolved.json            # 編集後にプレビューを作り直す
 agentic-sim-world-gen preview out/study --open                         # preview.htmlをブラウザで開き、変更のたびに自動更新（--serveはブラウザを開かずURLだけ）
 agentic-sim-world-gen compose out/study/scene.resolved.json            # -> out/study/scene.usda
-agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # URL参照ではなく、アセットを横にコピーする
+agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # URL参照ではなく、アセットをこのマシンのキャッシュに落として絶対パスで参照する（USDの横にはコピーしない）
 agentic-sim-world-gen check out/study                                  # Isaac Sim headless で物理＋スクショ（約 35 秒）
 agentic-sim-world-gen licenses out/study                               # -> out/study/LICENSES.md
 agentic-sim-world-gen finish out/study                                 # compose（古ければ）・check・指示との突き合わせ・licensesをまとめて（MCPのfinishと同じ）
@@ -261,7 +261,7 @@ AGENTIC_SIM_WORLD_GEN_DEPTH_DOWNLOAD=1 agentic-sim-world-gen fit-photos req.json
   scene.resolved.json   シーンの本体（SceneSpec＋候補＋選択＋計算した位置）。これを編集・再利用する
   candidates.html       候補アセット一覧
   layout.svg            上面の配置図
-  scene.usda            Isaac Sim 用ワールド（アセットは URL 参照。--localize でローカルにコピー）
+  scene.usda            Isaac Sim 用ワールド（アセットは URL 参照。色や画面の画像を変えた物と --localize の物は、このマシンのキャッシュの絶対パス参照。部屋のテクスチャは textures/ を相対パス参照）
   check.json / .png     物理チェックの報告とスクショ（.gif は gif=true のとき）
   check_orbit/NN.jpg    周りから撮った画像（プレビューでドラッグして回す）
   LICENSES.md           使ったアセット・入力写真・空（HDRI）、アセットのテクスチャに使った写真・書体のライセンスと帰属表示

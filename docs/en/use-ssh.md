@@ -116,13 +116,14 @@ When building a room from photos, Claude crops the photos and reads pixel positi
 ```bash
 # Photos and drawings to the GPU machine (give Claude that path)
 scp -r ~/photos/living <gpu-host>:~/agentic_sim_world_gen_inputs/living
-# The finished scene to your computer. To open it in a local Isaac Sim, first re-export it with the assets bundled
-ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen compose ~/agentic-sim-world-gen-ws/scenes/study/scene.resolved.json --localize'
+# The finished scene to your computer (the whole folder, with scene.resolved.json and textures/)
 rsync -av <gpu-host>:~/agentic-sim-world-gen-ws/scenes/study ./
+# Rebuild scene.usda on your computer (install agentic-sim-world-gen there too)
+agentic-sim-world-gen compose ./study/scene.resolved.json
 ```
 
-For the re-export, you can also ask Claude to "re-export the USD with local references" (MCP `compose_scene(localize=true)`).
-A scene.usda without `--localize` references assets by URL, so it opens anywhere with a network connection.
+A `scene.usda` built on the GPU machine does not open as is on your computer if it has recolored or screen-image assets or was composed with `--localize`. Those reference the GPU machine's Hugging Face cache by absolute path on that machine (`--localize` only downloads into that machine's cache; it does not copy anything next to the USD). The room's textures (`textures/`) are relative to `scene.usda`, so they stay intact when you take the whole folder. Running `agentic-sim-world-gen compose` again on your computer switches the cache paths to local ones.
+On your computer, assets referenced by URL (not recolored, no screen image) open over the network, while recolored or screen-image assets are fetched into the local cache (`huggingface_hub` is required).
 
 ## 5. Limitations and notes
 

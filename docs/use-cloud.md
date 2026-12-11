@@ -134,12 +134,14 @@ checkはheadlessで1回40〜50秒（初回はアセットの取得で数分）�
 ```bash
 # 写真や図面をインスタンスへ
 scp -r ~/photos/living <インスタンス>:~/agentic_sim_world_gen_inputs/living
-# できたシーンを手元へ（手元の Isaac Sim で開くなら --localize でアセットも同梱する）
-ssh <インスタンス> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen compose ~/agentic-sim-world-gen-ws/scenes/study/scene.resolved.json --localize'
+# できたシーンを手元へ（scene.resolved.json と textures/ を含むフォルダごと）
 rsync -av <インスタンス>:~/agentic-sim-world-gen-ws/scenes/study ./
+# 手元で scene.usda を作り直す（手元にも agentic-sim-world-gen を入れておく）
+agentic-sim-world-gen compose ./study/scene.resolved.json
 ```
 
-`--localize`なしのscene.usdaはアセットをURLで参照する。手元でもネットにつながれば開ける。
+インスタンスで作った`scene.usda`は、色や画面の画像を変えた物や`--localize`した物があると、そのままでは手元で開けない。それらはインスタンスのHugging Faceキャッシュをインスタンス上の絶対パスで参照しているため（`--localize`はそのマシンのキャッシュに落とすだけで、USDの横にはコピーしない）。部屋のテクスチャ（`textures/`）は`scene.usda`からの相対パスなので、フォルダごと持ってくれば切れない。手元で`agentic-sim-world-gen compose`をやり直せば、キャッシュのパスが手元のものに変わる。
+手元でのcomposeは、アセットをURLで参照する分（色や画面の画像を変えない物）はネット越しに開け、色や画面の画像を変えた物は手元のキャッシュに取得する（`huggingface_hub`が要る）。
 
 ## 4. できないこと・注意・トラブルシューティング
 
