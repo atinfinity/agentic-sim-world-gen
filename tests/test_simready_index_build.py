@@ -406,3 +406,15 @@ def test_build_index_sums_usd_sizes_and_skips_none():
     done[pkg["id"]]["usd_sizes"] = {"a.usd": None}
     assert b.build_index(done, [pkg], {}, {})[0][0]["usd_bytes"] is None
     assert b.build_index(done, [pkg], {}, {})[0][0]["usda_bytes"] is None
+
+
+def test_write_sparse_keeps_every_chunk(tmp_path):
+    f = tmp_path / "s.bin"
+    chunks = [(9_999_990, b"0123456789"), (0, b"abc"), (5_000_001, b"mid")]  # unsorted, one not block-aligned
+    b.write_sparse(f, 10_000_000, chunks)
+    data = f.read_bytes()
+    assert len(data) == 10_000_000
+    for off, chunk in chunks:
+        assert data[off : off + len(chunk)] == chunk
+    assert data.count(0) == 10_000_000 - 16
+    assert f.stat().st_blocks * 512 < 1_000_000
