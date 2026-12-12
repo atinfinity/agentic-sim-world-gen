@@ -397,7 +397,7 @@
   },
   {
    "id": "c_supplement",
-   "query": "supplement bottle",
+   "query": "pill bottle",
    "fill": {
     "on": "island_c",
     "levels": [

@@ -610,7 +610,7 @@
   },
   {
    "id": "water",
-   "query": "mineral water 550ml",
+   "query": "mineral water bottle",
    "fill": {
     "on": "cooler",
     "units": [
@@ -639,7 +639,7 @@
   },
   {
    "id": "coffee",
-   "query": "canned coffee",
+   "query": "coffee can",
    "fill": {
     "on": "cooler",
     "units": [
@@ -740,7 +740,7 @@
   },
   {
    "id": "candy",
-   "query": "candy bag",
+   "query": "candy",
    "fill": {
     "on": "gondola_snack",
     "units": [
@@ -786,7 +786,7 @@
   },
   {
    "id": "tissue",
-   "query": "box tissue",
+   "query": "paper towel",
    "fill": {
     "on": "gondola_daily",
     "units": [
@@ -933,7 +933,7 @@
   },
   {
    "id": "gyoza",
-   "query": "frozen gyoza bag",
+   "query": "food box",
    "fill": {
     "on": "freezer",
     "levels": [
@@ -1018,7 +1018,7 @@
   },
   {
    "id": "nuts",
-   "query": "mixed nuts bag",
+   "query": "snack bag",
    "fill": {
     "on": "gondola_snack",
     "units": [

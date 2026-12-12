@@ -197,3 +197,108 @@ def test_goods_make_a_shop():
 
     assert Room(width=5, depth=4, goods=["dango"]).place == "shop"
     assert Room(width=5, depth=4, goods=["dango"], place="bakery").place == "bakery"
+
+
+def _scan_by_bytes(name, usd_bytes):
+    """A record the way the simready-central provider hands it out: polygons estimated from usd_bytes."""
+    from test_density import rec
+
+    from agentic_sim_world_gen.assets.providers.simready_central import BYTES_PER_FACE
+
+    r = rec(name, "potato chips bag", 0.15, 0.06, 0.2)
+    r.raw = {"usd_bytes": usd_bytes, "polygons_from": "usd_bytes"}
+    r.polygons = usd_bytes // BYTES_PER_FACE
+    return r
+
+
+def test_scan_known_only_by_usd_bytes_is_not_stocked_by_the_hundred(tmp_path, monkeypatch):
+    """The shipped index has no face counts, only usd_bytes: a 100 MB scan first in the candidates must lose to
+    a light one, and with no light one nothing is stocked (check_in_isaac was killed for memory)."""
+    from test_density import CATALOG, rec
+
+    objs = [{"id": "g1", "query": "gondola", "layout": {"against_wall": "north"}}]
+    scan = _scan_by_bytes("scan_chips", 100_000_000)
+    assert scan.polygons > decor.STOCK_FACES_MAX
+    monkeypatch.setitem(CATALOG, "potato chips bag", [scan, rec("chips", "potato chips bag", 0.15, 0.06, 0.2,
+                                                                polygons=2000)])
+    make(tmp_path, objs, "normal", place="convenience_store", w=5.0, d=4.0)
+    s = service.load(tmp_path / "s")
+    chips = [p.asset.name for p in s.placements if p.asset and p.asset.semantic_class == "potato chips bag"]
+    assert chips == ["chips"]
+    monkeypatch.setitem(CATALOG, "potato chips bag", [scan])
+    make(tmp_path, objs, "normal", place="convenience_store", w=5.0, d=4.0, name="t")
+    s = service.load(tmp_path / "t")
+    assert not any(p.asset and p.asset.name == "scan_chips" for p in s.placements)
+    assert "heavy" in {k.reason for k in s.spec.decor_skipped}
+
+
+def test_hand_stocked_scan_by_usd_bytes_shows_draw_load(tmp_path, monkeypatch):
+    from test_density import CATALOG
+
+    objs = [{"id": "g1", "query": "gondola", "layout": {"against_wall": "north"}},
+            {"id": "noodle", "query": "cup noodle", "fill": {"on": "g1"}}]
+    scan = _scan_by_bytes("scan_noodle", 100_000_000)
+    monkeypatch.setitem(CATALOG, "cup noodle", [scan])
+    st = make(tmp_path, objs, place="convenience_store", w=5.0, d=4.0)
+    assert st["draw_load"]["faces"] > decor.DRAW_BUDGET
+    assert st["draw_load"]["heaviest"][0]["faces_each"] == scan.polygons
+
+
+# a product the spec itself stocks starts from a light candidate
+def _noodles(tmp_path, monkeypatch, heavy_first=True):
+    from test_density import CATALOG, rec
+
+    objs = [{"id": "g1", "query": "gondola", "layout": {"against_wall": "north"}},
+            {"id": "noodle", "query": "cup noodle", "fill": {"on": "g1"}},
+            {"id": "tin", "query": "cup noodle", "layout": {"against_wall": "south"}}]
+    heavy, light = rec("heavy", "cup noodle", 0.1, 0.1, 0.1, polygons=500_000), rec("light", "cup noodle", 0.1, 0.1, 0.1,
+                                                                                    polygons=2000)
+    monkeypatch.setitem(CATALOG, "cup noodle", [heavy, light] if heavy_first else [light, heavy])
+    make(tmp_path, objs, place="convenience_store", w=5.0, d=4.0)
+    return service.load(tmp_path / "s")
+
+
+def _sel(s, oid):
+    p = next(p for p in s.placements if p.object_id == oid)
+    return p.candidates[p.selected]["name"]
+
+
+def test_spec_fill_product_starts_from_a_light_candidate(tmp_path, monkeypatch):
+    s = _noodles(tmp_path, monkeypatch)
+    assert _sel(s, "noodle") == "light"
+    assert _sel(s, "tin") == "heavy"  # not stocked by the hundred: the first stays
+
+
+def test_user_choice_of_the_heavy_one_survives_saves(tmp_path, monkeypatch):
+    _noodles(tmp_path, monkeypatch)
+    service.select_asset(tmp_path / "s", "noodle", index=0)
+    assert _sel(service.load(tmp_path / "s"), "noodle") == "heavy"
+    service.select_asset(tmp_path / "s", "tin", index=1)  # another save
+    assert _sel(service.load(tmp_path / "s"), "noodle") == "heavy"
+
+
+def test_edit_query_keeps_the_light_stock(tmp_path, monkeypatch):
+    _noodles(tmp_path, monkeypatch)
+    service.research_object(tmp_path / "s", "noodle", query="cup noodle")
+    assert _sel(service.load(tmp_path / "s"), "noodle") == "light"
+
+
+def _cands(*polys, weak=False):
+    return [{"uri": f"u{i}", "name": f"n{i}", "polygons": n, "bbox_min": [0, 0, 0], "bbox_max": [.1, .1, .1],
+             "up_axis": "Z", "meters_per_unit": 1.0, "id": f"n{i}", "source": "fake", "semantic_class": "x",
+             "license": "CC0-1.0", "front_deg": 270.0, "match": {"score": 1.0, "matched": [], "weak": weak}}
+            for i, n in enumerate(polys)]
+
+
+def test_light_stock_takes_a_light_stand_in_when_all_are_weak():
+    from agentic_sim_world_gen.scene.spec import Placement
+
+    p, heavy = service._light_stock(Placement(object_id="a", candidates=_cands(500_000, 2000, weak=True)))
+    assert p.selected == 1 and not heavy
+
+
+def test_light_stock_leaves_all_heavy_good_ones(tmp_path, monkeypatch):
+    from agentic_sim_world_gen.scene.spec import Placement
+
+    p, heavy = service._light_stock(Placement(object_id="a", candidates=_cands(500_000, 600_000)))
+    assert p.selected == 0 and heavy
