@@ -1,5 +1,6 @@
 """The interior-finish examples: office_interior.json and washoku.json."""
 
+import itertools
 import json
 from pathlib import Path
 
@@ -70,3 +71,38 @@ def test_washoku():
     assert by_id["tsuitate1"].layout.on == "koagari1" and by_id["genkan_step"].query == "entrance step"
     assert sum(o.query == "tatami mat" for o in spec.objects) == 4
     assert by_id["zataku4"].layout.on == "tatami0"
+
+
+def test_konbini_shelves_are_sized_to_stand_back_to_back():
+    """The gondola rows are pinned at a fixed pitch: a shelf deeper than that overlaps its neighbour."""
+    spec = _spec("konbini.json")
+    objs = {o.id: o for o in spec.objects}
+    rows = sorted((o for o in spec.objects if o.id.startswith("gondola_")), key=lambda o: o.position[0])
+    assert len(rows) == 4
+    for o in rows:
+        assert o.max_size and o.max_size[1] <= 0.55, o.id  # a shop shelf, not a file cabinet
+        assert o.yaw_deg in (0, 180), o.id  # facing along x: the array runs along y, the rows stand side by side
+    for a, b in itertools.pairwise(rows):
+        gap = b.position[0] - a.position[0]
+        if gap < 1.0:  # back to back: the deepest shelf that passes the size filter must still fit in the pitch
+            assert gap >= a.max_size[1] + 0.01 and gap >= b.max_size[1] + 0.01, (a.id, b.id, gap)
+        else:  # an aisle of at least 0.9 m between the deepest shelves
+            assert gap - (a.max_size[1] + b.max_size[1]) / 2 >= 0.9, (a.id, b.id, gap)
+    assert objs["hot_case"].max_size and objs["hot_case"].max_size[2] < 1.3  # not the 2 m locker
+    for i in ("freezer", "hot_case", "fryer", "register"):
+        assert objs[i].fixed is True, i
+    assert all(objs[i].fixed is None for i in ("gondola_food", "cooler", "deli"))  # fill targets are fixed by default
+
+
+def test_konbini_thin_products_lie_flat_and_wall_pieces_hang():
+    """Thin products tip over standing: lay them on their back. Wall pieces hang by layout.wall_height, not fixed."""
+    spec = _spec("konbini.json")
+    objs = {o.id: o for o in spec.objects}
+    for i in ("candy", "ramen5"):
+        assert objs[i].fill.lay_flat is True, i
+    for i in ("exit_sign", "hours_sign", "camera_sign", "window_poster", "poster", "poster_2"):
+        o = objs[i]
+        assert o.layout and o.layout.against_wall and o.layout.wall_height, i
+        assert not o.fixed, i
+    assert "basket_stand" not in objs and objs["basket"].layout.on is None  # the basket stands on the floor
+    assert "corn_soup" not in objs  # the hot case has no usable shelf

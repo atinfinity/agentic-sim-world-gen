@@ -44,7 +44,7 @@ SMALL = 0.05  # parts smaller than this (hook tips, price tags) neither hold a h
 DIVIDER = 0.03  # max thickness of a divider standing on a board across its depth (a picking shelf's 4 mm plates) [m]
 DIVIDER_DEPTH = 0.5  # ... reaching over this share of the board's depth
 WET = ("basin", "drain")  # a sink's basin floor is not a board to stock
-VERSION = 9  # bump when detection changes (cached results are keyed by it)
+VERSION = 10  # 10: scan returns the geometry origin. bump when detection changes (cached results are keyed by it)
 
 
 def _overlap(a: dict, b: dict) -> float:
@@ -199,18 +199,20 @@ def part_boxes(stage) -> tuple[list[tuple[str, tuple[float, ...], tuple[float, .
     return boxes, meshes, (zup, mpu, piv)
 
 
-def scan_stage(stage) -> dict[str, list[dict[str, Any]]]:
-    """{"shelves", "hooks"} of an opened asset stage (usd-core)."""
+def scan_stage(stage) -> dict[str, Any]:
+    """{"shelves", "hooks", "origin"} of an opened asset stage (usd-core). "origin" is the real geometry pivot
+    (footprint center, bottom of the whole bound) in the asset's Z-up frame, meters; None without geometry."""
     from pxr import Usd, UsdGeom
 
     boxes, meshes, frame = part_boxes(stage)
     if frame is None:
-        return {"shelves": [], "hooks": []}
+        return {"shelves": [], "hooks": [], "origin": None}
     zup, mpu, piv = frame
+    origin = [round(c * mpu, 6) for c in piv]
     out = surfaces_from_boxes(boxes)
     hooks = hooks_from_boxes(boxes)
     if out or not meshes or any(_is_board(a, b) for _, a, b in boxes):
-        return {"shelves": out, "hooks": hooks}  # (board parts that are all buried: no shelves, not a one-mesh fixture)
+        return {"shelves": out, "hooks": hooks, "origin": origin}  # (board parts that are all buried: no shelves, not a one-mesh fixture)
     # no board parts: look for board layers inside the meshes
     for prim in meshes:
         mesh = UsdGeom.Mesh(prim)
@@ -224,7 +226,7 @@ def scan_stage(stage) -> dict[str, list[dict[str, Any]]]:
             v = zup(tuple(xf.Transform(p)))
             world.append(tuple((q - c) * mpu for q, c in zip(v, piv)))
         boxes.extend((f"{prim.GetPath()}#{i}", a, b) for i, (a, b) in enumerate(board_layers(world, counts, idx)))
-    return {"shelves": surfaces_from_boxes(boxes), "hooks": hooks}
+    return {"shelves": surfaces_from_boxes(boxes), "hooks": hooks, "origin": origin}
 
 
 def board_layers(points, counts, indices) -> list[tuple[tuple[float, ...], tuple[float, ...]]]:
@@ -335,8 +337,8 @@ def _local_stamp(uri: str) -> str:
     return "".join(f":{f.name}:{f.stat().st_mtime_ns}:{f.stat().st_size}" for f in files)
 
 
-def scan(uri: str, cache_dir: str | Path) -> dict[str, list[dict[str, Any]]]:
-    """{"shelves", "hooks"} of the asset at `uri`, cached by uri (and, for local files, their layers' stamps)."""
+def scan(uri: str, cache_dir: str | Path) -> dict[str, Any]:
+    """{"shelves", "hooks", "origin"} of the asset at `uri`, cached by uri (and, for local files, their layers' stamps)."""
     cache = Path(cache_dir)
     stamp = _local_stamp(uri)
     key = cache / "shelves" / f"{hashlib.sha1(f'{VERSION}:{uri}{stamp}'.encode()).hexdigest()[:16]}.json"
@@ -344,7 +346,7 @@ def scan(uri: str, cache_dir: str | Path) -> dict[str, list[dict[str, Any]]]:
         return json.loads(key.read_text())
     from pxr import Usd
 
-    none: dict[str, list] = {"shelves": [], "hooks": []}
+    none: dict[str, Any] = {"shelves": [], "hooks": [], "origin": None}
     path = uri.removeprefix("file://")
     if path.startswith(("polyhaven:", "generic:")):  # a generic board / rug / curtain has no shelves either
         # Poly Haven models get one static box collider: stock on their shelf boards would sit inside it

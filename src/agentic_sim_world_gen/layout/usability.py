@@ -312,7 +312,7 @@ def _seats(scene: ResolvedScene, geom, units: list[_Unit]) -> list[Issue]:
             if near is None or d < near[0]:
                 near = (d, v.id)
             on_top = bool(v.o.layout and v.o.layout.on)  # rests on a table: it moves only with the table
-            if d < SEAT_FRONT and not on_top and not (v.o.fixed or (v.o.seat and scene.spec.actors) or _static(v)):
+            if d < SEAT_FRONT and not on_top and not (scene.is_fixed(v.o) or _static(v)):
                 out.append(Issue("seat_front_movable", (s.id, v.id), f"{v.id} is not fixed and stands {d:.2f} m in "
                                  f"front of {s.id}; it can be pushed into the way (set fixed: true on it)"))
         for wid, poly in walls:
@@ -860,6 +860,27 @@ def _shelves(scene: ResolvedScene) -> list[Issue]:
     return out
 
 
+THIN = 0.02  # a stood product thinner than this [m] and ...
+THIN_RATIO = 8.0  # ... this many times taller than thick tips over
+
+
+def _thin_stock(scene: ResolvedScene) -> list[Issue]:
+    """Products stood on a board that are thin and tall (blister packs, cards): they fall over."""
+    from agentic_sim_world_gen.layout.array import placed_size
+
+    out = []
+    for p in scene.placements:
+        o = scene.obj(p.object_id)
+        if p.asset is None or o.fill is None or o.fill.lay_flat or o.fill.hang:
+            continue
+        w, d, h = placed_size(o, p.asset)
+        t = min(w, d)
+        if 0 < t < THIN and h / t >= THIN_RATIO:
+            out.append(Issue("thin_stock", (o.id,), f"stands {h:.2f} m tall on {t * 1000:.0f} mm: it will fall over; "
+                             "set fill lay_flat (on its back) or hang (on hooks)"))
+    return out
+
+
 def _photo_aisle(scene: ResolvedScene) -> list[Issue]:
     """The scene's width on the line an aisle was measured on in a photo, when it is not the photo's."""
     t = photo_aisle(scene)
@@ -898,7 +919,7 @@ def _warnings(scene: ResolvedScene) -> list[Issue]:
         return []
     return (_floor(scene, geom, units, AisleMap(scene, geom, units)) + _sparse(scene, geom, units) + _chairs(scene, units) + _tvs(units)
             + _seats(scene, geom, units) + _registers(scene, geom, units) + _windows(geom, units) + _shelves(scene) + _photo_views(scene, units)
-            + _photo_aisle(scene))
+            + _photo_aisle(scene) + _thin_stock(scene))
 
 
 PHOTO_VIEW = 0.03  # share of a photo an object not in it may cover before it is reported

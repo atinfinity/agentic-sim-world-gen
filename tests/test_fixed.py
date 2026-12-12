@@ -157,7 +157,7 @@ def test_remove_bodies_without_the_asset(tmp_path):
 
 def test_fixed_defaults_false():
     from agentic_sim_world_gen.scene.spec import ObjectSpec
-    assert ObjectSpec(id="a", query="x").fixed is False
+    assert ObjectSpec(id="a", query="x").fixed is None
 
 
 def test_on_fixed_table_keeps_what_is_on_it(tmp_path, monkeypatch):
@@ -303,3 +303,28 @@ def test_mixed_through_array(tmp_path, monkeypatch):
     for u in units:
         assert u.GetCustomDataByKey("agentic_sim_world_gen:fixed_mixed") is True
         assert not s.GetPrimAtPath(f"{u.GetPath()}/{PART}").IsInstance()
+
+
+def _fill_scene(tmp_path, monkeypatch, shelf_extra, other_extra=None):
+    return compose(tmp_path, monkeypatch, [
+        {"id": "shelf", "query": "table", "position": [1.0, 1.0], **shelf_extra},
+        {"id": "goods", "query": "table", "fill": {"on": "shelf"}},
+        {"id": "other", "query": "table", "position": [4.0, 1.0], **(other_extra or {})}])
+
+
+def test_fill_target_is_fixed_by_default(tmp_path, monkeypatch):
+    s = _fill_scene(tmp_path, monkeypatch, {})
+    a = "/World/Objects/shelf/Asset"
+    assert not has_body(s, a) and s.GetPrimAtPath(f"{a}/Top").HasAPI(UsdPhysics.CollisionAPI)
+    assert s.GetPrimAtPath("/World/Objects/shelf").GetCustomDataByKey("agentic_sim_world_gen:fixed") is True
+    assert has_body(s, "/World/Objects/other/Asset")  # not a fill target: as before
+
+
+def test_fill_target_fixed_false_stays_dynamic(tmp_path, monkeypatch):
+    s = _fill_scene(tmp_path, monkeypatch, {"fixed": False})
+    assert has_body(s, "/World/Objects/shelf/Asset")
+
+
+def test_fixed_true_unchanged_for_non_fill_target(tmp_path, monkeypatch):
+    s = _fill_scene(tmp_path, monkeypatch, {}, {"fixed": True})
+    assert not has_body(s, "/World/Objects/other/Asset")

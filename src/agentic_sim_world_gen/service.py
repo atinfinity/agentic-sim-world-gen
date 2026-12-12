@@ -571,17 +571,79 @@ def _ensure_shelves(scene: ResolvedScene) -> None:
             if c.get("shelves") is None or c.get("shelves_v", sh.VERSION) != sh.VERSION:
                 c["shelves_v"] = sh.VERSION
                 try:  # one read of the USD: both share the scan's cache
-                    c["shelves"] = sh.find_shelves(c["uri"], _cache_dir())
+                    scan = sh.scan(c["uri"], _cache_dir())
+                    c["shelves"] = [dict(b) for b in scan["shelves"]]  # copies: the shift must not touch the cache
+                    c["hooks"] = [{**h, "base": list(h["base"]), "tip": list(h["tip"])} for h in scan["hooks"]]
+                    c["shelves_origin"] = scan.get("origin")
                 except Exception as e:  # unreadable asset: report as "no shelf boards"
                     c["shelves"], c["hooks"] = c.get("shelves") or [], []
+                    c.pop("shelves_origin", None)  # a stale origin must not outlive the failed scan
                     c["shelves_error"] = str(e)
                     continue
-                try:
-                    c["hooks"] = sh.find_hooks(c["uri"], _cache_dir())
-                except Exception:
-                    c["hooks"] = []
+                _shift_to_catalog_pivot(c)  # once: only a fresh scan gets here (shelves_v marks it done)
+    _ensure_product_origins(scene)
     _ensure_knees(scene)
     _ensure_corners(scene)
+
+
+def _ensure_product_origins(scene: ResolvedScene) -> None:
+    """origin_delta of every product stocked on shelves (not hung): the real shape's center from the catalog pivot,
+    from the same scan (and its cache) the fixtures use. Once per selected asset and scan version."""
+    import agentic_sim_world_gen.assets.shelves as sh
+
+    names = {o.id for o in scene.spec.objects if o.fill is not None and not o.fill.hang}
+    for p in scene.placements:
+        if p.object_id not in names or not p.candidates:
+            continue
+        c = p.candidates[p.selected]
+        if c.get("origin_v") == sh.VERSION:
+            continue
+        c["origin_v"] = sh.VERSION
+        origin = c.get("shelves_origin")  # a fixture that is also stocked: already scanned
+        if origin is None:
+            try:
+                origin = sh.scan(c["uri"], _cache_dir()).get("origin")
+            except Exception:  # unreadable asset: stays on the pivot
+                origin = None
+        c.pop("origin_delta", None)
+        if (d := _pivot_delta(c, origin)) is not None:
+            c["origin_delta"] = d
+
+
+SHELF_ORIGIN_EPS = 0.01  # m: a smaller horizontal gap between the real geometry and the catalog pivot is left alone
+
+
+def _pivot_delta(c: dict[str, Any], origin: list[float] | None) -> list[float] | None:
+    """origin - catalog pivot (Z-up, meters), or None when the origin is unknown or the horizontal gap is under
+    SHELF_ORIGIN_EPS."""
+    from agentic_sim_world_gen.scene.spec import record_from_dict
+
+    if origin is None:
+        return None
+    try:
+        a = record_from_dict(c)
+    except Exception:
+        return None
+    pv = a._to_zup(a.pivot)
+    s = float(a.meters_per_unit)
+    d = [o - p * s for o, p in zip(origin, pv)]
+    return None if math.hypot(d[0], d[1]) < SHELF_ORIGIN_EPS else d
+
+
+def _shift_to_catalog_pivot(c: dict[str, Any]) -> None:
+    """The scan's boards and hooks are relative to the real geometry's pivot; the placement uses the catalog's
+    (bbox) pivot. Add delta = origin - catalog pivot (Z-up, meters) to both. Nothing when origin is unknown or
+    the horizontal gap is under SHELF_ORIGIN_EPS."""
+    d = _pivot_delta(c, c.get("shelves_origin"))
+    if d is None:
+        return
+    dx, dy, dz = d
+    for b in c.get("shelves") or []:
+        b.update(x0=round(b["x0"] + dx, 4), x1=round(b["x1"] + dx, 4), y0=round(b["y0"] + dy, 4),
+                 y1=round(b["y1"] + dy, 4), z=round(b["z"] + dz, 4))
+    for h in c.get("hooks") or []:
+        h.update(z=round(h["z"] + dz, 4), base=[round(h["base"][0] + dx, 4), round(h["base"][1] + dy, 4)],
+                 tip=[round(h["tip"][0] + dx, 4), round(h["tip"][1] + dy, 4)])
 
 
 def _ensure_corners(scene: ResolvedScene) -> list[str]:
@@ -1180,7 +1242,7 @@ def status(scene: str | Path) -> dict[str, Any]:
         )
         if o.decor:
             objects[-1]["decor"] = True
-        if o.fixed:  # only when set, like decor (#105)
+        if s.is_fixed(o):  # only when fixed, like decor (#105); a fill target is fixed unless fixed=false
             objects[-1]["fixed"] = True
         if p.asset is not None and wants_box_collider(o.collider, p.asset):
             objects[-1]["collider"] = ("box: the asset has no physics, a static box collider is added" if o.collider == "auto"
@@ -5603,7 +5665,12 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
         text, level = f"チェック完了（{where}）：問題なし", "ok"
     _event(scene, text, level=level)
     if rep:
-        r["report"] = summarize_report(rep, _resolved_path(scene).parent.resolve() / "check.json")
+        try:  # ids some other object's fill.on names: the fixtures stocked with products
+            hosts = {o.fill.on for o in load(scene).spec.objects if o.fill is not None}
+        except (OSError, ValueError):
+            hosts = set()
+        r["report"] = summarize_report(rep, _resolved_path(scene).parent.resolve() / "check.json",
+                                       fill_hosts=hosts)
     return r
 
 
@@ -5628,7 +5695,8 @@ def _group_names(names: list[str]) -> list[str]:
     return out
 
 
-def summarize_report(rep: dict[str, Any], path: Path) -> dict[str, Any]:
+def summarize_report(rep: dict[str, Any], path: Path, fill_hosts: set[str] | frozenset[str] = frozenset()
+                     ) -> dict[str, Any]:
     """Short form of check.json for the tool result: a scene with filled shelves has ~1000 bodies and the
     per-object report is 300k characters. Keeps the problem lists (grouped by object id when long), per-object
     details only for problem bodies, per-group counts / largest move of the groups that moved, the number of SDF
@@ -5674,6 +5742,8 @@ def summarize_report(rep: dict[str, Any], path: Path) -> dict[str, Any]:
         out["groups_still"] = quiet  # objects that moved less than _QUIET_M
     if len(bad) > _DETAIL_MAX:
         out["problems_omitted"] = len(bad) - _DETAIL_MAX
+    if fixtures := [k for k, g in moved.items() if k in fill_hosts and g.get("unstable")]:
+        out["fixtures_moved"] = fixtures  # fill hosts (shelves) that moved, apart from the product groups
     if far and far[1].get("max_displacement_m"):
         out["max_displacement"] = {"object": far[0], "m": far[1]["max_displacement_m"]}
     if dropped := _dropped(drops):

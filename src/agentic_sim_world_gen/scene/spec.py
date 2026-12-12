@@ -627,9 +627,10 @@ class ObjectSpec(BaseModel):
     zone: str | None = Field(default=None, description="floor plan zone id (room) this object belongs to")
     array: Array | None = Field(default=None, description="repeat in rows (racks, desks); ids become <id>.r<row>c<col>")
     fill: Fill | None = Field(default=None, description="stock another object's shelves with this product")
-    fixed: bool = Field(
-        default=False,
-        description="never moves, no rigid bodies",
+    fixed: bool | None = Field(
+        default=None,
+        description="true: never moves, no rigid bodies. false: a rigid body that can move. Not set: fixed if "
+        "another object's `fill` stocks it (a moving shelf pushes its goods out), else moves",
     )
     seat: SeatSpec | None = None
     variants: dict[str, str] = Field(
@@ -1190,6 +1191,8 @@ def drop_unknown_zones(spec: SceneSpec) -> list[str]:
 def record_to_dict(r: AssetRecord) -> dict[str, Any]:
     d = asdict(r)
     d.pop("raw", None)
+    if d.get("origin_delta") is None:  # absent unless a stocked product needed it: other scenes stay as they were
+        d.pop("origin_delta", None)
     return d
 
 
@@ -1236,6 +1239,14 @@ class ResolvedScene(BaseModel):
     def obj(self, object_id: str) -> ObjectSpec:
         return next(o for o in self.spec.objects if o.id == object_id)
 
+    def is_fixed(self, o: ObjectSpec) -> bool:
+        """Whether o gets no rigid bodies: fixed true, a seat when there are actors, or fixed not set and
+        another object's fill stocks it (`fixed: false` keeps such a fixture dynamic)."""
+        if o.fixed is not None:
+            return o.fixed or bool(o.seat and self.spec.actors)
+        return bool(o.seat and self.spec.actors) or any(
+            f.fill is not None and f.fill.on == o.id for f in self.spec.objects)
+
     def save(self, path: str | Path) -> None:
         # write then rename, so the preview's USD thread never reads half a file
         path = Path(path)
@@ -1245,13 +1256,14 @@ class ResolvedScene(BaseModel):
 
     def to_json_dict(self) -> dict[str, Any]:
         """model_dump without the opt-in fields left at their default (#102): objects' fixed=False and
-        seat=None, spec.actors=None. load() fills them back, so the round trip is unchanged."""
+        seat=None, spec.actors=None. load() fills them back, so the round trip is unchanged. fixed=False is kept:
+        it overrides the fixed default of a fill target."""
         d = self.model_dump()
         spec = d["spec"]
         if spec.get("actors") is None:
             spec.pop("actors", None)
         for o in spec.get("objects", []):
-            if o.get("fixed") is False:
+            if o.get("fixed") is None:
                 del o["fixed"]
             if o.get("seat") is None:
                 o.pop("seat", None)

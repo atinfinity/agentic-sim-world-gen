@@ -113,39 +113,53 @@ SDF_LIMIT = int(os.environ.get("AGENTIC_SIM_WORLD_GEN_SDF_LIMIT", "200"))
 
 
 def limit_sdf(stage, limit: int = SDF_LIMIT) -> dict:
-    """Over `limit` SDF mesh colliders: make the objects with the most of them convex hulls (in the session layer,
-    instances holding one made editable) until the rest fit. Coarser contact for those objects, but physics runs.
+    """Over `limit` SDF mesh colliders (rigid and static both counted): make the objects with the most of them convex
+    hulls (in the session layer, instances holding one made editable) until the rest fit. Rigid objects (display
+    goods) go first; static ones (shelves, walls: no RigidBodyAPI on self or any ancestor) only when that is not
+    enough, since a hull shelf lets goods sink or slide. Coarser contact for those objects, but physics runs.
     Returns {"sdf": total, "objects": [names changed], "colliders": n changed} ({} when under the limit)."""
     from pxr import Usd, UsdPhysics
 
     def is_sdf(p) -> bool:
         return p.HasAPI(UsdPhysics.MeshCollisionAPI) and UsdPhysics.MeshCollisionAPI(p).GetApproximationAttr().Get() == "sdf"
 
+    def is_rigid(p) -> bool:
+        while p and not p.IsPseudoRoot():
+            if p.HasAPI(UsdPhysics.RigidBodyAPI):
+                return True
+            p = p.GetParent()
+        return False
+
+    def set_approx(path, value: str) -> None:
+        q = stage.GetPrimAtPath(path)
+        while q and q.IsInstanceProxy():  # make the instance editable
+            q = q.GetParent()
+            if q.IsInstance():
+                q.SetInstanceable(False)
+                break
+        UsdPhysics.MeshCollisionAPI(stage.GetPrimAtPath(path)).GetApproximationAttr().Set(value)
+
     pred = Usd.TraverseInstanceProxies(Usd.PrimDefaultPredicate)
-    per: dict[str, list] = {}
+    rigid: dict[str, list] = {}
+    static: dict[str, list] = {}
     for p in _asset_prims(stage):
-        sdf = [q.GetPath() for q in Usd.PrimRange(p, pred) if is_sdf(q)]
-        if sdf:
-            per[_name(p)] = sdf
-    total = sum(len(v) for v in per.values())
+        for q in Usd.PrimRange(p, pred):
+            if is_sdf(q):
+                (rigid if is_rigid(q) else static).setdefault(_name(p), []).append(q.GetPath())
+    total = sum(len(v) for v in rigid.values()) + sum(len(v) for v in static.values())
     if total <= limit:
         return {}
     changed, n, left = [], 0, total
     with Usd.EditContext(stage, stage.GetSessionLayer()):
-        for name, paths in sorted(per.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-            if left <= limit:
-                break
-            for path in paths:
-                q = stage.GetPrimAtPath(path)
-                while q and q.IsInstanceProxy():  # make the instance editable
-                    q = q.GetParent()
-                    if q.IsInstance():
-                        q.SetInstanceable(False)
-                        break
-                UsdPhysics.MeshCollisionAPI(stage.GetPrimAtPath(path)).GetApproximationAttr().Set("convexHull")
-            changed.append(name)
-            n += len(paths)
-            left -= len(paths)
+        for group in (rigid, static):
+            for name, paths in sorted(group.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+                if left <= limit:
+                    break
+                for path in paths:
+                    set_approx(path, "convexHull")
+                changed.append(name)
+                n += len(paths)
+                left -= len(paths)
     return {"sdf": total, "objects": changed, "colliders": n}
 
 

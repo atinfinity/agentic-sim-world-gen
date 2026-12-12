@@ -595,6 +595,21 @@ def _stock_sdf(uri: str | None) -> list[dict]:
     return reset_parts.scan_sdf(uri, reset_parts.cache_dir())
 
 
+def _stock_com(stage: Usd.Stage, path: str, uri: str | None) -> None:
+    """A simulated product whose body has no centerOfMass while its collider mesh has one: the body gets the
+    collider's bbox centre (an override in the scene layer, like the box colliders). PhysX doubles the mesh's value
+    otherwise, which put the centre of a laid-down ramen box on its end face and stood the back row up.
+    Laid-flat stock only: upright chocolate bars of the same make stood with PhysX's own centre and fell off the
+    top shelf with this one (57 of 104 in konbini); why is not known."""
+    if not uri or uri.startswith(("polyhaven:", "generic:")):
+        return
+    from agentic_sim_world_gen.usd import reset_parts
+
+    bodies = reset_parts.scan_com(uri, reset_parts.cache_dir())
+    if bodies:
+        reset_parts.set_com(stage, f"{path}/{ASSET_CHILD}", bodies)
+
+
 def _add_screen(stage: Usd.Stage, paths: list[str], a, o, scene_dir: Path, place: str | None = None) -> None:
     """ObjectSpec.screen: the image on the asset's screens (agentic_sim_world_gen.usd.screen); the result as customData.
     A screen switched off (validate.screen_dark: ObjectSpec.screen_on false, or a monitor / TV in an office, school
@@ -795,7 +810,7 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
         o = scene.obj(p.object_id)
         if p.asset is None or o.position is None:
             continue
-        (fixed_uris if o.fixed or (o.seat and scene.spec.actors) else loose_uris).add(
+        (fixed_uris if scene.is_fixed(o) else loose_uris).add(
             (uri_map or {}).get(p.asset.uri, p.asset.uri))
     mixed_uris = fixed_uris & loose_uris
     for p in scene.placements:
@@ -829,7 +844,7 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 x, y, z = op.Get()
                 op.Set(Gf.Vec3d(x, y, z - (a.size_m[2] - COVER_TOP)))
                 _make_static(stage, f"/World/Objects/{o.id}", uri, "agentic_sim_world_gen:floor_cover")
-            if o.fixed or (o.seat and scene.spec.actors):
+            if scene.is_fixed(o):
                 _make_fixed(stage, f"/World/Objects/{o.id}", uri, mixed)
             _note_seat(seats, o, a, f"/World/Objects/{o.id}", insts[0], scene)
             _add_screen(stage, [f"/World/Objects/{o.id}"], a, o, out_path.parent, scene.spec.room.place)
@@ -856,9 +871,11 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 reset_parts.box_colliders(stage, f"{path}/{ASSET_CHILD}", sdf)
             if o.fill is not None and not o.fill.simulated(inst.id.split(".", 1)[1]):
                 _make_static(stage, path, uri)
+            elif o.fill is not None and o.fill.lay_flat and not scene.is_fixed(o):
+                _stock_com(stage, path, uri)
             elif o.fill is None and _hung(o):
                 _make_static(stage, path, uri, "agentic_sim_world_gen:hung")
-            if o.fixed or (o.seat and scene.spec.actors):
+            if scene.is_fixed(o):
                 _make_fixed(stage, path, uri, mixed)
             _note_seat(seats, o, a, path, inst, scene)
         _add_screen(stage, paths, a, o, out_path.parent, scene.spec.room.place)

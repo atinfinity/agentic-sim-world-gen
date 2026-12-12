@@ -34,6 +34,8 @@ CATALOG = {
     "cup noodle": [rec("cup", 0.1, 0.1, 0.12)],
     "tall bottle": [rec("bottle", 0.08, 0.08, 0.45)],
     "sign": [rec("sign", 1.2, 0.1, 0.4)],
+    "card": [rec("card", 0.1, 0.01, 0.18, front_deg=270.0)],  # thin card: 10 mm thick, 18x
+    "slab": [rec("slab", 0.1, 0.024, 0.3, front_deg=270.0)],  # 24 mm thick, 12.5x: thick enough
     "blister": [rec("blister", 0.1, 0.066, 0.18, front_deg=270.0)],  # hanging pack, front -Y
 }
 
@@ -409,6 +411,20 @@ def test_fill_lay_flat(tmp_path):
     # the front (-Y, the blister) faces up; the card's top points to the back of the board (north)
     assert pt(0, -0.033, 0.09)[2] > pt(0, 0.033, 0.09)[2]
     assert pt(0, 0, 0.18)[1] > pt(0, 0, 0.0)[1]
+
+
+def test_thin_stock_warning(tmp_path):
+    def kinds(fill):
+        st = make(tmp_path, [
+            {"id": "g", "query": "gondola", "layout": {"against_wall": "north"}},
+            {"id": "p", "query": fill.pop("q", "card"), "fill": {"on": "g", "levels": [1], **fill}},
+        ])
+        return [u for u in st["usability"] if u["kind"] == "thin_stock"]
+
+    assert len(kinds({})) == 1
+    assert kinds({"lay_flat": True}) == []
+    assert kinds({"hang": True}) == []
+    assert kinds({"q": "slab"}) == []
 
 
 def test_request_on_counts_shelf_boards(tmp_path):

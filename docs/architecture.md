@@ -353,7 +353,7 @@ flowchart TD
   ForgeCADのアセット（作者または入手先がForgeCAD）は-Y向きです（`FORGECAD_FRONT_DEG`＝270。椅子の背もたれやトイレのタンクが+Y側にある）。
   例外は`KNOWN_FRONTS`・`KNOWN_FRONT_PATTERNS`に、手持ちのフォルダならagentic-sim-world-gen.jsonの`front`に、物ごとなら`front_offset_deg`に書きます。手で向きを決めるときは`facing_deg`（0＝東＝+X、90＝北＝+Y）。
 - **繰り返し**：`array`はブロック全体を1つの物として置き、検証・プレビュー・USDではユニット（`<id>.r<row>c<col>`）に展開します。
-- **陳列**：`fill`は、什器のジオメトリから見つけた棚板（`assets/shelves.py`）に商品を並べます。棚板に立つ薄い仕切りがあれば区画に分け、区画ごとに並べます。流し台の底（名前にbasin・drainの付く板）には並べません。
+- **陳列**：`fill`は、什器のジオメトリから見つけた棚板（`assets/shelves.py`）に商品を並べます。棚板に立つ薄い仕切りがあれば区画に分け、区画ごとに並べます。流し台の底（名前にbasin・drainの付く板）には並べません。棚板・フックは、実際のジオメトリの原点とカタログのピボットの水平の差が0.01 m以上なら、その分だけ動かします（`service._shift_to_catalog_pivot`）。商品も同様に、実際の形の中心が棚の位置に来るよう置きます（`AssetRecord.origin_delta`・`fill._pivot_offset`）。陳列を載せる什器は、`fixed`を書かなければ固定（剛体なし）です（`ResolvedScene.is_fixed`。`fixed: false`で動く剛体のまま）。動いた什器はcheckのsummaryの`fixtures_moved`に出ます。薄くて背の高い商品（厚さ2 cm未満で厚さの8倍以上の高さ）を立てて並べると倒れるので、`thin_stock`の警告になります（`lay_flat`か`hang`にする）。寝かせて並べた商品（`lay_flat`）の剛体には、コライダーのbbox中心を`physics:centerOfMass`に書きます（`reset_parts.set_com`。立てた商品は対象外）。
 - **小物**：`Room.density`（sparse / normal / lived_in）に応じて、机に本、ソファの前にラグ、のような小物`decor_*`を`create_scene`が足します。問題が増える置き方は捨てます（`service._apply_density`）。
 - **店の陳列**：店（`shop`と`STORE_PLACES`の25種：コンビニ・スーパー・ドラッグストア・書店・パン屋・自転車店・家具店など）では、同じ仕組みで空いている什器に商品を`fill`で並べます。
   商品は店の種類ごとの表（`decor.PRODUCTS`。冷蔵ケースは`COLD_PRODUCTS`、フックは`HANG`）から選び、隣の什器とは違う商品から始めます。
@@ -517,6 +517,7 @@ flowchart TD
 ```
 
 - **headless**：`check_scene.py`が自分で`SimulationApp`を立ち上げ、`check_core.run`を呼びます。Isaac SimのPythonは`ISAACSIM_PYTHON`（pip版）か、`ISAACSIM_PATH`のpython.shです。
+- **SDFの上限**：`check_core.limit_sdf`は、SDFコライダーの数（剛体・静的の合計）が`SDF_LIMIT`=200を超えるとき、剛体の物（陳列の商品）から先にconvex hullにします（多い物から、同数は名前順）。静的な物（棚・壁）はSDFのままで、それでも超える時だけhullにします。
 - **ライブモード**：`--enable isaacsim.code_editor.python_server`で起動したIsaac Simに、同じ`check_core`のコードを送ります。ユーザーの画面でシーンを開いて物理を回し、問題の物を選択状態にします。
   物が重なっているシーンはheadlessに回します。重なった物がPhysXで爆発すると、GUIのIsaac SimのGPU物理がそのセッションの間止まってしまうためです。
 - **checkの中身**：物理を回す前後で剛体の位置を比べ、動いた・倒れた（`unstable`）、床に沈んだ（`sunk`）、当たり判定が無い（`no_collider`）、動かない固定物（`static`）を報告します。そのあと部屋を24方向から撮り、プレビューで回して見られるようにします。

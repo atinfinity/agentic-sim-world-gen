@@ -118,3 +118,15 @@ def test_check_verdict_in_status(tmp_path, monkeypatch):
     rep.update(unstable=[], objects={"desk": {"stable": True}})
     r = service.check_in_isaac(d)
     assert r["verdict"] == "passed" and service.status(d)["last_check"] == {"verdict": "passed"}
+
+
+def test_summary_lists_moved_fill_hosts_apart():
+    from pathlib import Path
+
+    from agentic_sim_world_gen.service import summarize_report
+    rep = {"objects": {"shelf": {"stable": False, "max_displacement_m": 0.2},
+                       "milk/0": {"stable": False, "max_displacement_m": 0.3},
+                       "tea/0": {"stable": False, "max_displacement_m": 0.3}}}
+    out = summarize_report(rep, Path("check.json"), fill_hosts={"shelf"})
+    assert out["fixtures_moved"] == ["shelf"]
+    assert "fixtures_moved" not in summarize_report(rep, Path("check.json"))
