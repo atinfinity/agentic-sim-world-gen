@@ -370,7 +370,7 @@
   },
   {
    "id": "a_soap",
-   "query": "dish soap bottle",
+   "query": "hand soap bottle",
    "fill": {
     "on": "island_a",
     "levels": [

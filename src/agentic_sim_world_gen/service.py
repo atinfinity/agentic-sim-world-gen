@@ -178,7 +178,10 @@ SMALL_M = 1.0
 def heavy_faces(r: AssetRecord) -> int | None:
     """The asset's face count when it is far more than its size needs (a 2-million-face scanned ball, a 2.1-million
     face woven basket that put the souvenir shop over decor.DRAW_BUDGET), else None."""
-    if r.polygons is None:
+    # a face count estimated from usd_bytes is not used here: 333 of the 4958 shipped rows would be reordered,
+    # shelves, racks, ovens and fences among them (their USD bytes include CAD detail and physics); only the
+    # stock and draw guards (_faces) use the estimate
+    if r.polygons is None or r.raw.get("polygons_from") == "usd_bytes":
         return None
     small = max(r.size_m or (0.0,)) <= SMALL_M
     return r.polygons if r.polygons > (HEAVY_FACES_SMALL if small else HEAVY_FACES) else None
@@ -399,7 +402,10 @@ def _bottom(o: ObjectSpec) -> float:
 
 def _placement_for(o: ObjectSpec, n: int, place: str | None = None, room_h: float | None = None) -> Placement:
     cands = _find_candidates(o, n, place, room_h)
-    return Placement(object_id=o.id, candidates=cands, size_misses=_size_misses(o, cands))
+    p = Placement(object_id=o.id, candidates=cands, size_misses=_size_misses(o, cands))
+    # a product written into the spec stocks by the hundred: start from a light candidate, not the first;
+    # prefs.apply and select_asset still come after this and win
+    return _light_stock(p)[0] if o.fill is not None else p
 
 
 SNAPSHOTS = 30  # saved versions kept per scene for restore
@@ -3078,11 +3084,13 @@ def _drawn(s: ResolvedScene) -> list[tuple[int, str, int, int]]:
 
 def _light_stock(p: Placement) -> tuple[Placement, bool]:
     """The placement with its first good (not weak) candidate light enough to stock by the hundred selected;
-    heavy = True when good ones exist but all are heavier (scanned assets)."""
+    heavy = True when good ones exist but all are heavier (scanned assets). With no good candidate at all
+    (every one a stand-in) the first light stand-in is taken instead."""
     from agentic_sim_world_gen.scene import decor
 
     good = [i for i, c in enumerate(p.candidates) if not (c.get("match") or {}).get("weak")]
-    light = [i for i in good if _faces(record_from_dict(p.candidates[i])) <= decor.STOCK_FACES_MAX]
+    pool = good or list(range(len(p.candidates)))
+    light = [i for i in pool if _faces(record_from_dict(p.candidates[i])) <= decor.STOCK_FACES_MAX]
     if not light:
         return p, bool(good)
     return (p if light[0] == p.selected else p.model_copy(update={"selected": light[0]})), False
@@ -3168,6 +3176,7 @@ def _add_decor(s: ResolvedScene, items: list[Any], candidates: int = DEFAULT_CAN
                 goods = t.query in s.spec.room.goods
                 p.candidates = [c for c in p.candidates if decor.fits_words(need, r := record_from_dict(c))
                                 and (not goods or decor.fits_goods(t.query, s.spec.room, r))]
+                p.selected = 0  # the light start picked from the unfiltered list: _light_stock picks again
             found[key] = _light_stock(p) if t.fill is not None else (p, False)
         return found[key][0]
 
@@ -4862,7 +4871,7 @@ def research_object(
     _fit_generic_curtain(s.spec.room, o, fresh,
                          like=current["uri"] if current and generic_curtain.is_generic(current) else None)
     keep = current is not None and (select is False or (select is None and fresh.substitute))
-    p.candidates, p.size_misses, p.selected = fresh.candidates, fresh.size_misses, 0
+    p.candidates, p.size_misses, p.selected = fresh.candidates, fresh.size_misses, fresh.selected  # light stock kept
     if keep:
         uris = [c.get("uri") for c in p.candidates]
         if current.get("uri") in uris:
@@ -5449,6 +5458,12 @@ def _isaac_failure(proc: subprocess.CompletedProcess) -> dict[str, Any]:
     err: dict[str, Any] = {"stderr_tail": out[-3000:]}
     if "EULA not accepted" in out:
         err["error"] = "Isaac Sim EULA not accepted: set OMNI_KIT_ACCEPT_EULA=YES (accepts the NVIDIA Omniverse EULA)"
+    elif proc.returncode in (-9, 137):  # SIGKILL: on a big scene this is the kernel OOM killer
+        err["error"] = (
+            f"Isaac Sim exited with {proc.returncode} (killed): probably out of memory. Do not rerun the same check: "
+            "it dies the same way. Look at draw_load for the heavy assets, then swap them for lighter ones "
+            "(select_asset), cut the shelf fill (set_fill rows=1), or pass force"
+        )
     else:  # the last line says why (a missing check_scene.py ...): finish's `next` read "the check failed: None"
         lines = [x for x in out.strip().splitlines() if x.strip() and "Warning: in _ReportErrors" not in x]
         err["error"] = f"Isaac Sim exited with {proc.returncode}: {lines[-1][-300:] if lines else 'no output'}"

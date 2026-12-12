@@ -53,7 +53,7 @@ BODY_BUDGET = 1500  # decor stops adding once the scene simulates this many obje
 # ran Isaac Sim 6.1 out of memory (31 GB), 7945 shop products (median 2500 faces, ~24 M) are fine
 DRAW_BUDGET = 50_000_000
 STOCK_FACES_MAX = 100_000  # a product stocked by the hundred has at most this many faces; heavier ones are skipped
-UNKNOWN_FACES = 5_000  # assumed when the catalog does not say (Isaac and Poly Haven records)
+UNKNOWN_FACES = 5_000  # assumed when the catalog does not say (Isaac and Poly Haven records, simready-central rows without usd_bytes)
 COLD = frozenset({"cooler", "refrigerator", "fridge", "freezer", "multideck"})
 MIX = 3  # products per fixture at most: level L holds product L mod k
 

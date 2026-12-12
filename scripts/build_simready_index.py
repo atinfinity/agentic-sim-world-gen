@@ -404,9 +404,13 @@ def build_row(
     info: dict[str, Any],
     files: list[str],
     qcode_labels: dict[str, str] | None = None,
+    usd_bytes: int | None = None,
+    usda_bytes: int | None = None,
 ) -> dict[str, Any]:
     """One index row. pkg = parse_package_url(); packaging = the packaging.json; root = pick_root_usd(); info = layer
-    info (layer_info_from_usda / _usdc; {} when the layer could not be read); files = the tree below the asset."""
+    info (layer_info_from_usda / _usdc; {} when the layer could not be read); files = the tree below the asset;
+    usd_bytes = total size of the USD files in the package (None when unknown), a weight proxy;
+    usda_bytes = the part of it in text layers (.usda), which take about 6x the bytes per face of binary ones."""
     meta = info.get("meta") or {}
     up = info.get("up_axis") or "Z"
     mpu = info.get("mpu") or 1.0
@@ -462,6 +466,8 @@ def build_row(
         profile=meta.get("profile") or meta.get("asset_type") or None,
         bbox_from=bbox_from,
         qcode_label=qlabel,
+        usd_bytes=usd_bytes,
+        usda_bytes=usda_bytes,
     )
     return row
 
@@ -780,7 +786,12 @@ def build_index(
         if not r or r.get("status") != "ok":
             dropped[(r or {}).get("reason", "not fetched").split(" (")[0]] += 1
             continue
-        row = build_row(r["pkg"], r["packaging"], r["root"], r["info"], r["files"], qlabels)
+        known = {f: v for f, v in (r.get("usd_sizes") or {}).items() if v is not None}
+        row = build_row(
+            r["pkg"], r["packaging"], r["root"], r["info"], r["files"], qlabels,
+            usd_bytes=int(sum(known.values())) if known else None,
+            usda_bytes=int(sum(v for f, v in known.items() if f.lower().endswith(".usda"))) if known else None,
+        )
         b = (boxes.get(p["id"]) or {}).get("bbox")
         if b and row["bbox_from"] != "extentsHint":
             row["bbox_min"], row["bbox_max"], row["bbox_from"] = b[0], b[1], "usd"

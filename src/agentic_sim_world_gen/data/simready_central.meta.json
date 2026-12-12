@@ -1,7 +1,7 @@
 {
  "source": "https://github.com/NVIDIA-Omniverse/simready-central (Apache-2.0), submissions/",
  "source_commit": "0ecdd085cf4dc4de292399b107ae36965385f568",
- "built": "2026-12-11",
+ "built": "2026-12-12",
  "packages": 4958,
  "rows": 4958,
  "dropped": {},
@@ -13,9 +13,9 @@
  },
  "bbox_nonzero": 4758,
  "non_package_lines": 0,
- "http_requests": 23252,
- "http_bytes": 4218755167,
- "http_429": 2,
- "seconds": 3674,
- "rebuilt_from_fetch": "2026-12-11: rows rebuilt offline from the fetched work folder with the wider root USD rule; http_requests, http_bytes, http_429 and seconds are the original fetch run"
+ "http_requests": 0,
+ "http_bytes": 0,
+ "http_429": 0,
+ "seconds": 0,
+ "rebuilt_from_fetch": "2026-12-12: rows rebuilt offline from the fetched work folder to add usda_bytes; nothing was fetched, so http_requests, http_bytes, http_429 and seconds are 0 (the fetch run that added usd_bytes: 23324 requests, 4243942125 bytes, 2 x 429, 3668 s)"
 }

@@ -36,6 +36,7 @@ class AssetRecord:
     rigid_body_count: int | None = None
     # faces of all its meshes (SimReady Central's __polygon_count, counted for local: folders); None = not known.
     # Scanned assets have ~1 M: thousands of them on shelves run Isaac Sim out of memory
+    # simready-central rows have none: the provider estimates it from usd_bytes (raw["polygons_from"])
     polygons: int | None = None
     thumbnail_url: str | None = None
     # variant set name -> selection to apply when referencing (e.g. {"PhysX": "Enabled"})

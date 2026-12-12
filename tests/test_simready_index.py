@@ -42,6 +42,22 @@ def test_bbox_is_mostly_non_zero_and_recorded():
     assert sum(meta["bbox_from"].values()) == len(rows)
 
 
+def test_usd_bytes_give_heavy_scans_a_face_estimate():
+    """the racket and the football scan are far over STOCK_FACES_MAX, a light soccer ball is far under."""
+    from agentic_sim_world_gen import service
+    from agentic_sim_world_gen.scene import decor
+
+    rows = _rows()
+    assert sum(1 for r in rows if r.get("usd_bytes") is None) <= len(rows) // 20
+    by = {r.name: r for r in SimReadyCentralProvider().records()}
+    for name in ("table_tennis_racket_3BBQBK5EWT", "football_2KG2ZPDKL5"):
+        assert by[name].polygons > decor.STOCK_FACES_MAX, name
+    assert by["black_and_gold_soccer_ball"].polygons < decor.STOCK_FACES_MAX
+    # the estimate counts for the stock and draw guards, not for heavy_faces: shelves, racks and ovens stay where they are
+    assert service.heavy_faces(by["table_tennis_racket_3BBQBK5EWT"]) is None
+    assert not [r.name for r in by.values() if service.heavy_faces(r)]
+
+
 def _warnings(caplog):
     return [r.getMessage() for r in caplog.records if r.name == simready_central.log.name and r.levelno == logging.WARNING]
 

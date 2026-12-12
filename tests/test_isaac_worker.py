@@ -23,6 +23,8 @@ FAKE = textwrap.dedent('''
             argv = job["argv"]
             if "die" in argv:
                 sys.exit(3)
+            if "oom" in argv:
+                os.kill(os.getpid(), 9)
             if "hang" in argv:
                 time.sleep(60)
             r = {"returncode": 1 if "fail" in argv else 0, "stdout": f"{job['script']} {' '.join(argv)} pid={os.getpid()}"}
@@ -78,6 +80,13 @@ def test_a_bad_job_stops_the_worker_and_falls_back(worker, what):
     assert Path(isaac_worker.last["log"]).exists()  # kept for looking at
     again = isaac_worker.run(PY, CHECK, ["a.usda"], 10)  # the next call starts a fresh one
     assert again is not None and isaac_worker._worker["proc"].pid != w["proc"].pid
+
+
+def test_a_worker_killed_by_signal_9_is_not_run_again_one_shot(worker):
+    """The OOM killer's SIGKILL: running the same check one-shot would be killed again."""
+    r = isaac_worker.run(PY, CHECK, ["oom"], 10)
+    assert r is not None and r.returncode == -9 and "signal 9" in r.stderr
+    assert isaac_worker._worker is None and isaac_worker.last["mode"] == "killed" and isaac_worker.last["why"]
 
 
 def test_recycled_after_n_jobs(worker, monkeypatch):
