@@ -7,6 +7,53 @@ or photos: it searches for assets, picks them, lays them out, checks the result 
 records the license of every asset. Assets come from [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)
 (searched offline in an index built from NVIDIA's official SimReady repository), the Isaac Sim bundled assets, [Poly Haven](https://polyhaven.com/models) CC0 models and your own USD folders.
 
+## Demo
+
+![The warehouse that was built, seen from above: four rows of pallet racks with cardboard boxes, pallets and a forklift in the loading area](docs/images/warehouse_check.jpg)
+
+[![Building a warehouse: Claude Code, the browser preview and the Isaac Sim check](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
+
+One turn, asked in Japanese, waits fast-forwarded: "Make a 24 m × 16 m warehouse. Put pallet racks in 4 rows with
+aisles between them and cardboard boxes on the shelves; pallets and a forklift in the loading area at the front.
+Check it with physics in Isaac Sim and sum up the licenses." Claude fills in the defaults, searches and lays out
+everything at once, swaps the stocked racks for empty ones from the candidates (`select_asset`) and puts boxes on
+the shelves (`set_fill`). The physics check in Isaac Sim 6.1 finds 2 boxes that slid and a forklift that moved:
+Claude spaces the boxes out, tries three forklifts (their seat or handle parts come loose) and settles on a walk-behind
+electric stacker, and the check passes (221 objects). It ends with the request checklist, the licenses (all
+CC BY 4.0) and a view from 24 directions. Assets from **SimReady Central only**
+(`AGENTIC_SIM_WORLD_GEN_SOURCES=simready-central`, `AGENTIC_SIM_WORLD_GEN_MDL=0`). A screen recording on Ubuntu
+(Isaac Sim not opened, the check runs headless); full quality: [docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4).
+
+Assets (all CC BY 4.0, details in [LICENSES.md](docs/images/warehouse_LICENSES.md)): "sm_rack_h3m_s02_01",
+"sm_box_cardboard_b02_01" and "sm_vehicle_forklift_orange_a01_01" by NVIDIA
+([nvidia/simready-assets](https://huggingface.co/datasets/nvidia/simready-assets)), "pallet" by ForgeCAD
+([ForgeCAD/simready-assets](https://huggingface.co/datasets/ForgeCAD/simready-assets)),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+**New here? Start with [Getting Started](docs/en/getting-started.md)** (from the clone to opening a world in Isaac Sim).
+
+## Prerequisites
+
+- Claude Code: you need a subscription (Pro, Max and so on), a Claude Console account, or access through a supported cloud provider ([Claude Code quickstart](https://code.claude.com/docs/en/quickstart))
+- Isaac Sim 6.1 on Ubuntu 22.04 or 24.04: [requirements](https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/requirements.html) and [pip install](https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/install_python.html)
+- GPU: tested on an RTX 2080 Ti (11 GB). The resident Isaac Sim worker held 3.8–7.9 GB of GPU memory ([How it works, "Isaac worker"](docs/en/architecture.md#isaac-worker))
+- Without Isaac Sim or a GPU you can still search, preview and write USD
+
+> [!IMPORTANT]
+> This is a personal project. It is not an official NVIDIA product and is not sponsored or endorsed by NVIDIA.
+> Isaac Sim, Omniverse, SimReady and Replicator are trademarks of NVIDIA Corporation.
+
+> [!CAUTION]
+> Asset licenses differ per asset, and non-commercial ones (e.g. CC-BY-NC) can be picked. Check the
+> `LICENSES.md` written for each scene before you use or share it. The Isaac Sim bundled assets are licensed
+> by NVIDIA and are not covered by this repository's license; handing out a USD with assets packed in is
+> redistribution.
+
+> [!CAUTION]
+> Do not use photos that show people as input.
+
+## Overview
+
 ```mermaid
 flowchart TB
   IN["<b>Input</b><br/>text (Japanese or English)<br/>floor plan: JSON / DXF / IFC / image<br/>photos"]
@@ -37,45 +84,11 @@ flowchart TB
 
 Blue with a thick frame: this repository. Dashed: outside it (orange: Claude Code, yellow: asset sources, green: Isaac Sim, gray: your input).
 
-> [!IMPORTANT]
-> This is a personal project. It is not an official NVIDIA product and is not sponsored or endorsed by NVIDIA.
-> Isaac Sim, Omniverse, SimReady and Replicator are trademarks of NVIDIA Corporation.
-
-> [!CAUTION]
-> Asset licenses differ per asset, and non-commercial ones (e.g. CC-BY-NC) can be picked. Check the
-> `LICENSES.md` written for each scene before you use or share it. The Isaac Sim bundled assets are licensed
-> by NVIDIA and are not covered by this repository's license; handing out a USD with assets packed in is
-> redistribution.
-
-> [!CAUTION]
-> Do not use photos that show people as input.
-
-## Demo: a warehouse
-
-[![Building a warehouse: Claude Code, the browser preview and the Isaac Sim check](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
-
-One turn, asked in Japanese, waits fast-forwarded: "Make a 24 m × 16 m warehouse. Put pallet racks in 4 rows with
-aisles between them and cardboard boxes on the shelves; pallets and a forklift in the loading area at the front.
-Check it with physics in Isaac Sim and sum up the licenses." Claude fills in the defaults, searches and lays out
-everything at once, swaps the stocked racks for empty ones from the candidates (`select_asset`) and puts boxes on
-the shelves (`set_fill`). The physics check in Isaac Sim 6.1 finds 2 boxes that slid and a forklift that moved:
-Claude spaces the boxes out, tries three forklifts (their seat or handle parts come loose) and settles on a walk-behind
-electric stacker, and the check passes (221 objects). It ends with the request checklist, the licenses (all
-CC BY 4.0) and a view from 24 directions. Assets from **SimReady Central only**
-(`AGENTIC_SIM_WORLD_GEN_SOURCES=simready-central`, `AGENTIC_SIM_WORLD_GEN_MDL=0`). A screen recording on Ubuntu
-(Isaac Sim not opened, the check runs headless); full quality: [docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4).
-
-Assets (all CC BY 4.0, details in [LICENSES.md](docs/images/warehouse_LICENSES.md)): "sm_rack_h3m_s02_01",
-"sm_box_cardboard_b02_01" and "sm_vehicle_forklift_orange_a01_01" by NVIDIA
-([nvidia/simready-assets](https://huggingface.co/datasets/nvidia/simready-assets)), "pallet" by ForgeCAD
-([ForgeCAD/simready-assets](https://huggingface.co/datasets/ForgeCAD/simready-assets)),
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+## Features
 
 One run end to end (the example in [Getting Started](docs/en/getting-started.md#4-your-first-world-with-claude-code); ②–④ are real screens):
 
 ![From request to world: ask in words, look at the candidates and pick, lay out by relations and check, physics check in Isaac Sim, scene.usda and LICENSES.md](docs/images/overview_storyboard.jpg)
-
-## Features
 
 - **MCP server + skill for Claude Code** (62 tools); the same operations from the CLI `agentic-sim-world-gen`
 - Input: text (rooms, warehouses, outdoor sites), floor plans (JSON / DXF / IFC, or traced from an image) and photos
@@ -86,47 +99,166 @@ One run end to end (the example in [Getting Started](docs/en/getting-started.md#
   `omni.anim.behavior` characters (nothing is written unless asked)
 - Synthetic data with Replicator: RGB, 2D boxes, segmentation, depth (COCO / KITTI)
 - Licenses: source and license of every asset recorded in the USD and in `LICENSES.md`
+- For robotics: `nav_map` writes a 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors ([How it works, "Other Isaac Sim jobs"](docs/en/architecture.md#other-isaac-sim-jobs))
 
 Objects are placed by relation, not by coordinates; the solver works out the position and the direction, and keeps
 them when an asset is swapped for one of another size:
 
 ![Layout relations: against_wall, in_front_of, next_to, on, facing, array](docs/images/layout_relations.svg)
 
-When no asset fits, a close one is used instead and reported (no 3D generation). Your own asset folders can be
-added with `local:`.
+When no asset fits, a close one is used instead and reported. There is no 3D generation (see
+[Limitations and known issues](#limitations-and-known-issues)). Your own asset folders can be added with `local:`
+(see [Your own USD folders](#your-own-usd-folders)).
 
-## Requirements
+## Tested on
 
 | | Tested | Not tested |
 |---|---|---|
 | Isaac Sim | 6.1 pip install, Ubuntu 24.04, RTX 2080 Ti | the standalone (binary) build, other versions, Windows |
 | The rest (search, preview, USD) | Ubuntu 24.04 (Python 3.14), macOS on Apple Silicon (Python 3.12) | Windows |
 
-Python 3.12+ and [uv](https://docs.astral.sh/uv/); [Claude Code](https://claude.com/claude-code) to use it as an
-agent; Isaac Sim 6.1 only for the physics check, screenshots and synthetic data. Without a GPU you can still
-search, preview and write USD.
+Operations that use Isaac Sim need Ubuntu. For what to expect without a GPU, see [Limitations and known issues](#limitations-and-known-issues).
 
 ## Install
+
+You need Python 3.12 or later and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/atinfinity/agentic-sim-world-gen.git
 cd agentic-sim-world-gen
 uv sync --extra usd --extra hf --extra mcp --extra dev
 source .venv/bin/activate
+```
 
+1. Install Isaac Sim 6.1 (only for the physics check, screenshots and synthetic data). For the pip version, run `pip install "isaacsim[all,extscache]==6.1.0.0"` in a dedicated venv, not the `.venv` above. Steps: [docs/en/use-local.md](docs/en/use-local.md)
+2. Tell the tool where Isaac Sim is. If you unpacked it in `~/isaacsim` you need nothing; otherwise set `ISAACSIM_PATH`, or `ISAACSIM_PYTHON` (the pip version's python).
+   To run it non-interactively, also set `OMNI_KIT_ACCEPT_EULA=YES`. The other environment variables are in [Getting Started "3. Environment variables"](docs/en/getting-started.md#3-environment-variables)
+3. Run it:
+
+```bash
 agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # search -> candidates.html, layout.svg
 agentic-sim-world-gen compose out/study/scene.resolved.json              # -> out/study/scene.usda
 agentic-sim-world-gen check out/study                                    # physics check in Isaac Sim (Linux)
 ```
 
-Install usd-core only in this venv, never in Isaac Sim's Python. Point to Isaac Sim with `ISAACSIM_PYTHON`
-(pip install) or `ISAACSIM_PATH` (default `~/isaacsim`), and set `OMNI_KIT_ACCEPT_EULA=YES` to run it non-interactively.
-The other environment variables are in [Getting Started "3. Environment variables"](docs/en/getting-started.md#3-environment-variables).
+Install usd-core only in this venv, never in Isaac Sim's Python.
 
-With Claude Code: `.mcp.json` registers the `agentic-sim-world-gen` MCP server and `.claude/skills/world-gen`
-is the skill. To only make worlds, create a workspace outside the repository with
-`agentic-sim-world-gen workspace <dir>`, start `claude` there and ask, e.g. "Make a 10 m² study with a desk,
-a chair and a bookshelf".
+## Using it from Claude Code (MCP)
+
+Create a workspace outside the repository with `agentic-sim-world-gen workspace <dir>`, start `claude` there and ask,
+e.g. "Make a 10 m² study with a desk, a chair and a bookshelf" ([Getting Started](docs/en/getting-started.md#4-your-first-world-with-claude-code)).
+The workspace's `.mcp.json` registers the `agentic-sim-world-gen` MCP server; you approve it the first time, and
+`.claude/skills/world-gen` is the skill.
+Starting `claude` inside the repository also works (it uses the `.mcp.json` at the repository root), but it reads the development CLAUDE.md every turn, so it costs more and is not recommended.
+To use it from another directory: `claude mcp add agentic-sim-world-gen -- /path/to/repo/.venv/bin/agentic-sim-world-gen-mcp`
+
+Main tools (arguments for all 62 are in [.claude/skills/world-gen/tools.md](.claude/skills/world-gen/tools.md)):
+
+| Tool | What it does |
+|---|---|
+| search_assets | Search assets in SimReady Central, the Isaac bundle, Poly Haven and your folders (English queries plus synonyms, size filters, re-ranked by match score) |
+| plan_questions | The questions that change the result most for a given place, with their defaults (build a first draft with the defaults, ask later) |
+| create_scene | From a SceneSpec to a first draft in one call: candidate search and preview, plus USD output and a no-physics render if the layout has no problems |
+| show_gallery / start_from_example | Lay out examples and past scenes as top views / start from one you pick (when the request is vague) |
+| set_purpose | Apply the defaults for a purpose (demo / amr / manipulation / sdg): density, robot aisle width and so on |
+| open_preview | Open the browser preview (refreshed on every tool call; move objects on the top view, pick candidates, leave notes) |
+| get_scene | The state: candidates, selection, layout problems, preview path |
+| view_candidates | Return candidate thumbnails (Claude looks at them and picks) |
+| select_asset / research_object | Swap a candidate / search again with a different query |
+| set_layout | Place by relation (against a wall, in front of, next to, on, facing); position and direction are computed |
+| set_array | Repeated placement (rack rows with aisles, rows of desks); each block is laid out by `layout` |
+| set_fill | Stock shelves, refrigerated cases and showcases with products (tiers, width, columns) |
+| propose_layouts / choose_layout | Offer 2 to 4 layout options to compare / pick one |
+| set_room | Room size, floor and walls (preset, color, texture, MDL), lighting preset, ceiling, doors and windows (`openings`), floor plan (`plan_file`); outdoor sites (`outdoor`, `areas` such as roads and sidewalks, `buildings`, `sky`) |
+| import_floor_plan | Read a floor plan (JSON / DXF / IFC) and write plan.json and plan.svg. IFC furniture (IfcFurniture and the like) comes back as a draft of objects with position, direction, size and type. For an image or PDF, the agent traces it into JSON |
+| set_variants / set_screen | Choose an asset variant (light on/off, a signage `Screen` on/off, ...) / show any image on a signage screen (the source goes into LICENSES.md) |
+| move_object / add_object / remove_object | Place by hand, add or remove objects (add_objects / move_objects do it in bulk) |
+| fill_windows | Put window assets and curtains or blinds into empty window openings |
+| moods / apply_mood | List the moods that suit a place / apply floor, wall and lighting together |
+| select_surface / set_tint | Pick a floor or wall material candidate / recolor an object |
+| set_assumptions / check_request | Record what was decided (stated or assumed) / check each item of the request against the scene |
+| compose_scene | Write scene.usda |
+| view_fronts | Render each object from its assumed front in Isaac Sim to check orientation (Ubuntu only; fill products excluded; narrow it with `ids`) |
+| check_in_isaac | Physics check plus screenshots in Isaac Sim, headless (Ubuntu only). `live=true` checks on the screen of a running Isaac Sim; `draft=true` renders the no-physics draft |
+| finish | The finishing pass in one call: write USD (if stale), physics check, check against the request, licenses. It stops if something needs fixing |
+| set_collider | Give an asset with no collision shape an invisible box collider |
+| set_input / compare_photo | Record the source and camera of an input photo / render from the same viewpoint and show it side by side (Ubuntu only) |
+| fit_photos | With several photos of one room, solve the room size, openings and each camera from landmarks in the photos |
+| place_from_photos / measure_photo | Place objects whose positions were found from photos / compare a photo with dimensions |
+| nav_map | A 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors |
+| make_variants | Make variants of a finished scene (assets, layout, materials, sizes) |
+| generate_data | Synthetic data with Replicator (RGB, 2D boxes, segmentation, depth; COCO / KITTI too), randomizing camera, lighting and floor/wall colors (Ubuntu only) |
+| license_report | Tally the licenses of the assets used, attribution and warnings; write LICENSES.md |
+
+Scenes are saved in `$AGENTIC_SIM_WORLD_GEN_OUT/<name>/` (default `~/agentic_sim_world_gen_scenes`).
+
+## Asset sources
+
+Choose where to search with `AGENTIC_SIM_WORLD_GEN_SOURCES` (default `simready-central,isaac,polyhaven`).
+
+| Name | What it is | How it is searched |
+|---|---|---|
+| `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central) (Hugging Face) | Searched offline in the bundled index `src/agentic_sim_world_gen/data/simready_central.jsonl.gz`, built from the submissions of NVIDIA's official SimReady repository (Apache-2.0, pinned to a commit). The USD stays on Hugging Face and is fetched only when a scene is composed (rebuild: `python scripts/build_simready_index.py`). Origin and license: `NOTICE` |
+| `isaac` | Isaac Sim bundled assets | Searched offline in the bundled index `src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz` (rebuild: `python scripts/build_isaac_index.py --bbox-props`) |
+| `polyhaven` | Poly Haven CC0 3D models | Searched offline in the bundled index. The 1k USD is fetched and copied into the scene folder only when a scene is composed |
+| `local:<dir>` | Your own USD folder | An index built by `agentic-sim-world-gen index` (below) |
+
+- If you keep the Isaac assets locally or on Nucleus, set `ISAAC_ASSETS_ROOT` to their root (the parent of `Isaac/`). Unset, the public URL is used.
+- Floor and wall materials come from an index of the Isaac Sim MDL and CC0 PBR (ambientCG, Poly Haven). `AGENTIC_SIM_WORLD_GEN_MDL=0` skips the MDL search and `AGENTIC_SIM_WORLD_GEN_PBR=0` skips the PBR search.
+- The bundled indexes (`src/agentic_sim_world_gen/data/*.gz`) are lists of asset names, sizes and URLs and do not contain the assets themselves (origin: [NOTICE](NOTICE)).
+
+### Your own USD folders
+
+Add a folder to the default sources with `AGENTIC_SIM_WORLD_GEN_SOURCES=+local:/data/usd_assets`.
+`agentic-sim-world-gen index /data/usd_assets --list` builds the index and shows what is in it (the first run reads every file, so it takes a while; later runs read only what changed).
+The license is guessed from the LICENSE / COPYING file in the folder. To make it certain, put an `agentic-sim-world-gen.json` in the folder (the nearest one wins):
+
+```json
+{"license": "CC-BY-4.0", "author": "ACME", "tags": ["kitchen"], "exclude": ["*_lod*.usd"]}
+```
+
+Folders of SimReady-format assets (with an `asset.json`) are read for that information too.
+
+## Floor plans, outdoor, people and live mode
+
+### Floor plans
+
+Read one with `agentic-sim-world-gen plan examples/plans/1ldk.json -o out/1ldk_plan` (DXF needs the extra `dxf`, IFC needs `ifc`: add `--extra dxf --extra ifc` to `uv sync`).
+Set the resulting plan.json as `room.plan_file` and objects can be placed against the walls zone by zone, the area in front of a door stays clear, and the USD walls get openings.
+The format is in the docstring of `src/agentic_sim_world_gen/scene/plan.py`.
+IFC furniture is replaced with assets at the BIM position and orientation.
+
+### Outdoor
+
+With `room.outdoor=true`, width × depth becomes the site. You can place two kinds of things:
+
+- areas: roads, sidewalks, grass and so on. They work as zones for placing against an edge (a sidewalk has curb height; nothing is placed on a road)
+- buildings: buildings (boxes)
+
+Lighting is sun / overcast / dusk / street_night, and the sky uses an HDRI bundled with Isaac Sim (pass a path in `sky` to use your own HDR). Example: `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/outdoor_yard`.
+
+### People: walking and sitting
+
+Put `"actors": true` in the spec and `compose` ends by adding a navmesh (a `NavMeshVolume` over the whole floor, `excludeRigidBodies=0`, `agentMinRadius=0.15`).
+Objects with `"seat": {"spots": 1|2, "hips_z": 0.52}` (1 for a chair, 2 for a booth) get an `omni.anim.behavior` `Sit` effector.
+Seat objects become `fixed` (they do not move). If you specify nothing, nothing changes.
+
+### Live mode
+
+Start Isaac Sim with `--enable isaacsim.code_editor.python_server`, and `agentic-sim-world-gen check out/study --live` (`live=true` in MCP)
+opens the scene on that screen, runs the physics and selects the objects that have problems (about 8 s from the second time; headless takes about 34 s every time).
+If Isaac Sim is not running, it falls back to headless. The address is `AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE` (default `127.0.0.1:8226`).
+python_server runs arbitrary code, so never let it listen on anything but 127.0.0.1.
+
+## Limitations and known issues
+
+- Operations that use Isaac Sim (`check_in_isaac`, `view_fronts`, `generate_data`, `compare_photo` and so on) need Ubuntu. On a Mac or PC without a GPU you get search, preview and USD output: [Getting Started "1. Requirements"](docs/en/getting-started.md#1-requirements)
+- Only Isaac Sim 6.1 installed with pip (Ubuntu 24.04) has been tested. The standalone build, other versions and Windows have not: [Tested on](#tested-on)
+- When no asset fits, a close one is used and the substitution is reported. There is no 3D generation: [Getting Started "4. Your first world with Claude Code"](docs/en/getting-started.md#4-your-first-world-with-claude-code)
+- A floor plan given as an image or PDF is traced into JSON by the agent; automatic import covers JSON / DXF / IFC only: [Getting Started "6. Other inputs"](docs/en/getting-started.md#6-other-inputs)
+- The resident Isaac Sim worker uses several GB of GPU memory even while idle: [How it works, "Isaac worker"](docs/en/architecture.md#isaac-worker)
+- Results with a cheaper model (`--model sonnet`) have not been compared: [Getting Started "4. Your first world with Claude Code"](docs/en/getting-started.md#4-your-first-world-with-claude-code)
+- The live-mode python_server executes arbitrary code, so keep it on 127.0.0.1: [Live mode](#live-mode)
 
 ## Guides
 
