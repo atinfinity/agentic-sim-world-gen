@@ -59,7 +59,8 @@
    },
    "array": {
     "count": 2
-   }
+   },
+   "fixed": true
   },
   {
    "id": "atm",
@@ -75,14 +76,6 @@
    "layout": {
     "against_wall": "south",
     "along": 0.275
-   }
-  },
-  {
-   "id": "basket_stand",
-   "query": "shopping basket stand",
-   "layout": {
-    "against_wall": "south",
-    "along": 0.39
    }
   },
   {
@@ -124,55 +117,95 @@
   },
   {
    "id": "gondola_food",
-   "query": "instant food shelf",
+   "query": "storage shelf",
    "position": [
-    2.144,
+    2.12,
     2.75
    ],
-   "yaw_deg": -90,
+   "yaw_deg": 180,
    "array": {
-    "count": 3,
+    "count": 2,
     "spacing": 0.0
-   }
+   },
+   "max_size": [
+    1.6,
+    0.55,
+    2.1
+   ],
+   "min_size": [
+    1.2,
+    0.35,
+    1.5
+   ]
   },
   {
    "id": "gondola_snack",
-   "query": "gondola shelf",
+   "query": "storage shelf",
    "position": [
-    2.656,
+    2.68,
     2.75
    ],
-   "yaw_deg": 90,
+   "yaw_deg": 0,
    "array": {
-    "count": 3,
+    "count": 2,
     "spacing": 0.0
-   }
+   },
+   "max_size": [
+    1.6,
+    0.55,
+    2.1
+   ],
+   "min_size": [
+    1.2,
+    0.35,
+    1.5
+   ]
   },
   {
    "id": "gondola_daily",
-   "query": "daily goods shelf",
+   "query": "storage shelf",
    "position": [
-    4.244,
+    4.22,
     2.75
    ],
-   "yaw_deg": -90,
+   "yaw_deg": 180,
    "array": {
-    "count": 3,
+    "count": 2,
     "spacing": 0.0
-   }
+   },
+   "max_size": [
+    1.6,
+    0.55,
+    2.1
+   ],
+   "min_size": [
+    1.2,
+    0.35,
+    1.5
+   ]
   },
   {
    "id": "gondola_bakery",
-   "query": "bakery shelf",
+   "query": "storage shelf",
    "position": [
-    4.756,
+    4.78,
     2.75
    ],
-   "yaw_deg": 90,
+   "yaw_deg": 0,
    "array": {
-    "count": 3,
+    "count": 2,
     "spacing": 0.0
-   }
+   },
+   "max_size": [
+    1.6,
+    0.55,
+    2.1
+   ],
+   "min_size": [
+    1.2,
+    0.35,
+    1.5
+   ]
   },
   {
    "id": "sign_ceiling",
@@ -203,8 +236,8 @@
    "id": "basket",
    "query": "shopping basket",
    "layout": {
-    "on": "basket_stand",
-    "on_height": 0.24
+    "against_wall": "south",
+    "along": 0.39
    }
   },
   {
@@ -243,7 +276,8 @@
    "layout": {
     "against_wall": "north",
     "along": 0.07
-   }
+   },
+   "fixed": true
   },
   {
    "id": "hot_case",
@@ -258,7 +292,13 @@
      1.25,
      0.0
     ]
-   }
+   },
+   "max_size": [
+    1.5,
+    1.0,
+    0.9
+   ],
+   "fixed": true
   },
   {
    "id": "fryer",
@@ -274,7 +314,8 @@
      0.0
     ],
     "facing": "east"
-   }
+   },
+   "fixed": true
   },
   {
    "id": "step_stool",
@@ -445,65 +486,71 @@
   {
    "id": "exit_sign",
    "query": "emergency exit sign",
-   "position": [
-    5.2,
-    0.024
-   ],
-   "yaw_deg": 180,
-   "z": 2.2
+   "layout": {
+    "against_wall": "south",
+    "along": 0.65,
+    "wall_height": 2.2
+   }
   },
   {
    "id": "hours_sign",
-   "query": "business hours sign",
-   "position": [
-    6.25,
-    0.008
-   ],
-   "yaw_deg": 180,
-   "z": 1.3
+   "query": "hospital sidewall sign",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.7812,
+    "wall_height": 1.3
+   }
   },
   {
    "id": "camera_sign",
-   "query": "security camera sign",
-   "position": [
-    4.15,
-    0.002
-   ],
-   "yaw_deg": 180,
-   "z": 1.45
+   "query": "hospital sidewall sign",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.5188,
+    "wall_height": 1.45
+   }
   },
   {
    "id": "window_poster",
-   "query": "window poster",
-   "position": [
-    1.45,
-    0.001
-   ],
-   "yaw_deg": 180,
-   "z": 1.35
+   "query": "hanging picture frame",
+   "layout": {
+    "against_wall": "south",
+    "along": 0.1812,
+    "wall_height": 1.35
+   },
+   "max_size": [
+    0.5,
+    0.05,
+    0.6
+   ]
   },
   {
    "id": "poster",
-   "query": "wall poster",
-   "alt_queries": [
-    "promotional poster frame"
-   ],
-   "position": [
-    0.007,
-    1.3
-   ],
-   "yaw_deg": 90,
-   "z": 0.95
+   "query": "hanging picture frame",
+   "layout": {
+    "against_wall": "west",
+    "along": 0.2167,
+    "wall_height": 0.95
+   },
+   "max_size": [
+    0.9,
+    0.05,
+    0.9
+   ]
   },
   {
    "id": "poster_2",
-   "query": "wall poster",
-   "position": [
-    0.007,
-    5.0
-   ],
-   "yaw_deg": 90,
-   "z": 1.1
+   "query": "hanging picture frame",
+   "layout": {
+    "against_wall": "west",
+    "along": 0.8333,
+    "wall_height": 1.1
+   },
+   "max_size": [
+    0.9,
+    0.05,
+    0.6
+   ]
   },
   {
    "id": "tea",
@@ -634,7 +681,8 @@
     "levels": [
      0
     ],
-    "rows": 2
+    "rows": 2,
+    "lay_flat": true
    }
   },
   {
@@ -683,7 +731,8 @@
     "levels": [
      0
     ],
-    "rows": 2
+    "rows": 2,
+    "lay_flat": true
    }
   },
   {
@@ -920,16 +969,15 @@
   },
   {
    "id": "choco",
-   "query": "chocolate stick box",
+   "query": "chocolate bar",
    "fill": {
     "on": "gondola_snack",
     "units": [
      "r0c0",
-     "r0c1",
-     "r0c2"
+     "r0c1"
     ],
     "levels": [
-     3
+     4
     ],
     "rows": 2
    }
@@ -940,10 +988,10 @@
    "fill": {
     "on": "gondola_snack",
     "units": [
-     "r0c2"
+     "r0c0"
     ],
     "levels": [
-     2
+     3
     ],
     "rows": 2
    }
@@ -954,10 +1002,10 @@
    "fill": {
     "on": "gondola_snack",
     "units": [
-     "r0c2"
+     "r0c1"
     ],
     "levels": [
-     1
+     3
     ],
     "rows": 2
    }
@@ -968,10 +1016,10 @@
    "fill": {
     "on": "gondola_daily",
     "units": [
-     "r0c2"
+     "r0c0"
     ],
     "levels": [
-     1
+     4
     ],
     "rows": 2
    }
@@ -982,23 +1030,10 @@
    "fill": {
     "on": "gondola_daily",
     "units": [
-     "r0c2"
+     "r0c1"
     ],
     "levels": [
-     2
-    ],
-    "rows": 2
-   }
-  },
-  {
-   "id": "corn_soup",
-   "query": "corn soup can",
-   "fill": {
-    "on": "hot_case",
-    "levels": [
-     0,
-     1,
-     2
+     4
     ],
     "rows": 2
    }
