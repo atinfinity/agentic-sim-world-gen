@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("pxr")
-from pxr import Gf, Usd, UsdGeom, UsdPhysics
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
 from agentic_sim_world_gen import service
 from agentic_sim_world_gen.assets.providers.local_folder import build_index
@@ -168,3 +168,50 @@ def test_remove_bodies_open_bodies(tmp_path):
         assert layer.GetPrimAtPath(p).instanceable is False, p
     for p in ("/B/Geometry/Top", "/B/Geometry/Door/Flap"):
         assert "PhysicsRigidBodyAPI" in layer.GetPrimAtPath(p).GetInfo("apiSchemas").deletedItems
+
+
+def _com_asset(path: Path, body_com=None, mesh_com=None) -> Path:
+    stage = Usd.Stage.CreateNew(str(path))
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+    root = UsdGeom.Xform.Define(stage, "/Model").GetPrim()
+    stage.SetDefaultPrim(root)
+    UsdPhysics.RigidBodyAPI.Apply(root)
+    box = _cube(stage, "/Model/Box", (0.04, 0.1, 0.2), (0, 0, 0.1)).GetPrim()  # bbox centre z 0.1
+    UsdPhysics.CollisionAPI.Apply(box)
+    if body_com:
+        root.CreateAttribute("physics:centerOfMass", Sdf.ValueTypeNames.Point3f).Set(Gf.Vec3f(*body_com))
+    if mesh_com:
+        box.CreateAttribute("physics:centerOfMass", Sdf.ValueTypeNames.Point3f).Set(Gf.Vec3f(*mesh_com))
+    stage.GetRootLayer().Save()
+    return path
+
+
+def _com_of(tmp_path, **kw):
+    from agentic_sim_world_gen.usd import reset_parts
+
+    asset = _com_asset(tmp_path / "a.usda", **kw)
+    bodies = reset_parts.scan_com(str(asset), tmp_path / "cache")
+    scene = Usd.Stage.CreateInMemory()
+    ref = scene.DefinePrim("/W/Asset")
+    ref.GetReferences().AddReference(str(asset))
+    reset_parts.set_com(scene, "/W/Asset", bodies)
+    return bodies, ref, scene
+
+
+def test_com_from_collider_bbox_center(tmp_path):
+    bodies, ref, _scene = _com_of(tmp_path, mesh_com=(0, 0, 0.05))
+    assert len(bodies) == 1 and bodies[0]["com"] == pytest.approx([0, 0, 0.1])
+    assert ref.HasAPI(UsdPhysics.MassAPI)
+    assert tuple(ref.GetAttribute("physics:centerOfMass").Get()) == pytest.approx((0, 0, 0.1))
+
+
+def test_com_kept_when_body_has_one(tmp_path):
+    bodies, ref, _scene = _com_of(tmp_path, body_com=(0, 0, 0.07), mesh_com=(0, 0, 0.05))
+    assert bodies == []
+    assert tuple(ref.GetAttribute("physics:centerOfMass").Get()) == pytest.approx((0, 0, 0.07))
+
+
+def test_com_untouched_without_any_value(tmp_path):
+    bodies, ref, _scene = _com_of(tmp_path)
+    assert bodies == []
+    assert not ref.HasAPI(UsdPhysics.MassAPI) and not ref.GetAttribute("physics:centerOfMass").HasAuthoredValue()

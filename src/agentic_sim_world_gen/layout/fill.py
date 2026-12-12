@@ -168,6 +168,23 @@ def hang_taken(before: list[tuple[ObjectSpec, AssetRecord]], ta: AssetRecord) ->
     return taken
 
 
+def _pivot_offset(o: ObjectSpec, a: AssetRecord) -> tuple[float, float] | None:
+    """Where the real shape's center is from the product's placement point, in the placement frame before the yaw
+    (m), or None when it is on the pivot. The catalog pivot is the bbox center; a product whose origin is at a
+    corner is that far off it (a.origin_delta = real center - pivot, Z-up). Laid flat (compose._lay_flat_ops) the
+    front axis turns up and the height becomes the front axis: the center is dz off along the front, dl sideways."""
+    d = a.origin_delta
+    if not d:
+        return None
+    dx, dy, dz = d
+    if not o.fill.lay_flat:
+        return dx, dy
+    fr = math.radians(front_local_deg(a, o))
+    fx, fy = math.cos(fr), math.sin(fr)
+    dl = -fy * dx + fx * dy  # along the lateral axis (F turned +90 deg)
+    return -dz * fx - dl * fy, -dz * fy + dl * fx
+
+
 def slots(o: ObjectSpec, a: AssetRecord, t: ObjectSpec, ta: AssetRecord,
           taken: list[tuple[float, ...]] | None = None) -> tuple[list, str | None]:
     """[(name, x, y, yaw_deg, z)] for the product `o` on fixture `t`, and a problem (or None). taken: hooks only,
@@ -187,6 +204,7 @@ def slots(o: ObjectSpec, a: AssetRecord, t: ObjectSpec, ta: AssetRecord,
     if f.lay_flat:  # front up: the depth is the product's height, the height its depth
         dep, h = h, dep
     fl = front_local_deg(ta, t)
+    off = _pivot_offset(o, a)
     out, skipped = [], []
     units = [u for u in instances(t, ta)
              if f.units is None or u.id == t.id or u.id.split(".", 1)[1] in f.units]
@@ -220,6 +238,9 @@ def slots(o: ObjectSpec, a: AssetRecord, t: ObjectSpec, ta: AssetRecord,
                         px, py = ex + lx * du + bx * dv, ey + ly * du + by * dv
                         x = u.position[0] + c * px - s_ * py
                         y = u.position[1] + s_ * px + c * py
+                        if off is not None:  # the real shape's center, not the catalog pivot, lands on the slot
+                            x -= math.cos(math.radians(yaw)) * off[0] - math.sin(math.radians(yaw)) * off[1]
+                            y -= math.sin(math.radians(yaw)) * off[0] + math.cos(math.radians(yaw)) * off[1]
                         name = f"{uname}_l{li}" + (f"b{bi}" if len(lv[li]) > 1 else "") + f"_{col}_{row}"
                         out.append((name, round(x, 4), round(y, 4), yaw, round(u.z + b["z"] + LIFT, 4)))
     problem = None

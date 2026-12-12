@@ -189,7 +189,7 @@ def test_shop_fixture_boards_found_before_stocking(tmp_path, monkeypatch):
     import agentic_sim_world_gen.assets.shelves as shelves_mod
 
     monkeypatch.setitem(CATALOG, "gondola", [rec("gondola", "gondola", 0.94, 0.44, 1.4)])
-    monkeypatch.setattr(shelves_mod, "find_shelves", lambda uri, cache: SHELVES)
+    monkeypatch.setattr(shelves_mod, "scan", lambda uri, cache: {"shelves": SHELVES, "hooks": [], "origin": None})
     objs = [{"id": "g1", "query": "gondola", "layout": {"against_wall": "north"}}]
     st = make(tmp_path, objs, "normal", place="convenience_store", w=5.0, d=4.0)
     assert decor_ids(st) == ["decor_stock_g1", "decor_stock_g1_2", "decor_stock_g1_3"]

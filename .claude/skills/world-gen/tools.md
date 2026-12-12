@@ -1537,7 +1537,7 @@ How one object is placed in a layout option: only the fields given are changed.
 - `zone`?: str — floor plan zone id (room) this object belongs to
 - `array`?: Array — repeat in rows (racks, desks); ids become <id>.r<row>c<col>
 - `fill`?: Fill — stock another object's shelves with this product
-- `fixed`?: bool — never moves, no rigid bodies
+- `fixed`?: bool — true: never moves, no rigid bodies. false: a rigid body that can move. Not set: fixed if another object's `fill` stocks it (a moving shelf pushes its goods out), else moves
 - `seat`?: SeatSpec
 - `variants`?: {str: str} — USD variant selections for this object: variant set name -> value (e.g. {"Lighting": "Off"}); the asset's sets are in its candidate summary (variants)
 - `opening`?: str — room opening id this object fills (door leaf / frame asset); the solver centers it on the wall and faces it into the room, and the checks skip that wall and the opening's keep-clear area. A window asset is stretched to the window's width and height (fit_scale)

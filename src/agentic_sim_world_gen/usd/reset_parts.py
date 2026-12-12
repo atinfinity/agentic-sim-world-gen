@@ -234,6 +234,77 @@ def remove_bodies(stage, ref_path: str, bodies: list[dict[str, Any]], joints: li
     return len(opened)
 
 
+def com_paths(stage) -> list[dict[str, Any]]:
+    """[{path, com (x, y, z), instance}] for each rigid body under (or at) the default prim that has no authored
+    physics:centerOfMass of its own while a collider below it does (SimReady food boxes write it on the mesh only;
+    PhysX then takes twice the value: 0.1294 for a 0.0647 box centre). com is the bbox centre of the body's
+    colliders in the body's own frame."""
+    from pxr import Usd, UsdGeom, UsdPhysics
+
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    if not root:
+        return []
+    purposes = [UsdGeom.Tokens.default_, UsdGeom.Tokens.render, UsdGeom.Tokens.proxy, UsdGeom.Tokens.guide]
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes, True)
+    com = "physics:centerOfMass"
+    out = []
+    for body in Usd.PrimRange(root, Usd.TraverseInstanceProxies()):
+        if not body.HasAPI(UsdPhysics.RigidBodyAPI) or body.GetAttribute(com).HasAuthoredValue():
+            continue
+        cols, valued = [], False
+        it = iter(Usd.PrimRange(body, Usd.TraverseInstanceProxies()))
+        for p in it:
+            if p != body and p.HasAPI(UsdPhysics.RigidBodyAPI):
+                it.PruneChildren()  # a nested body has its own colliders
+                continue
+            if p.HasAPI(UsdPhysics.CollisionAPI):
+                cols.append(p)
+                valued = valued or p.GetAttribute(com).HasAuthoredValue()
+        if not valued:
+            continue
+        box = None
+        for c in cols:
+            r = cache.ComputeRelativeBound(c, body).ComputeAlignedRange()
+            if not r.IsEmpty():
+                box = r if box is None else box.UnionWith(r)
+        if box is None:
+            continue
+        mid = box.GetMidpoint()
+        inst = None
+        if body.IsInstanceProxy():
+            a = body.GetParent()
+            while a and a.IsInstanceProxy():
+                a = a.GetParent()
+            inst = a.GetPath().MakeRelativePath(root.GetPath()).pathString if a else None
+        rel = "." if body == root else body.GetPath().MakeRelativePath(root.GetPath()).pathString
+        out.append({"path": rel, "com": [float(v) for v in mid], "instance": inst})
+    return out
+
+
+def scan_com(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """Bodies of the asset at `uri` that need a centre of mass (com_paths), cached by uri."""
+    return _scan_cached("com", com_paths, uri, cache_dir)
+
+
+def set_com(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
+    """Author PhysicsMassAPI and physics:centerOfMass on each body under ref_path, like disable_bodies (Sdf overs in
+    the edit target, instances holding one opened). Returns how many instances were opened."""
+    from pxr import Gf, Sdf
+
+    layer = stage.GetEditTarget().GetLayer()
+    opened = set()
+    for b in bodies:
+        if b.get("instance") and b["instance"] not in opened:
+            Sdf.CreatePrimInLayer(layer, f"{ref_path}/{b['instance']}").instanceable = False
+            opened.add(b["instance"])
+        spec = Sdf.CreatePrimInLayer(layer, ref_path if b["path"] == "." else f"{ref_path}/{b['path']}")
+        spec.SetInfo("apiSchemas", Sdf.TokenListOp.Create(prependedItems=["PhysicsMassAPI"]))
+        attr = spec.attributes.get("physics:centerOfMass") or Sdf.AttributeSpec(
+            spec, "physics:centerOfMass", Sdf.ValueTypeNames.Point3f)
+        attr.default = Gf.Vec3f(*b["com"])
+    return len(opened)
+
+
 def scan_sdf(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
     """SDF mesh colliders of the asset at `uri` (sdf_paths), cached by uri."""
     return _scan_cached("sdf", sdf_paths, uri, cache_dir)

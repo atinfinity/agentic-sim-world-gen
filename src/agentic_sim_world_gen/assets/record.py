@@ -54,6 +54,9 @@ class AssetRecord:
     shelves: list[dict[str, Any]] | None = None
     # hooks found with the shelves (agentic_sim_world_gen.assets.shelves): pegboards, hook racks
     hooks: list[dict[str, Any]] | None = None
+    # where the real geometry's footprint center sits from the catalog pivot (Z-up, m: dx, dy, dz), set when a product
+    # stocked by fill is off by 0.01 m or more horizontally; None = on the pivot / not measured
+    origin_delta: list[float] | None = None
     # height grids of the parts (agentic_sim_world_gen.layout.knee), filled in for a chair in front of a desk and that
     # desk: how far the chair goes under. None = not measured; {} = could not be read
     knee: dict[str, Any] | None = None
