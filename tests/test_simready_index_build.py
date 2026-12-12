@@ -387,3 +387,22 @@ def test_shipped_licenses_use_one_spelling_each():
     from collections import Counter
     c = Counter(r["license"] for r in _shipped_rows())
     assert c == {"CC-BY-4.0": 4914, "Apache-2.0": 24, "BSD-3-Clause": 18, "BSD-2-Clause": 1, "other": 1}
+
+
+def test_build_row_carries_usd_bytes():
+    pkg, packaging, root, info, files = _chair()
+    assert b.build_row(pkg, packaging, root, info, files, usd_bytes=123_456)["usd_bytes"] == 123_456
+    assert b.build_row(pkg, packaging, root, info, files)["usd_bytes"] is None
+
+
+def test_build_index_sums_usd_sizes_and_skips_none():
+    pkg, packaging, root, info, files = _chair()
+    base = {"status": "ok", "pkg": pkg, "packaging": packaging, "root": root, "info": info, "files": files}
+    done = {
+        pkg["id"]: {**base, "usd_sizes": {"a.usd": 10, "b.usd": None, "c.usd": 5, "g/geometry.USDA": 7}},
+    }
+    rows, _ = b.build_index(done, [pkg], {}, {})
+    assert rows[0]["usd_bytes"] == 22 and rows[0]["usda_bytes"] == 7
+    done[pkg["id"]]["usd_sizes"] = {"a.usd": None}
+    assert b.build_index(done, [pkg], {}, {})[0][0]["usd_bytes"] is None
+    assert b.build_index(done, [pkg], {}, {})[0][0]["usda_bytes"] is None

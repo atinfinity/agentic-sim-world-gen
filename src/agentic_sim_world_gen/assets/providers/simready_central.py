@@ -18,6 +18,18 @@ from agentic_sim_world_gen.assets.record import AssetRecord
 from agentic_sim_world_gen.scene.spec import record_from_dict
 
 DATA = Path(__file__).resolve().parents[2] / "data"
+# The bundled index has no mesh face counts (polygons null), but it carries usd_bytes (USD file sizes of the package).
+# A face costs about this many USD bytes; it turns usd_bytes into a polygons estimate so the stock and draw weight
+# guards see heavy scanned assets. Measured (USD bytes / faces of the finest meshes): scanned table tennis racket
+# 68 (126.8 MB, 1.87 M faces), scanned football 57 (89.4 MB, 1.58 M), a light soccer ball 22 (0.3 MB, 12.7 k).
+# 60 keeps both scans far above STOCK_FACES_MAX and the ball far below it.
+BYTES_PER_FACE = 60
+# Text layers (.usda, usda_bytes of usd_bytes) spell every number out: 277-480 bytes a face, median 345, over 35
+# ForgeCAD geometry.usda files (the CAD gondola: 239 MB, 613 k faces). At 60 that gondola counted as 4 M faces,
+# and twelve of them alone filled DRAW_BUDGET. With both rates the estimate is 0.9-1.6x the real faces (median
+# per dataset, 101 cached packages of 8 datasets).
+BYTES_PER_FACE_USDA = 345
+
 log = logging.getLogger(__name__)
 _warned: set[str] = set()  # index paths already reported missing (once per path per process)
 
@@ -35,6 +47,10 @@ def _load(path: str) -> tuple[AssetRecord, ...]:
             rec = record_from_dict(d)
             # keys the index carries beyond the record (repo, commit, category, ...) stay readable as raw
             rec.raw = {k: v for k, v in d.items() if k not in rec.__dataclass_fields__}
+            if rec.polygons is None and (ub := rec.raw.get("usd_bytes")):
+                text = min(int(rec.raw.get("usda_bytes") or 0), int(ub))
+                rec.polygons = (int(ub) - text) // BYTES_PER_FACE + text // BYTES_PER_FACE_USDA
+                rec.raw["polygons_from"] = "usd_bytes"
             out.append(rec)
     return tuple(out)
 
