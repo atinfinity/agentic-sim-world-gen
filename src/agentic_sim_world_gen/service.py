@@ -3176,6 +3176,7 @@ def _add_decor(s: ResolvedScene, items: list[Any], candidates: int = DEFAULT_CAN
                 goods = t.query in s.spec.room.goods
                 p.candidates = [c for c in p.candidates if decor.fits_words(need, r := record_from_dict(c))
                                 and (not goods or decor.fits_goods(t.query, s.spec.room, r))]
+                p.selected = 0  # the light start picked from the unfiltered list: _light_stock picks again
             found[key] = _light_stock(p) if t.fill is not None else (p, False)
         return found[key][0]
 

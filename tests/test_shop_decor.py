@@ -302,3 +302,21 @@ def test_light_stock_leaves_all_heavy_good_ones(tmp_path, monkeypatch):
 
     p, heavy = service._light_stock(Placement(object_id="a", candidates=_cands(500_000, 600_000)))
     assert p.selected == 0 and heavy
+    assert p.selected == 0 and heavy
+
+
+def test_light_pick_dropped_by_the_goods_filter_is_not_kept(tmp_path, monkeypatch):
+    """The light start picks before decor keeps the shop's own goods: when that filter drops the
+    light pick, the selection must follow the filtered list, not point past it or at another candidate."""
+    from dataclasses import replace
+
+    from test_density import CATALOG, rec
+
+    scan = replace(rec("scan_ball", "ball", 0.2, 0.2, 0.2, polygons=500_000), tags=["ball", "sports"])
+    pie = replace(rec("pie_weight", "ball", 0.01, 0.01, 0.01, polygons=2000), tags=["ball", "baking"])
+    monkeypatch.setitem(CATALOG, "soccer ball", [scan, pie])
+    make(tmp_path, GONDOLAS, "sparse", place="shop", w=5.0, d=4.0)
+    st = service.set_room(tmp_path / "s", goods=["soccer ball"], goods_words=["sports"], density="normal")
+    s = service.load(tmp_path / "s")
+    assert not any(p.asset and p.asset.name == "pie_weight" for p in s.placements)
+    assert not any(p.asset and p.asset.name == "scan_ball" for p in s.placements if p.object_id in decor_ids(st))

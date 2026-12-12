@@ -390,6 +390,9 @@ def test_an_isaac_failure_says_why():
     err = _isaac_failure(proc)
     assert err["error"].startswith("Isaac Sim exited with 2: python: can't open file") and "check_scene" in err["error"]
     assert "EULA" in _isaac_failure(subprocess.CompletedProcess([], 1, "EULA not accepted", ""))["error"]
+    for rc in (-9, 137):  # SIGKILL = probably the OOM killer
+        msg = _isaac_failure(subprocess.CompletedProcess([], rc, "", "Killed"))["error"]
+        assert f"exited with {rc}" in msg and "out of memory" in msg and "Do not rerun" in msg and "draw_load" in msg
 
 
 def test_a_printed_screen_goes_black(tmp_path):

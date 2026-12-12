@@ -158,7 +158,7 @@ def run(py: Path, script: Path, args: list[str], timeout_s: float) -> subprocess
                 _fail(f"it exited ({rc}) during {script.name}")
                 if rc in (-9, 137):  # killed, most likely by the OOM killer: one-shot would run out of memory again
                     last["mode"] = "killed"  # not "one-shot": that never ran
-                    return subprocess.CompletedProcess([str(py), str(script), *args], -9, "",
+                    return subprocess.CompletedProcess([str(py), str(script), *args], rc, "",
                                                        f"the Isaac Sim worker was killed (signal 9) during {script.name}")
                 return None
             if time.monotonic() - t0 > timeout_s:
