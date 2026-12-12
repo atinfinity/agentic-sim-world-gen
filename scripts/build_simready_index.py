@@ -271,6 +271,34 @@ def write_sparse(path: str | Path, total_size: int, chunks: list[tuple[int, byte
         for off, data in chunks:
             f.seek(off)
             f.write(data[: max(0, total_size - off)])
+        if sys.platform == "darwin":  # APFS fills the hole in front of a write past it: punch the gaps out again
+            f.flush()
+            _punch_gaps(f.fileno(), total_size, chunks)
+
+
+F_PUNCHHOLE = 99  # macOS <sys/fcntl.h>
+
+
+def _punch_gaps(fd: int, total_size: int, chunks: list[tuple[int, bytes]]) -> None:
+    """Deallocate the whole blocks between the written chunks (macOS F_PUNCHHOLE). Best effort: the file reads the
+    same either way, so a filesystem that refuses keeps its blocks."""
+    import fcntl
+    import struct
+
+    bs = os.fstatvfs(fd).f_frsize or 4096
+    pos = 0
+    gaps = []
+    for off, data in sorted(chunks):
+        gaps.append((pos, off))
+        pos = max(pos, min(total_size, off + len(data)))
+    gaps.append((pos, total_size))
+    for a, b in gaps:
+        a, b = -(-a // bs) * bs, b // bs * bs  # whole blocks only: a partial one still holds written bytes
+        if b > a:
+            try:  # struct fpunchhole {uint fp_flags; uint reserved; off_t fp_offset; off_t fp_length;}
+                fcntl.fcntl(fd, F_PUNCHHOLE, struct.pack("IIqq", 0, 0, a, b - a))
+            except OSError:
+                return
 
 
 def layer_info_from_usdc(path: str | Path, require_meta: bool = True) -> dict[str, Any] | None:
