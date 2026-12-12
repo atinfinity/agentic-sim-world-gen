@@ -98,8 +98,8 @@ One run end to end (the example in [Getting Started](docs/en/getting-started.md#
 - People: opt-in `actors: true` bakes a navmesh over the floor and gives objects with a `seat` a Sit effector for
   `omni.anim.behavior` characters (nothing is written unless asked)
 - Synthetic data with Replicator: RGB, 2D boxes, segmentation, depth (COCO / KITTI)
-- Licenses: source and license of every asset recorded in the USD and in `LICENSES.md`
 - For robotics: `nav_map` writes a 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors ([How it works, "Other Isaac Sim jobs"](docs/en/architecture.md#other-isaac-sim-jobs))
+- Licenses: source and license of every asset recorded in the USD and in `LICENSES.md`
 
 Objects are placed by relation, not by coordinates; the solver works out the position and the direction, and keeps
 them when an asset is swapped for one of another size:
@@ -131,7 +131,7 @@ source .venv/bin/activate
 ```
 
 1. Install Isaac Sim 6.1 (only for the physics check, screenshots and synthetic data). For the pip version, run `pip install "isaacsim[all,extscache]==6.1.0.0"` in a dedicated venv, not the `.venv` above. Steps: [docs/en/use-local.md](docs/en/use-local.md)
-2. Tell the tool where Isaac Sim is. If you unpacked it in `~/isaacsim` you need nothing; otherwise set `ISAACSIM_PATH`, or `ISAACSIM_PYTHON` (the pip version's python).
+2. Tell the tool where Isaac Sim is. If you unpacked it in `~/isaacsim` you need nothing; otherwise set `ISAACSIM_PATH`, or, for the pip version, `ISAACSIM_PYTHON` (its python).
    To run it non-interactively, also set `OMNI_KIT_ACCEPT_EULA=YES`. The other environment variables are in [Getting Started "3. Environment variables"](docs/en/getting-started.md#3-environment-variables)
 3. Run it:
 
