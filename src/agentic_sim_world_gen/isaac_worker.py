@@ -31,7 +31,7 @@ SCRIPTS = {"check_scene.py", "front_views.py", "render_view.py"}  # worker.py's 
 START_TIMEOUT_S = 600  # the first start after an install compiles shaders
 _lock = threading.Lock()
 _worker: dict[str, Any] | None = None
-last: dict[str, Any] = {}  # how the last call went: {"mode": "worker" | "one-shot", "why"?, "start_s"?, "seconds"?}
+last: dict[str, Any] = {}  # how the last call went: {"mode": "worker" | "one-shot" | "killed", "why"?, "start_s"?, "seconds"?}
 
 
 def enabled() -> bool:
@@ -126,7 +126,8 @@ def _fail(why: str) -> None:
 
 
 def run(py: Path, script: Path, args: list[str], timeout_s: float) -> subprocess.CompletedProcess | None:
-    """Run `script` in the worker. None = not done there (off, not a script it runs, or it failed): run it one-shot."""
+    """Run `script` in the worker. None = not done there (off, not a script it runs, or it failed): run it one-shot.
+    A worker killed by signal 9 (out of memory) returns that failure instead: the same job would be killed again."""
     global _worker
     last.clear()
     if not enabled() or script.name not in SCRIPTS:
@@ -153,7 +154,12 @@ def run(py: Path, script: Path, args: list[str], timeout_s: float) -> subprocess
         t0 = time.monotonic()
         while not reply.exists():
             if w["proc"].poll() is not None:
-                _fail(f"it exited ({w['proc'].returncode}) during {script.name}")
+                rc = w["proc"].returncode
+                _fail(f"it exited ({rc}) during {script.name}")
+                if rc in (-9, 137):  # killed, most likely by the OOM killer: one-shot would run out of memory again
+                    last["mode"] = "killed"  # not "one-shot": that never ran
+                    return subprocess.CompletedProcess([str(py), str(script), *args], -9, "",
+                                                       f"the Isaac Sim worker was killed (signal 9) during {script.name}")
                 return None
             if time.monotonic() - t0 > timeout_s:
                 _fail(f"{script.name} took more than {timeout_s:.0f} s")
