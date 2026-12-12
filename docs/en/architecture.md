@@ -271,6 +271,7 @@ flowchart TD
 1. **Search**: for each object, it searches every configured source with `query` and `alt_queries` (English synonyms).
    The environment variable `AGENTIC_SIM_WORLD_GEN_SOURCES` picks the sources (default: SimReady Central, Isaac bundled assets, Poly Haven; `+local:<dir>` adds to the default).
    All searches in one call (`create_scene`, `add_objects`) are sent up front in parallel (`service._searching`). SimReady Central is read from a shipped index (built from NVIDIA's official SimReady repository, Apache-2.0, pinned to a commit), so it needs no network and no search cache.
+   The rows have no face count (`polygons` is null). They have `usd_bytes` instead: the total size of the USD files in the package (the `size` of the HF tree API; no mesh is downloaded). When a row has no `polygons` but has `usd_bytes`, the loader estimates the faces: the binary part divided by `BYTES_PER_FACE` (60, from a racket at 68, a football at 57 and a soccer ball at 22), plus the text `.usda` part (`usda_bytes`) divided by `BYTES_PER_FACE_USDA` (345, 277 to 480 over 35 ForgeCAD geometry.usda files). It marks the row with `raw["polygons_from"]="usd_bytes"`. With this, the stocking and drawing limits (`_light_stock`, `draw_load`) catch heavy scanned assets (a racket of about 2.1 M faces, a football of about 1.5 M). A product written in the spec also starts from a candidate of 100 k faces or fewer. Moving heavy assets down the list (`heavy_faces`) still uses only measured face counts, because the estimate would also move 333 rows of fixtures such as shelves, racks and ovens. Against measured counts, the estimate is 0.9 to 1.6 times the real count (median per dataset). Rows without `usd_bytes` still count as `UNKNOWN_FACES` (5000). Candidates in scenes saved earlier keep the old null value; making the scene again fixes them.
 2. **Size**: objects outside `min_size` / `max_size` (footprint long side, short side, height) are dropped (`fits`). This does not depend on the asset's direction.
 
    ![fits: the same desk fits at 0° and at 90°, and fails on height](../images/arch_size_fits.svg)
@@ -556,6 +557,8 @@ flowchart TD
     cnt -->|"Yes"| stop["Stop the worker<br/>restart on the next call"]
     cnt -->|"No"| idle["Wait for the next job<br/>stops by itself after AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER_IDLE<br/>(default 600 s) with no job, or when the server exits"]
 ```
+
+When the worker dies by signal 9 (-9: killed, out of memory), the job is not run again one-shot, which would only use up the memory again. The result's `isaac` has `mode` `killed`, and the error says that memory probably ran out, not to run the same check again, and to look at `draw_load`.
 
 The worker closes the stage after each job and reloads the layers of that job's folder, so nothing from the previous job is left. Which way it ran shows in the result's `isaac` (`mode` is `worker` or `one-shot`).
 

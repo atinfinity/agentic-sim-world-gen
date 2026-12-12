@@ -272,6 +272,7 @@ flowchart TD
 1. **検索**：物ごとに`query`と`alt_queries`（英語の類義語）で、設定されたすべてのソースを検索します。
    ソースは環境変数`AGENTIC_SIM_WORLD_GEN_SOURCES`で選びます（既定はSimReady Central・Isaac同梱・Poly Haven。`+local:<dir>`で既定に足す）。
    1回の呼び出し（`create_scene`・`add_objects`）で要る検索は先にまとめて並列に投げます（`service._searching`）。SimReady Centralは同梱の索引（NVIDIA公式のSimReadyリポジトリから作った、Apache-2.0、コミット固定）を読むので、通信も検索結果のキャッシュも要りません。
+   索引の行には面数が無く（`polygons`はnull）、代わりにパッケージ内のUSDの合計バイト`usd_bytes`があります（HFのtree APIの`size`。メッシュは落とさない）。読み込むとき`polygons`がnullで`usd_bytes`があれば、バイナリの分を`BYTES_PER_FACE`（60。ラケット68・ラグビーボール57・サッカーボール22の実測から）、テキストの`.usda`の分（`usda_bytes`）を`BYTES_PER_FACE_USDA`（345。ForgeCADのgeometry.usda 35個で277〜480）で割って足したものを面数の見積もりにし、`raw["polygons_from"]="usd_bytes"`を付けます。これで陳列と描画の上限（`_light_stock`・`draw_load`）が、スキャンの重い物（ラケット約210万面、フットボール約150万面）に効きます。specに書いた商品も、最初から10万面以下の候補で始まります。重い物の順位下げ（`heavy_faces`）は実測の面数だけを見ます。見積もりを使うと棚・ラック・オーブンなど什器333行も巻き込むためです。実測と比べた見積もりは、データセットごとの中央値で0.9〜1.6倍です。`usd_bytes`の無い行は`UNKNOWN_FACES`（5000）のままです。保存済みのシーンの候補は昔のまま（nullのまま）なので、作り直すと直ります。
 2. **サイズ**：`min_size` / `max_size`（footprintの長辺・短辺・高さ）から外れる物を落とします（`fits`）。アセットの向きには依りません。
 
    ![fits：同じ机は0°でも90°でも合い、高さで外れる](images/arch_size_fits_ja.svg)
@@ -541,6 +542,8 @@ flowchart TD
     cnt -->|"はい"| stop["workerを止める<br/>次の呼び出しで起動し直す"]
     cnt -->|"いいえ"| idle["次の仕事を待つ<br/>AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER_IDLE（既定600 s）の間<br/>仕事が無いか、サーバーが終わると自分で止まる"]
 ```
+
+workerがsignal 9（-9。メモリ不足でkillされた）で落ちたときは、one-shotでやり直しません（同じ重さでもう一度メモリを使い切るだけ）。結果の`isaac`の`mode`は`killed`になり、エラー文に「メモリ不足の可能性・同じcheckをやり直さない・`draw_load`を見る」が出ます。
 
 workerは仕事ごとにステージを閉じ、その仕事のフォルダのレイヤーを読み直すので、前の仕事のものは残りません。どちらの方法で動いたかは結果の`isaac`（`mode`が`worker`か`one-shot`）に出ます。
 
