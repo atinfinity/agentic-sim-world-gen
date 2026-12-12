@@ -5,6 +5,45 @@
 日本語（英語も可）の指示・間取り図・写真から、エージェント（Claude Code）がアセットを選んで配置し、Isaac Sim用のワールド（USD）を生成するツール。
 アセットは[SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)・Isaac Sim同梱アセット・[Poly Haven](https://polyhaven.com/models)のCC0モデル・手持ちのUSDフォルダから選ぶ。
 
+## デモ
+
+![倉庫を作った結果：上から見た画像。パレットラック4列に段ボール箱、荷さばき場にパレットとフォークリフト](docs/images/warehouse_check.jpg)
+
+[![倉庫を作る様子：Claude Codeとプレビュー、Isaac Simのチェック](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
+
+動作の様子（1ターンの会話、待ち時間は早送り）：作業フォルダのClaude Codeに「24m×16mの倉庫を作って。パレットラックを通路を挟んで4列に並べて、ラックの棚には段ボール箱を載せて。
+手前の荷さばき場にパレットとフォークリフト。Isaac Simで物理チェックして、ライセンスもまとめて。」と頼むと、Claudeが既定を決めて一度に検索・配置し、
+在庫が載ったラックを候補から空のラックに替えて（`select_asset`）棚に段ボール箱を並べる（`set_fill`）。Isaac Sim 6.1の物理チェックで滑った箱2個と動いたフォークリフトを見つけ、
+箱の間隔を広げ、フォークリフトは候補を3つ試して（座席やハンドルの部品がずれる）歩行型の電動スタッカーに替えて合格させる（221物体）。
+最後に指示との突き合わせ・ライセンス（すべてCC BY 4.0）を報告し、出来上がりを周り24方向から見る。
+アセットは**SimReady Centralだけ**（`AGENTIC_SIM_WORLD_GEN_SOURCES=simready-central`、`AGENTIC_SIM_WORLD_GEN_MDL=0`）、床・壁はこのリポジトリの色とテクスチャ。
+Ubuntuの画面の録画（Isaac Simは開かず、checkはheadless）。高画質版は[docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4)。
+
+使ったアセット（すべてCC BY 4.0。詳細は[LICENSES.md](docs/images/warehouse_LICENSES.md)）：
+"sm_rack_h3m_s02_01"・"sm_box_cardboard_b02_01"・"sm_vehicle_forklift_orange_a01_01" by NVIDIA（[nvidia/simready-assets](https://huggingface.co/datasets/nvidia/simready-assets)）、
+"pallet" by ForgeCAD（[ForgeCAD/simready-assets](https://huggingface.co/datasets/ForgeCAD/simready-assets)）、
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
+**はじめての方は[Getting Started](docs/getting-started.md)**（cloneからIsaac Simでワールドを開くまで）。
+
+## 必要なもの
+
+- Claude Code：サブスクリプション（Pro / Maxなど）、Claude Consoleのアカウント、または対応するクラウド経由で使えること（[Claude Code Quickstart](https://code.claude.com/docs/en/quickstart)）
+- Isaac Sim 6.1（Ubuntu 22.04 / 24.04）：[要件](https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/requirements.html)と[pipでの導入](https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/install_python.html)
+- GPU：RTX 2080 Ti（11 GB）で動作確認。Isaac Simを起動したままにするワーカーのGPUメモリは3.8〜7.9 GBだった（[仕組み「Isaac worker」](docs/architecture.md#isaac-worker)）
+- Isaac Simが無い・GPUの無い環境でも、検索・プレビュー・USD出力まではできる
+
+> [!IMPORTANT]
+> NVIDIAの公式の製品ではなく、NVIDIAの後援・承認も受けていない個人のプロジェクトです。Isaac Sim・Omniverse・SimReady・ReplicatorはNVIDIA Corporationの商標です。
+
+> [!CAUTION]
+> アセットのライセンスはアセットごとに違い、非商用（CC-BY-NCなど）の物も選ばれます。シーンごとに書き出す`LICENSES.md`で、使う前に必ず確かめてください。Isaac Sim同梱アセットはNVIDIAのライセンスで、このリポジトリのApache-2.0の対象外です。アセットを同梱したUSDを人に渡すと再配布になります。
+
+> [!CAUTION]
+> 写真からシーンを作るときは、人が写っている物を使わないでください。
+
+## 全体図
+
 ```mermaid
 flowchart TB
   IN["<b>入力</b><br/>文章（日本語・英語）<br/>間取り図：JSON / DXF / IFC / 画像<br/>写真"]
@@ -35,39 +74,11 @@ flowchart TB
 
 青の太い枠がこのリポジトリ。点線はその外のもの（橙：Claude Code、黄：アセットの出どころ、緑：Isaac Sim、灰：入力）。
 
-> [!IMPORTANT]
-> NVIDIAの公式の製品ではなく、NVIDIAの後援・承認も受けていない個人のプロジェクトです。Isaac Sim・Omniverse・SimReady・ReplicatorはNVIDIA Corporationの商標です。
-
-> [!CAUTION]
-> アセットのライセンスはアセットごとに違い、非商用（CC-BY-NCなど）の物も選ばれます。シーンごとに書き出す`LICENSES.md`で、使う前に必ず確かめてください。Isaac Sim同梱アセットはNVIDIAのライセンスで、このリポジトリのApache-2.0の対象外です。アセットを同梱したUSDを人に渡すと再配布になります。
-
-> [!CAUTION]
-> 写真からシーンを作るときは、人が写っている物を使わないでください。
-
-**はじめての方は[Getting Started](docs/getting-started.md)**（cloneからIsaac Simでワールドを開くまで）。
-
-## デモ：倉庫
-
-[![倉庫を作る様子：Claude Codeとプレビュー、Isaac Simのチェック](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
-
-動作の様子（1ターンの会話、待ち時間は早送り）：作業フォルダのClaude Codeに「24m×16mの倉庫を作って。パレットラックを通路を挟んで4列に並べて、ラックの棚には段ボール箱を載せて。
-手前の荷さばき場にパレットとフォークリフト。Isaac Simで物理チェックして、ライセンスもまとめて。」と頼むと、Claudeが既定を決めて一度に検索・配置し、
-在庫が載ったラックを候補から空のラックに替えて（`select_asset`）棚に段ボール箱を並べる（`set_fill`）。Isaac Sim 6.1の物理チェックで滑った箱2個と動いたフォークリフトを見つけ、
-箱の間隔を広げ、フォークリフトは候補を3つ試して（座席やハンドルの部品がずれる）歩行型の電動スタッカーに替えて合格させる（221物体）。
-最後に指示との突き合わせ・ライセンス（すべてCC BY 4.0）を報告し、出来上がりを周り24方向から見る。
-アセットは**SimReady Centralだけ**（`AGENTIC_SIM_WORLD_GEN_SOURCES=simready-central`、`AGENTIC_SIM_WORLD_GEN_MDL=0`）、床・壁はこのリポジトリの色とテクスチャ。
-Ubuntuの画面の録画（Isaac Simは開かず、checkはheadless）。高画質版は[docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4)。
-
-使ったアセット（すべてCC BY 4.0。詳細は[LICENSES.md](docs/images/warehouse_LICENSES.md)）：
-"sm_rack_h3m_s02_01"・"sm_box_cardboard_b02_01"・"sm_vehicle_forklift_orange_a01_01" by NVIDIA（[nvidia/simready-assets](https://huggingface.co/datasets/nvidia/simready-assets)）、
-"pallet" by ForgeCAD（[ForgeCAD/simready-assets](https://huggingface.co/datasets/ForgeCAD/simready-assets)）、
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+## できること
 
 1回の流れ（[Getting Started](docs/getting-started.md#4-claude-codeで最初のワールド)の例。②〜④は実際の画面）：
 
 ![指示からワールドまで：日本語で頼む、候補を見て選ぶ、関係で配置・検査、Isaac Simで物理チェック、scene.usdaとLICENSES.md](docs/images/overview_storyboard_ja.jpg)
-
-## できること
 
 - **Claude CodeのMCPサーバー＋スキル**（62ツール）。同じ処理をCLI `agentic-sim-world-gen`でも呼べる
 - 入力：自然言語（屋内・倉庫・屋外）、間取り図（JSON / DXF / IFC / 画像をなぞる）、写真（出典を記録）
@@ -75,14 +86,14 @@ Ubuntuの画面の録画（Isaac Simは開かず、checkはheadless）。高画�
 - 見た目：床・壁のマテリアル（Isaac Sim同梱のMDL・CC0のPBR）、照明プリセット、雰囲気（moods）、屋外の地面・道路・建物・空（HDRI）
 - 確認：候補のサムネイル一覧・上面配置図（ブラウザのプレビューで動かせる）、Isaac Sim 6.1で物理チェック＋スクショ（headlessか、起動中のIsaac Simでライブ）
 - 合成データ：ReplicatorでRGB・bbox・セグメンテーション・深度（COCO / KITTI）
+- ロボット向け：ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）とドアから走れる範囲を`nav_map`で出す（[仕組み「ほかのIsaac Simの処理」](docs/architecture.md#ほかのisaac-simの処理)）
 - ライセンス：アセットごとに出典・ライセンスをUSDとLICENSES.mdに記録
 
 物は座標ではなく関係で置く。位置と向きはソルバが計算し、アセットを大きさの違う物に替えても関係は保たれる：
 
 ![配置の関係：against_wall・in_front_of・next_to・on・facing・array](docs/images/layout_relations_ja.svg)
 
-該当するアセットが無いときは近い物で代用し、そう報告する（3Dの生成はしない）。
-手持ちのアセットのフォルダがあれば`local:`で足せる（下の「手持ちのUSDフォルダ」）。
+該当するアセットが無いときは近い物で代用し、そう報告する。手持ちのアセットのフォルダがあれば`local:`で足せる（下の「手持ちのUSDフォルダ」）。3Dの生成はしない（「[制約と既知の問題](#制約と既知の問題)」）。
 
 ## 動作環境
 
@@ -91,28 +102,37 @@ Ubuntuの画面の録画（Isaac Simは開かず、checkはheadless）。高画�
 | Isaac Sim | 6.1のpip版、Ubuntu 24.04、RTX 2080 Ti | バイナリ（スタンドアロン）版、ほかのバージョン、Windows |
 | 本体（検索・プレビュー・USD出力） | Ubuntu 24.04（Python 3.14）、macOS（Apple Silicon、Python 3.12） | Windows |
 
-GPUの無い環境でも検索・プレビュー・USD出力まではできる（Isaac Simを使う操作だけが使えない）。
-必要な物：Python 3.12以上と[uv](https://docs.astral.sh/uv/)、[Claude Code](https://claude.com/claude-code)（エージェントとして使うとき）、Isaac Sim 6.1（物理チェック・スクショ・合成データのときだけ）。
+Isaac Simを使う操作はUbuntuのみ。GPUの無い環境の制約は「[制約と既知の問題](#制約と既知の問題)」。
 
-## クイックスタート（CLI）
+## クイックスタート
+
+Python 3.12以上と[uv](https://docs.astral.sh/uv/)が要る。
 
 ```bash
+git clone https://github.com/atinfinity/agentic-sim-world-gen.git
+cd agentic-sim-world-gen
 uv sync --extra usd --extra hf --extra mcp --extra dev
 source .venv/bin/activate
+```
 
+1. Isaac Sim 6.1を入れる（物理チェック・スクショ・合成データを使うときだけ）。pip版は上の`.venv`とは別の専用のvenvに`pip install "isaacsim[all,extscache]==6.1.0.0"`。手順は[docs/use-local.md](docs/use-local.md)
+2. Isaac Simの場所を環境変数で伝える。`~/isaacsim`に展開したなら不要で、別の場所なら`ISAACSIM_PATH`、pip版なら`ISAACSIM_PYTHON`（pip版のpython）を指定する。
+   非対話で動かすには`OMNI_KIT_ACCEPT_EULA=YES`も要る。ほかの環境変数は[Getting Started「3. 環境変数」](docs/getting-started.md#3-環境変数)
+3. 動かす：
+
+```bash
 agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # 検索 → candidates.html・layout.svg
 agentic-sim-world-gen compose out/study/scene.resolved.json              # -> out/study/scene.usda
 agentic-sim-world-gen check out/study                                    # Isaac Sim で物理チェック＋スクショ（Ubuntu）
 ```
 
-usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）。Isaac Simの場所は`ISAACSIM_PATH`（既定`~/isaacsim`）か
-`ISAACSIM_PYTHON`（pip版のpython）で指定し、非対話で動かすには`OMNI_KIT_ACCEPT_EULA=YES`も要る。
-ほかの環境変数は[Getting Started「3. 環境変数」](docs/getting-started.md#3-環境変数)。
+usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）。
 
 ## Claude Codeから使う（MCP）
 
-リポジトリ直下の`.mcp.json`で`agentic-sim-world-gen` MCPサーバーが登録済み。リポジトリで`claude`を起動し、初回に承認する。
-ワールドを作るだけなら`agentic-sim-world-gen workspace <dir>`で作業フォルダを作り、そこで起動する（[Getting Started](docs/getting-started.md) 4）。
+`agentic-sim-world-gen workspace <dir>`で作業フォルダ（リポジトリの外）を作り、そこで`claude`を起動する（[Getting Started](docs/getting-started.md#4-claude-codeで最初のワールド)）。
+`.mcp.json`に`agentic-sim-world-gen`のMCPサーバーが入り、初回に承認する。
+リポジトリの中で`claude`を起動しても（リポジトリ直下の`.mcp.json`を使う）動くが、開発用のCLAUDE.mdを毎ターン読むので料金が高く、非推奨。
 別ディレクトリから使う場合：`claude mcp add agentic-sim-world-gen -- /path/to/repo/.venv/bin/agentic-sim-world-gen-mcp`
 
 主なツール（全62ツールの引数は[.claude/skills/world-gen/tools.md](.claude/skills/world-gen/tools.md)）：
@@ -182,7 +202,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 
 SimReady形式のアセットフォルダ（`asset.json`つき）は、その情報も読む。
 
-## 間取り図・屋外・ライブモード
+## 間取り図・屋外・人・ライブモード
 
 ### 間取り図
 
@@ -212,6 +232,16 @@ Isaac Simを`--enable isaacsim.code_editor.python_server`付きで起動して�
 その画面でシーンを開いて物理を回し、問題のある物を選択状態にする（2回目以降は約8秒。headlessは毎回約34秒）。
 Isaac Simが起動していなければheadlessで動く。接続先は`AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE`（既定`127.0.0.1:8226`）。
 python_serverは任意のコードを実行するので、127.0.0.1以外で待ち受けない。
+
+## 制約と既知の問題
+
+- Isaac Simを使う操作（`check_in_isaac`・`view_fronts`・`generate_data`・`compare_photo`など）はUbuntuのみ。GPUの無いMac / PCでは検索・プレビュー・USD出力まで：[Getting Started「1. 必要なもの」](docs/getting-started.md#1-必要なもの)
+- 確かめた環境はIsaac Sim 6.1のpip版（Ubuntu 24.04）だけ。スタンドアロン版・ほかのバージョン・Windowsは未確認：上の「[動作環境](#動作環境)」
+- 該当するアセットが無い時は近いもので代用し、そう報告する。3Dの生成はしない：[Getting Started「4. Claude Codeで最初のワールド」](docs/getting-started.md#4-claude-codeで最初のワールド)
+- 画像・PDFの間取り図はエージェントがなぞってJSONにする（自動の読み込みはJSON / DXF / IFC）：[Getting Started「6. 他の入力」](docs/getting-started.md#6-他の入力)
+- Isaac Simを起動したままにするワーカーは、待機中もGPUメモリを数GB使う：[仕組み「Isaac worker」](docs/architecture.md#isaac-worker)
+- 安いモデル（`--model sonnet`）での出来は比べていない：[Getting Started「4. Claude Codeで最初のワールド」](docs/getting-started.md#4-claude-codeで最初のワールド)
+- ライブモードのpython_serverは任意のコードを実行するので、127.0.0.1以外で待ち受けない：上の「[ライブモード](#ライブモード)」
 
 ## ドキュメント
 
