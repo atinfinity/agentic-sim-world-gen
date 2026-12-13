@@ -82,22 +82,49 @@ def _path_of(v: str | None, data: Path, home: str | None, profile: str | None) -
     return str(Path(v).expanduser() if v else data / FILE)
 
 
-def all_cards() -> dict[str, dict[str, Any]]:
+def _file() -> tuple[str, float] | None:
+    """(path, mtime) of the cards file, or None when there is none or it cannot be stat'ed (one stat per lookup)."""
     s = _path_str()
     if s is None:
-        return {}
+        return None
     try:
-        mtime = os.stat(s).st_mtime  # one stat; a file that cannot be read still raises in _load
+        return s, os.stat(s).st_mtime  # a file that cannot be read still raises in _load
     except OSError:
-        return {}
-    return _load(s, mtime)
+        return None
+
+
+def all_cards() -> dict[str, dict[str, Any]]:
+    f = _file()
+    return _load(*f) if f else {}
+
+
+SIMREADY = re.compile(r"^sm_.*_[a-z]\d\d_\d\d$")  # a SimReady file name: sm_cabinet_file_b01_01
+
+
+@lru_cache(maxsize=4)
+def _stems(file: str, mtime: float) -> dict[str, dict[str, Any]]:
+    """Cards by SimReady file name alone, where the cards of that name (one, or copies) agree on the kind."""
+    by: dict[str, list[dict[str, Any]]] = {}
+    for k, c in _load(file, mtime).items():
+        stem = k.rsplit("/", 1)[-1]
+        if SIMREADY.match(stem):
+            by.setdefault(stem, []).append(c)
+    return {s: cs[0] for s, cs in by.items() if len({c.get("kind") for c in cs}) == 1}
 
 
 def of(rec) -> dict[str, Any] | None:
-    """The card of an AssetRecord (or of a candidate dict), if one was made."""
+    """The card of an AssetRecord (or of a candidate dict), if one was made. The same SimReady asset sits in another
+    folder in the Isaac assets (storage_shelf_basic_c01/) than in SimReady Central (simready_usd/): a key that has no
+    card falls back to its file name when that is a SimReady name (sm_..._b01_01) whose cards agree on the kind.
+    The physics then is the one measured on the other copy."""
     uri = rec.get("uri") if isinstance(rec, dict) else rec.uri
-    cards = all_cards()
-    return cards.get(key(uri)) if cards and uri else None
+    f = _file() if uri else None
+    if not f:
+        return None
+    k = key(uri)
+    if (card := _load(*f).get(k)) is not None:
+        return card
+    return _stems(*f).get(k.rsplit("/", 1)[-1])
 
 
 def physics_issue(card: dict[str, Any] | None) -> str | None:

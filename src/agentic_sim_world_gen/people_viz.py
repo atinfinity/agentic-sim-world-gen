@@ -72,7 +72,8 @@ def choose(report: Mapping, mode: str, pad_s: float = PAD_S, max_clip_s: float =
     [a, b]]}. `file` is the name the output will have in the viz directory (nothing is written here).
     auto: seats that did not sit (status not "sat", errors too) get a shot (not when there is no track) and one
     plot for all of them; seats with jumps or a big sideslip range get a video of each (at most 2) around it; when
-    nothing is wrong, one plot ("all seated, no jumps"). plot / shot / video: only that kind, for every seat
+    nothing is wrong, one plot ("all seated, no jumps"; "no seats checked" when the report has no seats at all).
+    plot / shot / video: only that kind, for every seat
     (a video of a seat with no problem is around sit_start). none: nothing."""
     if mode not in MODES:
         raise ValueError(f"viz mode must be one of {MODES}, not {mode!r}")
@@ -116,7 +117,7 @@ def choose(report: Mapping, mode: str, pad_s: float = PAD_S, max_clip_s: float =
     for r in rows:
         out += clips(r, False)
     if not out:
-        out.append(plot("all seated, no jumps"))
+        out.append(plot("all seated, no jumps" if rows else "no seats checked"))
     return out
 def camera_azimuth(seat_yaw: float, offset_deg: float = CAMERA_OFFSET_DEG) -> float:
     """Azimuth in degrees (0..360, counter-clockwise from +X, as view.dollhouse_camera takes it) of a camera in
@@ -141,6 +142,12 @@ def viz_lines(viz: Sequence[Mapping]) -> list[str]:
             extra += f" ERROR: {v['error']}"
         lines.append(f"{v['kind']} {v.get('file', '')} — {v.get('reason', '')}{extra}")
     return lines
+def nothing_made_line(skipped: Sequence[str]) -> str:
+    """The one line printed when --viz was asked for and nothing was made: which kinds were skipped (and why),
+    or that the report had nothing for the chosen mode."""
+    if skipped:
+        return f"viz: nothing made ({', '.join(skipped)} skipped: needs the Isaac Sim children, not run with --from-report)"
+    return "viz: nothing made (nothing in this report calls for it)"
 def plot_command(report_path: str, out_dir: str) -> str:
     """The command line that draws the plot from a saved report in the project venv (shown when plotting failed)."""
     return f"uv run --extra viz python scripts/isaac/check_people.py --viz plot --from-report {shlex.quote(report_path)} " \

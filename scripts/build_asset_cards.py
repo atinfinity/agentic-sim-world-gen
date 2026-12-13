@@ -1,12 +1,14 @@
 """Build the asset cards (src/agentic_sim_world_gen/data/asset_cards.jsonl.gz; read by agentic_sim_world_gen.assets.cards).
 
-    PYTHONPATH=src python scripts/build_asset_cards.py todo  --out W [--source isaac] [--match rack] [--limit 50]
+    PYTHONPATH=src python scripts/build_asset_cards.py todo  --out W [--match rack] [--limit 50]
+        [--scene S.resolved.json ...] [--spec examples/X.json ...] [--queries scripts/search_eval/data/queries.json]
     PYTHONPATH=src python scripts/build_asset_cards.py drop  --out W [--batch 12]     # Isaac Sim (Ubuntu)
     PYTHONPATH=src python scripts/build_asset_cards.py sheet --out W [--per 12]       # thumbnails to look at
     PYTHONPATH=src python scripts/build_asset_cards.py merge --out W [--cards FILE]   # W/drop.jsonl + W/look.jsonl
 
-todo   lists the assets without a card into W/todo.jsonl (the Isaac index, or with --scene the candidates of a
-       scene.resolved.json: whatever source they came from).
+todo   lists the assets without a card into W/todo.jsonl: the Isaac index, or what the agent would see: the
+       first --top candidates of scenes (--scene), of the objects of scene specs searched like create_scene
+       (--spec), of search_eval queries (--queries); all of them together, whatever source they came from.
 drop   puts the assets of todo.jsonl on the floor of an empty room, --batch at a time, 3 m apart, and runs the
        same check as check_in_isaac (scripts/isaac/check_scene.py, 240 steps). W/drop.jsonl gets, per asset,
        {key, physics: {stable, moved_m, sink_m, bodies, colliders, exploded?, resolved}}. An asset alone that moves,
@@ -39,23 +41,51 @@ def _jsonl(path: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text().splitlines() if x.strip()] if path.exists() else []
 
 
+def searched(objs: list, top: int, place: str | None = None, room_h: float | None = None) -> list[dict]:
+    """The first `top` candidates create_scene would list for each object (any source, network for SimReady)."""
+    from agentic_sim_world_gen import service
+
+    out = []
+    with service._searching(objs, top):
+        for o in objs:
+            try:
+                out += service._find_candidates(o, top, place, room_h)
+            except Exception as e:  # one failed search: say so, keep the others
+                print(f"{o.id}: {e}", file=sys.stderr)
+    return out
+
+
+def gathered(a) -> list[dict]:
+    """Records from every --scene (its candidates), --spec (searched like create_scene) and --queries file; the
+    Isaac index when none is given."""
+    from agentic_sim_world_gen.scene.spec import ObjectSpec, ResolvedScene, SceneSpec
+
+    recs = []
+    for f in a.scene or []:
+        scene = ResolvedScene.model_validate_json(Path(f).read_text())
+        recs += [c for p in scene.placements for c in p.candidates[: a.top]]
+    for f in a.spec or []:
+        spec = SceneSpec.model_validate_json(Path(f).read_text())
+        recs += searched(spec.objects, a.top, spec.room.place, spec.room.height)
+    for f in a.queries or []:  # scripts/search_eval/data/queries.json: [{id, q, alt}]
+        objs = [ObjectSpec(id=q["id"], query=q["q"], alt_queries=q.get("alt") or []) for q in json.loads(Path(f).read_text())]
+        recs += searched(objs, a.top)
+    if a.scene or a.spec or a.queries:
+        return recs
+    from agentic_sim_world_gen.assets.providers.isaac_index import index_path
+
+    with gzip.open(index_path(), "rt", encoding="utf-8") as f:
+        return [json.loads(x) for x in f]
+
+
 def todo(a) -> None:
-    have = {} if a.all else cards.all_cards()
-    if a.scene:
-        from agentic_sim_world_gen.scene.spec import ResolvedScene
-
-        scene = ResolvedScene.model_validate_json(Path(a.scene).read_text())
-        recs = [c for p in scene.placements for c in p.candidates]
-    else:
-        from agentic_sim_world_gen.assets.providers.isaac_index import index_path
-
-        with gzip.open(index_path(), "rt", encoding="utf-8") as f:
-            recs = [json.loads(x) for x in f]
     rows, seen = [], set()
-    for r in recs:
+    for r in gathered(a):
+        if r.get("source") == "generic" or not r.get("uri"):
+            continue  # a board / curtain built in compose has no file to drop
         k = cards.key(r["uri"])
         text = " ".join(str(r.get(x) or "") for x in ("name", "semantic_class", "caption", "uri")).lower()
-        if k in seen or k in have or (a.match and not all(w in text for w in a.match.lower().split())):
+        if k in seen or (not a.all and cards.of(r) is not None) or (a.match and not all(w in text for w in a.match.lower().split())):
             continue
         seen.add(k)
         rows.append({"key": k, "record": {x: v for x, v in r.items() if x not in ("match", "index")}})
@@ -209,7 +239,11 @@ def main() -> None:
         p = sub.add_parser(name)
         p.add_argument("--out", type=Path, required=True, help="work folder")
         if name == "todo":
-            p.add_argument("--scene", help="take the candidates of this scene.resolved.json instead of the Isaac index")
+            p.add_argument("--scene", action="append", help="the candidates of this scene.resolved.json (repeatable)")
+            p.add_argument("--spec", action="append", help="search the objects of this scene spec, e.g. examples/*.json "
+                           "(repeatable; network)")
+            p.add_argument("--queries", action="append", help="search these queries: a JSON list of {id, q, alt}, e.g. scripts/search_eval/data/queries.json")
+            p.add_argument("--top", type=int, default=5, help="candidates per object / query / scene placement (default 5)")
             p.add_argument("--match", help="only assets with all these words in name / class / caption / uri")
             p.add_argument("--limit", type=int)
             p.add_argument("--all", action="store_true", help="also the assets that have a card")
