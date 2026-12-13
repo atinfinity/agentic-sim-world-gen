@@ -586,6 +586,46 @@ def test_stock_sdf_colliders_become_boxes(tmp_path, monkeypatch):
         assert layer.GetAttributeAtPath(f"{ref}/Lid/Mesh.physics:approximation").default == "boundingCube"
         assert layer.GetPrimAtPath(f"{ref}/Lid").instanceable is False
     assert not stage.GetPrimAtPath("/World/Objects/g").GetCustomDataByKey("agentic_sim_world_gen:box_colliders")
+    # no rigid body in this asset: nothing to merge
+    assert not group.GetCustomDataByKey("agentic_sim_world_gen:merged_colliders")
+
+
+def test_stock_merge_colliders_and_com(tmp_path, monkeypatch):
+    """A stocked product's merge_paths bodies get the merged box in every unit (not on the shelf), scanned once per
+    object; a lay_flat product keeps the centerOfMass from com_paths."""
+    pytest.importorskip("pxr")
+    from pxr import Usd
+
+    from agentic_sim_world_gen.usd import reset_parts
+
+    body = {"body": ".", "target": "Body", "disable": ["A", "B"], "instances": [],
+            "box": {"center": [0, 0, 0.1], "size": [0.2, 0.1, 0.2]}}
+    seen = []
+    monkeypatch.setattr(reset_parts, "scan_merge", lambda uri, cache: seen.append(uri) or [body])
+    com = [0.01, 0.02, 0.03]
+    monkeypatch.setattr(reset_parts, "scan_com", lambda uri, cache: [{"path": ".", "com": com, "instance": None}])
+    make(tmp_path, [
+        {"id": "g", "query": "gondola", "layout": {"against_wall": "north"}},
+        {"id": "p", "query": "blister", "fill": {"on": "g", "levels": [1], "lay_flat": True}},
+    ])
+    stage = Usd.Stage.Open(service.compose_scene(tmp_path / "s")["usd"])
+    assert len(seen) == 1
+    group = stage.GetPrimAtPath("/World/Objects/p")
+    assert group.GetCustomDataByKey("agentic_sim_world_gen:merged_colliders") == 1
+    assert not stage.GetPrimAtPath("/World/Objects/g").GetCustomDataByKey("agentic_sim_world_gen:merged_colliders")
+    layer = stage.GetRootLayer()
+    for prim in Usd.PrimRange(stage.GetPrimAtPath("/World/Objects/g")):
+        assert not layer.GetAttributeAtPath(f"{prim.GetPath()}.physics:collisionEnabled")
+    kids = group.GetChildren()
+    assert kids
+    for kid in kids:
+        ref = f"{kid.GetPath()}/Asset"
+        assert layer.GetAttributeAtPath(f"{ref}/A.physics:collisionEnabled").default is False
+        assert layer.GetPrimAtPath(f"{ref}/agentic_sim_world_gen_box").typeName == "Cube"
+    centred = [k for k in kids if layer.GetAttributeAtPath(f"{k.GetPath()}/Asset.physics:centerOfMass")]
+    for k in centred:
+        assert list(layer.GetAttributeAtPath(f"{k.GetPath()}/Asset.physics:centerOfMass").default) == pytest.approx(com)
+    assert centred  # the simulated (front) units
 
 
 def test_daylight_with_nothing_outside_the_windows_is_an_issue(tmp_path):
@@ -649,3 +689,25 @@ def test_generic_window_free_text_ids_and_tiny(tmp_path):
     assert [c.GetName() for c in slit.GetChildren()] == ["Glass"]
     scale = UsdGeom.Xformable(slit.GetChild("Glass")).GetOrderedXformOps()[-1].Get()
     assert min(scale) > 0 and scale[0] == pytest.approx(0.1) and scale[2] == pytest.approx(0.6)
+
+
+def test_stock_customdata_not_written_for_empty_group(tmp_path, monkeypatch):
+    """A fill group with no unit placed gets no box_colliders / merged_colliders customData."""
+    pytest.importorskip("pxr")
+    from pxr import Usd
+
+    from agentic_sim_world_gen.usd import reset_parts
+
+    monkeypatch.setattr(reset_parts, "scan_sdf", lambda uri, cache: [{"path": ".", "instance": None}])
+    monkeypatch.setattr(reset_parts, "scan_merge", lambda uri, cache: [
+        {"body": ".", "target": "Body", "disable": ["A", "B"], "instances": [],
+         "box": {"center": [0, 0, 0.1], "size": [0.2, 0.1, 0.2]}}])
+    make(tmp_path, [
+        {"id": "g", "query": "gondola", "layout": {"center": True}},
+        {"id": "b", "query": "tall bottle", "fill": {"on": "g", "levels": [0], "rows": 1}},
+    ])
+    stage = Usd.Stage.Open(service.compose_scene(tmp_path / "s")["usd"])
+    group = stage.GetPrimAtPath("/World/Objects/b")
+    assert group and not group.GetChildren()
+    assert not group.GetCustomDataByKey("agentic_sim_world_gen:box_colliders")
+    assert not group.GetCustomDataByKey("agentic_sim_world_gen:merged_colliders")

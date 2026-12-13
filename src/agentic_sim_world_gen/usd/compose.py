@@ -586,13 +586,25 @@ def _stock_sdf(uri: str | None) -> list[dict]:
     """SDF colliders of a stocked product (Fill), to be made bounding boxes. Products on a shelf hold nothing, so a
     box loses nothing, and SDF boxes slid 2-27 cm on a bakery table and 3 cm on a steel table in Isaac Sim 6.1
     where the same boxes with box colliders moved 2 mm. Convex hulls (64 vertices, or 255) also fixed
-    the boxes but left rounded cupcakes rolling 3-9 cm off a tray. Also fewer SDF colliders for the GPU solver
-."""
+    the boxes but left rounded cupcakes rolling 3-9 cm off a tray. Also fewer SDF colliders for the GPU solver.
+    Split with _stock_merge: a body whose colliders are all SDF gets a box per prim here; a body with two or more
+    colliders, some not SDF (convex hulls), becomes one box on its visual mesh there."""
     if not uri or uri.startswith(("polyhaven:", "generic:")):
         return []
     from agentic_sim_world_gen.usd import reset_parts
 
     return reset_parts.scan_sdf(uri, reset_parts.cache_dir())
+
+
+def _stock_merge(uri: str | None) -> list[dict]:
+    """Bodies of a stocked product (Fill) whose several colliders, not all SDF, become one box (a Cube under the
+    body): a product of many convex hulls kept unstable on a shelf, while the one box measured stable. Same
+    exclusions as _stock_sdf."""
+    if not uri or uri.startswith(("polyhaven:", "generic:")):
+        return []
+    from agentic_sim_world_gen.usd import reset_parts
+
+    return reset_parts.scan_merge(uri, reset_parts.cache_dir())
 
 
 def _stock_com(stage: Usd.Stage, path: str, uri: str | None) -> None:
@@ -861,14 +873,21 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
             group.SetCustomDataByKey("agentic_sim_world_gen:fill", {"on": o.fill.on, "count": len(insts)})
         paths = [f"/World/Objects/{o.id}/{inst.id.replace('.', '_')}" for inst in insts]
         sdf = _stock_sdf(uri) if o.fill is not None else []
-        if sdf:
+        if sdf and paths:
             group.SetCustomDataByKey("agentic_sim_world_gen:box_colliders", len(sdf))
+        merge = _stock_merge(uri) if o.fill is not None else []
+        if merge and paths:
+            group.SetCustomDataByKey("agentic_sim_world_gen:merged_colliders", len(merge))
         for path, inst in zip(paths, insts):
             _add_asset(stage, path, a, uri, o, inst)
             if sdf:
                 from agentic_sim_world_gen.usd import reset_parts
 
                 reset_parts.box_colliders(stage, f"{path}/{ASSET_CHILD}", sdf)
+            if merge:
+                from agentic_sim_world_gen.usd import reset_parts
+
+                reset_parts.merge_colliders(stage, f"{path}/{ASSET_CHILD}", merge)
             if o.fill is not None and not o.fill.simulated(inst.id.split(".", 1)[1]):
                 _make_static(stage, path, uri)
             elif o.fill is not None and o.fill.lay_flat and not scene.is_fixed(o):
