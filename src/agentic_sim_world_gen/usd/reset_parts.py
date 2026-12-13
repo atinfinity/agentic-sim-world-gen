@@ -589,8 +589,8 @@ def scan_merge(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
 def merge_colliders(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
     """For each merge_paths entry under ref_path: physics:collisionEnabled = false on every collider of the body, and
     a Cube `agentic_sim_world_gen_box` defined directly under the body (size 1, translate + scale only so it stays
-    axis-aligned in the body's frame, purpose guide, CollisionAPI + PhysxCollisionAPI by name so only pxr is needed, contactOffset
-    0.002 / restOffset 0, the values the measurements used). The visual mesh is not touched: PhysX's
+    axis-aligned in the body's frame, purpose guide, CollisionAPI + PhysxCollisionAPI by name so only pxr is needed,
+    contactOffset 0.002 / restOffset 0, the values the measurements used). The visual mesh is not touched: PhysX's
     boundingCube is an oriented box and tilted a pot 48 deg. Sdf in the edit target like box_colliders (the
     Cube is a def: CreatePrimInLayer makes an over), instances holding one opened, the body's own ancestor too
     (a prim cannot be added under an instance proxy). An entry's "material" (the disabled colliders' physics
