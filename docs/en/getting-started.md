@@ -203,7 +203,7 @@ How to open the preview over ssh (`ssh -L`) is in [use-ssh.md](use-ssh.md#3-your
 
 ## 5. The same from the CLI
 
-You can call the same processing without Claude Code by writing the SceneSpec (JSON) yourself. The commands and the files they write:
+You can call the same processing without Claude Code by writing the SceneSpec (JSON) yourself. The commands and the files they write (every subcommand and its arguments: [cli.md](cli.md)):
 
 ```mermaid
 flowchart TD
@@ -216,7 +216,7 @@ flowchart TD
 
 ```bash
 agentic-sim-world-gen search "office chair" --limit 5                 # search only
-agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # prints nothing until it finishes (about 50 s on the same example)
+agentic-sim-world-gen resolve examples/study_room.json -o out/study   # shows progress as [1/3] to [3/3] (about 50 s on the same example)
 #   out/study/scene.resolved.json  scene with candidates (selected and position are editable)
 #   out/study/candidates.html      candidate list
 #   out/study/layout.svg           layout plan
@@ -229,7 +229,7 @@ agentic-sim-world-gen licenses out/study                               # -> out/
 agentic-sim-world-gen finish out/study                                 # compose (if stale), check, match against the request and licenses in one go (same as MCP finish)
 ```
 
-The about 32 s (check) and about 50 s (resolve) were measured on a tested GPU machine with `examples/p0_study_room.json`.
+The about 32 s (check) and about 50 s (resolve) were measured on a tested GPU machine with `examples/study_room.json`.
 
 To run the whole conversation without a terminal session (a quick check that the MCP flow works on a new machine), use `claude -p` from the repository:
 
@@ -355,6 +355,7 @@ For unknown licenses, check the license of the original folder or switch to a di
 To use it:
 
 - [use-local.md](use-local.md) / [use-ssh.md](use-ssh.md) / [use-cloud.md](use-cloud.md): steps for the all-local, over-ssh and cloud setups
+- [cli.md](cli.md): every CLI subcommand and its arguments (generated from the parser)
 - [tools.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/tools.md): every MCP tool and its arguments
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md): Claude's conversation steps, standard furniture sizes, Japanese-to-English query examples
 

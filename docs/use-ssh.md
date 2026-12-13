@@ -76,10 +76,10 @@ GPU機に入ってくる通信はsshだけでよい。
    ```
 
 4. 手元からssh越しに確かめる。`out/study/check.png`ができれば、headlessの描画と、対話でないシェルの環境変数の両方が効いている。
-   resolveは終わるまで何も表示しない（所要時間の目安は[Getting Started「5. CLIで同じことをする」](getting-started.md#5-cliで同じことをする)）。
+   resolveは進み具合を[1/3]〜[3/3]で表示する（所要時間の目安は[Getting Started「5. CLIで同じことをする」](getting-started.md#5-cliで同じことをする)）。
 
    ```bash
-   ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study \
+   ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen resolve examples/study_room.json -o out/study \
      && .venv/bin/agentic-sim-world-gen compose out/study/scene.resolved.json && .venv/bin/agentic-sim-world-gen check out/study'
    ```
 

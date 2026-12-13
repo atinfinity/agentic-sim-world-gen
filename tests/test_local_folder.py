@@ -188,13 +188,17 @@ def test_remote_refs_are_fetched(tmp_path: Path, monkeypatch):
         def __init__(self, url):
             p = srv / url.removeprefix(S3 + "/")
             self.status, self.content = (200, p.read_bytes()) if p.exists() else (404, b"")
+            self.headers = {}
+
+        def iter_content(self, chunk_size=None):
+            yield self.content
 
         def raise_for_status(self):
             if self.status != 200:
                 raise OSError("404")
 
     class Session:
-        def get(self, url, timeout=None):
+        def get(self, url, timeout=None, stream=False):
             got.append(url.removeprefix(S3 + "/"))
             return Resp(url)
 

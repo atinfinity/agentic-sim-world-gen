@@ -19,7 +19,7 @@ IMAGES = ROOT / "docs" / "images"
 
 # ------------------------------------------------------------------ storyboard (JPEG)
 
-SCENE = "p0_study_room"
+SCENE = "study_room"
 CROPS = [None, (0, 0, 640, 519), (0, 0, 546, 443), (140, 0, 1028, 720), None]  # same aspect ratio
 SOURCES = [None, "gs_candidates.jpg", "gs_layout.png", "gs_check.jpg", None]
 TEXT = {

@@ -62,7 +62,7 @@ def _no_layer_downloads(request, monkeypatch):
     from agentic_sim_world_gen.assets import remote_layers
 
     class Refuse:
-        def get(self, url, timeout=None):
+        def get(self, url, timeout=None, stream=False):
             raise OSError(f"tests do not download ({url})")
 
     monkeypatch.setattr(remote_layers._Fetcher, "session", lambda self: Refuse())

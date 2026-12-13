@@ -136,7 +136,7 @@ source .venv/bin/activate
 3. Run it:
 
 ```bash
-agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # search -> candidates.html, layout.svg
+agentic-sim-world-gen resolve examples/study_room.json -o out/study   # search -> candidates.html, layout.svg
 agentic-sim-world-gen compose out/study/scene.resolved.json              # -> out/study/scene.usda
 agentic-sim-world-gen check out/study                                    # physics check in Isaac Sim (Linux)
 ```
@@ -272,6 +272,7 @@ To use it:
 | [Everything on one machine](docs/en/use-local.md) | Ubuntu with an RTX GPU and a screen (live mode too) |
 | [Over ssh](docs/en/use-ssh.md) | the GPU machine is an Ubuntu box on the LAN; you use ssh and a browser from a Mac or similar |
 | [In the cloud](docs/en/use-cloud.md) | a cloud GPU instance with no display; you use ssh and a browser from your own computer |
+| [CLI reference](docs/en/cli.md) | every subcommand and its arguments (generated from the parser) |
 
 To change the code:
 

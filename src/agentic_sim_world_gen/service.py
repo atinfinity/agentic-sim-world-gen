@@ -2717,14 +2717,20 @@ def create_scene(spec: SceneSpec | dict[str, Any], out_dir: str | Path, candidat
                  preferences: bool = True) -> dict[str, Any]:
     """Preferences: apply the remembered preferences to what the spec leaves out."""
     from agentic_sim_world_gen import preferences as prefs
+    from agentic_sim_world_gen import progress
     from agentic_sim_world_gen.inputs import resolve
 
     spec = spec if isinstance(spec, SceneSpec) else SceneSpec.model_validate(spec)
     check_zones(spec)  # before the asset search
     spec.inputs = [resolve(i, Path.cwd()) for i in spec.inputs]
     found = _room_words(spec, Path(out_dir).expanduser())
+    progress.stage(1, 3, f"Searching assets ({len(spec.objects)} objects)")
+    placements = []
     with _searching(spec.objects, candidates):
-        placements = [_placement_for(o, candidates, spec.room.place, spec.room.height) for o in spec.objects]
+        progress.stage(2, 3, "Choosing candidates for each object")
+        for i, o in enumerate(spec.objects, 1):
+            progress.item(i, len(spec.objects), o.id)
+            placements.append(_placement_for(o, candidates, spec.room.place, spec.room.height))
     for o, pl in zip(spec.objects, placements, strict=True):
         _fit_generic_curtain(spec.room, o, pl)
     applied = prefs.apply(spec, placements) if preferences else []
@@ -2733,6 +2739,7 @@ def create_scene(spec: SceneSpec | dict[str, Any], out_dir: str | Path, candidat
     msg = f"シーンを作成：{len(placements)} 物体の候補を検索して配置" + (f"（前回の好み {len(applied)} 件）" if applied else "")
     if spec.room.density not in (None, "sparse"):
         msg += "。" + _apply_density(s, candidates)
+    progress.stage(3, 3, "Solving the layout, saving and rendering previews")
     st = _save(s, Path(out_dir).expanduser(), msg)
     if applied:
         st["preferences_applied"] = applied

@@ -72,11 +72,11 @@ flowchart TD
 
    この形で要るのはこの2つだけ。アセットの検索元を変えるなら`AGENTIC_SIM_WORLD_GEN_SOURCES`（[Getting Started「3. 環境変数」](getting-started.md#3-環境変数)）。
 
-4. 確かめる：`out/study/check.png`ができればIsaac Simが動いている（初回はアセットの取得とシェーダーのコンパイルで数分）。この節と下の時間は、テスト済みのGPU機で`examples/p0_study_room.json`を使った実測。
+4. 確かめる：`out/study/check.png`ができればIsaac Simが動いている（初回はアセットの取得とシェーダーのコンパイルで数分）。この節と下の時間は、テスト済みのGPU機で`examples/study_room.json`を使った実測。
 
    ```bash
    source .venv/bin/activate
-   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # 終わるまで何も表示しない。約50秒かかる
+   agentic-sim-world-gen resolve examples/study_room.json -o out/study   # 進み具合を[1/3]〜[3/3]で表示する。約50秒かかる
    agentic-sim-world-gen compose out/study/scene.resolved.json
    agentic-sim-world-gen check out/study
    ```

@@ -72,11 +72,11 @@ There are two ports, both on 127.0.0.1 (not exposed to the network).
 
    These two are all this setup needs. To change where assets are searched, use `AGENTIC_SIM_WORLD_GEN_SOURCES` ([Getting Started "3. Environment variables"](getting-started.md#3-environment-variables)).
 
-4. Check it: if `out/study/check.png` is created, Isaac Sim works (the first run takes a few minutes to fetch assets and compile shaders). The times in this section and below were measured on a tested GPU machine with `examples/p0_study_room.json`.
+4. Check it: if `out/study/check.png` is created, Isaac Sim works (the first run takes a few minutes to fetch assets and compile shaders). The times in this section and below were measured on a tested GPU machine with `examples/study_room.json`.
 
    ```bash
    source .venv/bin/activate
-   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # prints nothing until it finishes; about 50 s
+   agentic-sim-world-gen resolve examples/study_room.json -o out/study   # shows progress as [1/3] to [3/3]; about 50 s
    agentic-sim-world-gen compose out/study/scene.resolved.json
    agentic-sim-world-gen check out/study
    ```
