@@ -635,58 +635,58 @@ flowchart TD
 sequenceDiagram
     actor U as ユーザー
     participant C as Claude（スキル）
-    participant W as agentic-sim-world-gen MCP
+    participant W as agentic-sim-world-gen<br/>MCP
     participant P as プレビュー
 
     U->>C: 6畳の書斎を作って
     C->>W: plan_questions
-    W-->>C: 結果を大きく変える項目と既定（場所が分からないときだけ先に聞くask_now）
+    W-->>C: 結果を大きく変える項目と既定<br/>（場所が分からないときだけ<br/>先に聞くask_now）
     C->>W: get_preferences
-    C->>W: create_scene（用途・窓・プレビュー・叩き台の3Dまで）
-    W->>P: preview.htmlを書いて開く（以後、保存のたびに更新）
+    C->>W: create_scene<br/>（用途・窓・プレビュー・<br/>叩き台の3Dまで）
+    W->>P: preview.htmlを書いて開く<br/>（以後、保存のたびに更新）
 ```
 
 ```mermaid
 sequenceDiagram
     actor U as ユーザー
     participant C as Claude（スキル）
-    participant W as agentic-sim-world-gen MCP
+    participant W as agentic-sim-world-gen<br/>MCP
     participant I as Isaac Sim
 
-    W->>I: 物理なしで撮影（叩き台の3D）
-    C->>W: view_candidates（怪しい物の候補を1枚の一覧で） / select_asset
-    C->>W: propose_layouts（並べ方に選択肢があるとき）
-    C->>W: set_assumptions（配置から分からない推測だけ。残りはサーバーが記録）
-    C->>W: 直したらfinish(draft=true)（叩き台を撮り直す）
-    C->>U: 叩き台と推測を見せて「違う所を教えてください」
+    W->>I: 物理なしで撮影<br/>（叩き台の3D）
+    C->>W: view_candidates<br/>（怪しい物の候補を1枚の一覧で）<br/>/ select_asset
+    C->>W: propose_layouts<br/>（並べ方に選択肢があるとき）
+    C->>W: set_assumptions<br/>（配置から分からない推測だけ。<br/>残りはサーバーが記録）
+    C->>W: 直したらfinish(draft=true)<br/>（叩き台を撮り直す）
+    C->>U: 叩き台と推測を見せて<br/>「違う所を教えてください」
 ```
 
 ```mermaid
 sequenceDiagram
     actor U as ユーザー
     participant C as Claude（スキル）
-    participant W as agentic-sim-world-gen MCP
+    participant W as agentic-sim-world-gen<br/>MCP
     participant P as プレビュー
 
-    U->>P: ドラッグで移動・候補の差し替え・仮定に「違う」・メモ・雰囲気
-    P->>W: POST api/edit（move / select / feedback / note / mood / choose_layout）
+    U->>P: ドラッグで移動・候補の差し替え・<br/>仮定に「違う」・メモ・雰囲気
+    P->>W: POST api/edit（move / select /<br/>feedback / note / mood /<br/>choose_layout）
     U->>C: これでいい
-    C->>W: get_scene（preview_edits・assumption_feedback・notesを読む）
+    C->>W: get_scene（preview_edits・<br/>assumption_feedback・<br/>notesを読む）
 ```
 
 ```mermaid
 sequenceDiagram
     actor U as ユーザー
     participant C as Claude（スキル）
-    participant W as agentic-sim-world-gen MCP
+    participant W as agentic-sim-world-gen<br/>MCP
     participant I as Isaac Sim
 
     C->>W: finish
-    W->>I: USDを書いて物理settle＋撮影
-    I-->>W: check.json・check.png・check_orbit
-    W-->>C: check・指示との突き合わせ・ライセンス（問題があればstopped）
-    C->>W: 問題があれば直して再finish
-    C->>U: 指示との突き合わせ表・USD・ライセンスを報告
+    W->>I: USDを書いて<br/>物理settle＋撮影
+    I-->>W: check.json・check.png・<br/>check_orbit
+    W-->>C: check・指示との突き合わせ・<br/>ライセンス<br/>（問題があればstopped）
+    C->>W: 問題があれば<br/>直して再finish
+    C->>U: 指示との突き合わせ表・<br/>USD・ライセンスを報告
 ```
 
 スキル（SKILL.md）がClaudeに指示している手順です。
