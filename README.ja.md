@@ -121,6 +121,8 @@ uv sync --extra usd --extra hf --extra mcp --extra dev
 source .venv/bin/activate
 ```
 
+安定版を使うときはリリースのタグを指定する（`git clone --branch v0.2.0 ...`か`git checkout v0.2.0`）。`main`は開発中。リリースごとの変更は[CHANGELOG.md](CHANGELOG.md)。
+
 1. Isaac Sim 6.1を入れる（物理チェック・スクショ・合成データを使うときだけ）。pip版は上の`.venv`とは別の専用のvenvに`pip install "isaacsim[all,extscache]==6.1.0.0"`。手順は[docs/use-local.md](docs/use-local.md)
 2. Isaac Simの場所を環境変数で伝える。`~/isaacsim`に展開したなら不要で、別の場所なら`ISAACSIM_PATH`、pip版なら`ISAACSIM_PYTHON`（pip版のpython）を指定する。
    非対話で動かすには`OMNI_KIT_ACCEPT_EULA=YES`も要る。ほかの環境変数は[Getting Started「3. 環境変数」](docs/getting-started.md#3-環境変数)

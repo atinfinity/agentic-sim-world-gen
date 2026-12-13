@@ -135,6 +135,8 @@ uv sync --extra usd --extra hf --extra mcp --extra dev
 source .venv/bin/activate
 ```
 
+For a stable version, check out a release tag (`git clone --branch v0.2.0 ...` or `git checkout v0.2.0`); `main` is under development. Changes per release: [CHANGELOG.md](CHANGELOG.md).
+
 1. Install Isaac Sim 6.1 (only for the physics check, screenshots and synthetic data). For the pip version, run `pip install "isaacsim[all,extscache]==6.1.0.0"` in a dedicated venv, not the `.venv` above. Steps: [docs/en/use-local.md](docs/en/use-local.md)
 2. Tell the tool where Isaac Sim is. If you unpacked it in `~/isaacsim` you need nothing; otherwise set `ISAACSIM_PATH`, or, for the pip version, `ISAACSIM_PYTHON` (its python).
    To run it non-interactively, also set `OMNI_KIT_ACCEPT_EULA=YES`. The other environment variables are in [Getting Started "3. Environment variables"](docs/en/getting-started.md#3-environment-variables)
