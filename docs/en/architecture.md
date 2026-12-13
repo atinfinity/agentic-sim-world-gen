@@ -734,14 +734,17 @@ Users can work in the preview page as well as in chat. Actions on the page call 
 | Writing or deleting a note | `note`, `note_delete` |
 | Undo, delete, duplicate, density, room, light | `restore`, `remove`, `duplicate`, `density`, `room`, `light` |
 
-Notes written by double-clicking the top view or the check 3D ("a light here") are kept without changing the scene (`notes.py`). Claude answers them with `resolve_notes`, which clears them.
+Notes written by double-clicking the top view or the check 3D ("a light here") are kept without changing the scene (`notes.py`). On the top view, a double-click outside the room's bounding box (±0.05 m) does not open the form; a toast says so instead. Claude answers them with `resolve_notes`, which clears them.
 On the next turn, Claude learns about actions on the page from `preview_edits`, `assumption_feedback` and `notes` in the status of the tool results.
 
 The preview server is a thread inside the MCP server process.
 - Listens on: `127.0.0.1:8765` (`AGENTIC_SIM_WORLD_GEN_PREVIEW`). If in use, the port used before for that folder or the next free one.
 - Serves: the parent folder of the scenes (usually `AGENTIC_SIM_WORLD_GEN_OUT`).
-- Updates: the page checks `preview.json` every second and rewrites only the parts that changed.
+- Updates: the page checks the version at `<scene>/api/version` every second (every 5 seconds in a background tab), fetches the page again only when it changed, and rewrites only the parts that changed.
 - Writes need: the token embedded in the page and a loopback connection.
+- Reads need: a Host that is a loopback name or the address it listens on (any IP address when it listens on `0.0.0.0`). A domain name in Host gets 403 (against DNS rebinding).
+- Wording: who started the server (`cli` for `agentic-sim-world-gen preview`, `mcp` for MCP; `server.set_launcher`) goes to the page in `<meta name='wg-launcher'>`. "Claude will handle it on the next turn" appears only for MCP; otherwise the page says it was saved and Claude handles it when it opens the scene over MCP (per process, not kept in `preview.json`).
+- Error pages such as 404: a short Japanese HTML page that does not echo the path. `/` lists the scenes; no other folder is listed.
 
 Values the user corrected (`set_room`, `set_layout`, `set_array`, `select_asset` with `correction=true`, and swaps in the preview) are recorded as preferences. An item with the same value (for numbers, a change in the same direction) in 2 or more scenes becomes the default from then on.
 

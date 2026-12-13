@@ -40,13 +40,17 @@ def refresh(scene: str | Path) -> dict[str, Any]:
 
 
 def create_scene(spec: SceneSpec | dict[str, Any], out_dir: str | Path, candidates: int = core.DEFAULT_CANDIDATES,
-                 preferences: bool = True) -> dict[str, Any]:
-    """Preferences: apply the remembered preferences to what the spec leaves out."""
+                 preferences: bool = True, room_given: bool = False) -> dict[str, Any]:
+    """Preferences: apply the remembered preferences to what the spec leaves out.
+    room_given: the spec was written by the user (CLI), so the room fields it sets are 指示どおり."""
     from agentic_sim_world_gen import preferences as prefs
     from agentic_sim_world_gen import progress
     from agentic_sim_world_gen.inputs import resolve
 
     spec = spec if isinstance(spec, SceneSpec) else SceneSpec.model_validate(spec)
+    if room_given and "room_given" not in spec.model_fields_set:  # before the preferences fill the room in
+        f = spec.room.model_fields_set
+        spec.room_given = [k for k in ROOM_ITEMS if (k in f if k != "size" else {"width", "depth"} <= f)]
     check_zones(spec)  # before the asset search
     spec.inputs = [resolve(i, Path.cwd()) for i in spec.inputs]
     found = _room_words(spec, Path(out_dir).expanduser())

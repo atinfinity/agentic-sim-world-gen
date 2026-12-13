@@ -189,7 +189,9 @@ def _auto_assumptions(s: ResolvedScene) -> None:
     room_items = [a.item.lower() for a in kept if a.object is None and a.item != _mutate.FIXTURE_ITEM]  # 照明器具 is not 照明
     for k in _mutate.ROOM_ITEMS:
         if not any(w in it for it in room_items for w in _mutate._ITEM_WORDS[k]):
-            rows.append(Assumption(item=k, value=words[k], basis=_mutate.AUTO_BASIS, auto=True))
+            said = k in s.spec.room_given  # the spec itself said it
+            rows.append(Assumption(item=k, value=words[k], basis="spec の指定" if said else _mutate.AUTO_BASIS,
+                                   given=said, auto=True))
     covered = {a.object for a in kept if a.object}
     by_id = {p.object_id: p for p in s.placements}
     for o in s.spec.objects:

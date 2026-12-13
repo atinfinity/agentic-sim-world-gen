@@ -7,6 +7,7 @@ module imports (`solve`, `check`, ...), are looked up here: patch `service.edits
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -394,6 +395,18 @@ def import_floor_plan(path: str | Path, out_dir: str | Path | None = None, **opt
     return out
 
 
+_MAX_ROOM_M = 200.0  # m, the largest width / depth set_room takes: the largest example is 40 m (outdoor_yard),
+# at 1e7 m layout2d.render_svg takes 2.6 s (a line per meter), so 1e9 never came back
+_MAX_ROOM_HEIGHT_M = 30.0
+
+
+def _check_room_size(changes: dict[str, Any]) -> None:
+    for k, top in (("width", _MAX_ROOM_M), ("depth", _MAX_ROOM_M), ("height", _MAX_ROOM_HEIGHT_M)):
+        v = changes.get(k)
+        if v is not None and (not math.isfinite(v) or v > top):
+            raise ValueError(f"room {k} must be at most {top:g} m (got {v:g})")
+
+
 def set_room(scene: str | Path, floor_alt_queries: list[str] | None = None, walls_alt_queries: list[str] | None = None,
              ceiling_alt_queries: list[str] | None = None, zone_floor_alt_queries: dict[str, list[str]] | None = None,
              correction: bool = False, **changes: Any) -> dict[str, Any]:
@@ -425,6 +438,7 @@ def set_room(scene: str | Path, floor_alt_queries: list[str] | None = None, wall
     from agentic_sim_world_gen.scene.spec import Room
     from agentic_sim_world_gen.scene.walls import is_per_wall
 
+    _check_room_size(changes)
     s = core.load(scene)
     d = core._resolved_path(scene).parent
     found: dict[str, Any] = {}

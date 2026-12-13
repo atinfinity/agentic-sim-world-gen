@@ -40,6 +40,8 @@ flowchart TD
 | 8765 | プレビューのHTTPサーバー（agentic-sim-world-gen-mcpの中で動く） | `AGENTIC_SIM_WORLD_GEN_PREVIEW` |
 | 8226 | ライブモードで、開いているIsaac Simにcheckを送る先（python_server） | `AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE` |
 
+プレビューは`AGENTIC_SIM_WORLD_GEN_PREVIEW=0.0.0.0:8765`で外にも開けるが、IPアドレスで開く（ドメイン名・mDNS名、ドメイン名を使うポート転送やプロキシ経由はHostが合わず403で開けない。`ssh -L`やデスクトップ版VS Codeの転送は`localhost`で開ける）。外に出すのは信頼できるネットワークだけ。
+
 ## 1. 必要なもの
 
 | | 用途 |

@@ -22,6 +22,20 @@ def make(tmp_path):
     ]}, tmp_path / "t")
 
 
+def test_room_given_only_from_the_cli_flag(tmp_path):
+    """room_given=True (CLI create) records what the spec said; the default (MCP) guesses everything."""
+    spec = {"name": "t", "room": {"width": 3.0, "depth": 2.0, "floor": "oak"}, "objects": []}
+    service.create_scene(spec, tmp_path / "a", room_given=True)
+    rows = {a.item: a for a in service.load(tmp_path / "a").spec.assumptions if a.object is None}
+    assert {k for k, a in rows.items() if a.given} == {"size", "floor"}
+    assert rows["size"].basis == rows["floor"].basis == "spec の指定"
+    assert all(a.basis == service.AUTO_BASIS for k, a in rows.items() if k not in ("size", "floor"))
+    service.create_scene(spec, tmp_path / "b")
+    assert not any(a.given for a in service.load(tmp_path / "b").spec.assumptions)
+    assert "room_given" not in service.load(tmp_path / "b").spec.model_dump(exclude_defaults=True)
+    assert "room_given" not in (tmp_path / "b" / "scene.resolved.json").read_text()
+
+
 ROWS = [
     {"item": "部屋の寸法", "value": "3.64 × 2.73 m、天井 2.4 m", "basis": "6畳の標準"},
     {"item": "place", "value": "home", "given": True},
@@ -78,7 +92,7 @@ def test_preview_and_changes(tmp_path):
     d = make(tmp_path)["scene_dir"]
     service.set_assumptions(d, ROWS)
     html = (tmp_path / "t" / "preview.html").read_text(encoding="utf-8")
-    assert "<h2>仮定" in html and "推測 6 件 / 全 7 件" in html and "机：位置" in html and "6畳の標準" in html
+    assert "<h2 style='display:inline'>仮定" in html and "推測 6 件 / 全 7 件" in html and "机：位置" in html and "6畳の標準" in html
     service.set_assumptions(d, [{"item": "位置", "value": "東の壁", "object": "desk", "given": True}])
     import json
     hist = json.loads((tmp_path / "t" / "preview.json").read_text(encoding="utf-8"))["history"]

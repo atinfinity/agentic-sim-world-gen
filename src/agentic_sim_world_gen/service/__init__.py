@@ -1407,6 +1407,8 @@ from agentic_sim_world_gen.service import mutate as _mutate
 from agentic_sim_world_gen.service import photos as _photos
 from agentic_sim_world_gen.service import read as _read
 from agentic_sim_world_gen.service.edits import (  # noqa: F401
+    _MAX_ROOM_HEIGHT_M,
+    _MAX_ROOM_M,
     _OTHER_KIND,
     _WINDOW_WORDS,
     BLIND_PLACES,
@@ -1419,6 +1421,7 @@ from agentic_sim_world_gen.service.edits import (  # noqa: F401
     SURFACE_JA,
     SURFACES_FILE,
     _anon,
+    _check_room_size,
     _cover_size,
     _fit_generic_curtain,
     _generic_curtain_size,

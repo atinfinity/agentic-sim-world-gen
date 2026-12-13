@@ -195,15 +195,26 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
 
         mark(core._resolved_path(scene).parent, "check")
     rep = rep or {}
-    from agentic_sim_world_gen.preview.page import prim_summary
+    from agentic_sim_world_gen.preview.page import prim_summary, with_unresolved
+
+    had = rep.get("unresolved")
+    rep = with_unresolved(rep)  # objects whose USD did not load: a failure even in a draft
+    if (rep.get("unresolved") or []) != (had or []):
+        try:  # status and the preview page read check.json
+            (core._resolved_path(scene).parent / "check.json").write_text(
+                json.dumps(rep, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+        except (OSError, ValueError):
+            pass
 
     try:
         labels = {o.id: o.label or o.id for o in core.load(scene).spec.objects}
     except Exception:  # fall back to prim names
         labels = {}
     bad = [(label, rep[k]) for k, label in (("unstable", "物理で動いた"), ("sunk", "床を抜けた"),
-                                            ("no_collider", "当たり判定なし")) if rep.get(k)]
+                                            ("no_collider", "当たり判定なし"),
+                                            ("unresolved", "USD を読み込めなかった")) if rep.get(k)]
     where = "開いている Isaac Sim" if r.get("mode") == "live" else "headless"
+    draft = draft and not rep.get("unresolved")  # a load failure is no draft look
     n = sum(len(v) for _, v in bad)
     # Ok only says the run worked; verdict says whether the scene passed (24 bodies moved, result "ok")
     r["verdict"] = "failed" if not r.get("ok") else "draft" if draft else "needs_fix" if bad else "passed"
@@ -218,9 +229,10 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
         text = f"チェックで問題 {n} 件（{where}）：" + "／".join(
             f"{label} " + prim_summary(labels, v) for label, v in bad)
         level = "bad"
-        r["next"] = (f"NOT passed: {n} bodies moved, sank or have no collider (report.problems). Fix them "
-                     "(move apart, collider, another candidate, set_fill to fewer items) and check again before "
-                     "telling the user the scene is done")
+        r["next"] = (f"NOT passed: {n} bodies moved, sank, have no collider or have a USD that did not load "
+                     "(unresolved) (report.problems). Fix them (unresolved: check the uri in report.problems, and "
+                     "if it is right, check again; move apart, collider, another candidate, set_fill to fewer "
+                     "items) and check again before telling the user the scene is done")
     else:
         text, level = f"チェック完了（{where}）：問題なし", "ok"
     core._event(scene, text, level=level)
@@ -234,7 +246,7 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
     return r
 
 
-_REPORT_LISTS = ("unstable", "sunk", "no_collider", "static", "selected")
+_REPORT_LISTS = ("unstable", "sunk", "no_collider", "unresolved", "static", "selected")
 
 
 _LIST_MAX = 20  # longer lists are grouped by object id (fill / array members)
@@ -302,7 +314,8 @@ def summarize_report(rep: dict[str, Any], path: Path, fill_hosts: set[str] | fro
             else:
                 drops.setdefault(name.split("/")[0], []).append(None)
     far = max(objs.items(), key=lambda kv: kv[1].get("max_displacement_m") or 0, default=None)
-    bad = [n for n in dict.fromkeys(n for k in ("unstable", "sunk", "no_collider") for n in rep.get(k) or [])
+    bad = [n for n in dict.fromkeys(n for k in ("unstable", "sunk", "no_collider", "unresolved")
+                         for n in rep.get(k) or [])
            if n in objs]
     moved = {k: g for k, g in groups.items()
              if g.get("unstable") or g["max_displacement_m"] is None or g["max_displacement_m"] >= _QUIET_M}
@@ -999,8 +1012,11 @@ def _check_view(d: Path) -> dict[str, Any]:
         rep = json.loads((d / "check.json").read_text())
     except (OSError, ValueError):
         return {}
-    counts = {k: len(rep.get(k) or []) for k in ("unstable", "sunk", "no_collider")}
-    draft = rep.get("physics") is False
+    from agentic_sim_world_gen.preview.page import PHYSICS_KINDS, with_unresolved
+
+    rep = with_unresolved(rep)
+    counts = {k: len(rep.get(k) or []) for k, _ in PHYSICS_KINDS}
+    draft = rep.get("physics") is False and not counts["unresolved"]  # a load failure is no draft
     out: dict[str, Any] = {"verdict": "draft" if draft else "needs_fix" if any(counts.values()) else "passed",
                            **{k: v for k, v in counts.items() if v}}
     try:

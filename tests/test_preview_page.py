@@ -71,7 +71,7 @@ def test_usd_and_check_freshness(scene):
     def usd_badge():
         return (scene / page.PAGE).read_text()
 
-    assert "scene.usda" not in usd_badge().split("<section class='layout'>")[0]
+    assert "scene.usda" not in usd_badge().split("<section class='layout'")[0]
     (scene / "scene.usda").write_text("#usda 1.0\n")  # what compose_scene writes, then marks
     page.mark(scene, "usd")
     (scene / "check.json").write_text(json.dumps({"objects": {}, "unstable": ["chair"]}))
@@ -91,7 +91,7 @@ def test_server_serves_and_tracks_open_pages(scene, monkeypatch):
     assert server.url_for(scene) == url  # one server per root
     assert not server.page_is_open(scene)
     assert "<svg" in urllib.request.urlopen(url, timeout=5).read().decode()
-    with urllib.request.urlopen(url.replace("preview.html", "preview.json?t=1"), timeout=5) as r:
+    with urllib.request.urlopen(url.replace("preview.html", "api/version?t=1"), timeout=5) as r:
         assert json.loads(r.read())["v"] == state(scene)["v"] and r.headers["Cache-Control"] == "no-store"
     assert server.page_is_open(scene)
 
@@ -109,7 +109,7 @@ def test_open_preview_without_display(scene, monkeypatch):
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setattr(server.subprocess, "Popen", lambda cmd, **k: opened.append(cmd))
     assert service.open_preview(scene)["opened"] and opened == [["xdg-open", r["url"]]]
-    urllib.request.urlopen(r["url"].replace("preview.html", "preview.json"), timeout=5).read()
+    urllib.request.urlopen(r["url"].replace("preview.html", "api/version"), timeout=5).read()
     r2 = service.open_preview(scene)  # the page is polling: no second tab
     assert r2["already_open"] and not r2["opened"] and len(opened) == 1
 
@@ -339,3 +339,40 @@ def test_names_and_hints_read_by_the_user(scene):
     assert "pink wall" in st["hint"]
     st = service.set_assumptions(scene, [{"item": "壁の色", "value": "ピンク", "given": True}], remove=["pink wall"])
     assert "pink wall" not in (st.get("hint") or "")
+
+
+def test_connection_and_busy_markup_874(scene):
+    html = (scene / page.PAGE).read_text()
+    assert "id='live' role='status'" in html
+    assert "setAttribute(\"role\", bad ? \"alert\" : \"status\")" in html
+    assert "wg-toast-x" in html and "閉じる" in html
+    assert "接続が切れています" in html and "サーバーにつながりません" in html
+    assert "aria-busy" in html and "const busy = " in html
+    assert html.count("busy(") >= 8
+
+
+def test_inline_script_parses_874(scene, tmp_path):
+    import re
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    html = (scene / page.PAGE).read_text()
+    js = "\n".join(re.findall(r"<script>(.*?)</script>", html, re.DOTALL))
+    assert "const busy" in js
+    f = tmp_path / "inline.js"
+    f.write_text(js)
+    r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_poll_waits_while_a_box_is_open_and_says_usd_failure(scene):
+    # the poll does not morph away the note form or the mood confirm; the page shows a failed rewrite
+    html = (scene / page.PAGE).read_text()
+    assert "fbForm() || noteForm() || moodConfirm()" in html
+    assert "usd-state" in html and "scene.usda の更新に失敗しました" in html
+    (scene / page.STATE).write_text(json.dumps({**json.loads((scene / page.STATE).read_text()), "usd_error": "X: y"}))
+    page.mark_usd_error(scene, "X: y")
+    assert json.loads((scene / page.STATE).read_text())["usd_error"] == "X: y"

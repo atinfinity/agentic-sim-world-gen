@@ -1638,6 +1638,8 @@ def open_preview(scene: str | Path, browser: bool = True) -> dict[str, Any]:
     browser, unless a page for this scene is already open (it polls the server every second)."""
     from agentic_sim_world_gen.preview import server
 
+    if not core._resolved_path(scene).exists():  # the scene is missing, not a page to open
+        raise FileNotFoundError(f"{core._resolved_path(scene)} not found; create the scene first")
     d = core._resolved_path(scene).parent
     if not (d / "preview.html").exists():
         core._event(scene, "プレビューを開きました")

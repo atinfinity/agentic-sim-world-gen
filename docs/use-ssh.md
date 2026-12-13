@@ -140,7 +140,7 @@ GPU機で作った`scene.usda`は、色や画面の画像を変えた物や`--lo
 | 症状 | 対処 |
 |---|---|
 | ブラウザで「接続できない」 | `ssh -L`のポートが返答のURLと同じか。sshが切れていないか。`claude`が起動中か |
-| プレビューが更新されない | ページ上部の更新が止まっていれば、sshかclaudeが止まっている。つなぎ直して「プレビューを開いて」 |
+| プレビューが更新されない | ヘッダーに「接続が切れています（最終更新 hh:mm:ss）」が出ていれば、sshかclaudeが止まっている。つなぎ直して「プレビューを開いて」（つながると表示は消える） |
 | `Address already in use`（`ssh -L`のとき） | 手元でそのポートが使用中（別の転送など）。手元側の番号だけ変える：`ssh -L 9765:127.0.0.1:8765 <gpu-host>`で`http://127.0.0.1:9765/…` |
 | `Isaac Sim not found` / 止まったまま | `ISAACSIM_PYTHON`（か`ISAACSIM_PATH`）と`OMNI_KIT_ACCEPT_EULA=YES`が、`claude`を起動したシェルに入っているか（`echo $ISAACSIM_PYTHON`） |
 | GPU機の画面にブラウザが開いた | `DISPLAY`を引き継いだシェル（`ssh -X`など）で起動した。`unset DISPLAY`してから`claude` |

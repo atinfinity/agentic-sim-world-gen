@@ -142,7 +142,7 @@ On your computer, assets referenced by URL (not recolored, no screen image) open
 | Symptom | Fix |
 |---|---|
 | The browser says it cannot connect | Does the `ssh -L` port match the URL in the reply? Is ssh still connected? Is `claude` running? |
-| The preview does not update | If updates at the top of the page have stopped, ssh or claude has stopped. Reconnect and ask to "open the preview" |
+| The preview does not update | If the header says the connection is lost (接続が切れています, with the time of the last update), ssh or claude has stopped. Reconnect and ask to "open the preview" (the message goes away once it is connected again) |
 | `Address already in use` (on `ssh -L`) | The port is in use on your computer (by another forward, for example). Change only the local number: `ssh -L 9765:127.0.0.1:8765 <gpu-host>`, then open `http://127.0.0.1:9765/…` |
 | `Isaac Sim not found` / stuck | Are `ISAACSIM_PYTHON` (or `ISAACSIM_PATH`) and `OMNI_KIT_ACCEPT_EULA=YES` set in the shell that started `claude`? (`echo $ISAACSIM_PYTHON`) |
 | A browser opened on the GPU machine's display | You started it from a shell that inherited `DISPLAY` (`ssh -X`, etc.). Run `unset DISPLAY`, then `claude` |

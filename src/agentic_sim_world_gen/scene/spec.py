@@ -1112,6 +1112,9 @@ class SceneSpec(BaseModel):
     actors: bool | None = Field(default=None, description="Opt-in: for seat")
     assumptions: list[Assumption] = Field(default_factory=list,
                                           description="decisions shown before generating: given (指示どおり) or guessed (推測)")
+    # set by create_scene, hidden from the schema. Not an input, but a dict given to create_scene that
+    # carries room_given is believed as it is: intended, so that a saved resolved.json can be fed back in.
+    room_given: SkipJsonSchema[list[str]] = Field(default_factory=list)
     requirements: list[Requirement] = Field(default_factory=list,
                                             description="the request split into items, matched after generating")
     layout_options: list[LayoutOption] = Field(default_factory=list,
@@ -1256,12 +1259,14 @@ class ResolvedScene(BaseModel):
 
     def to_json_dict(self) -> dict[str, Any]:
         """model_dump without the opt-in fields left at their default (#102): objects' fixed=False and
-        seat=None, spec.actors=None. load() fills them back, so the round trip is unchanged. fixed=False is kept:
-        it overrides the fixed default of a fill target."""
+        seat=None, spec.actors=None, an empty spec.room_given. load() fills them back, so the round trip is
+        unchanged. fixed=False is kept: it overrides the fixed default of a fill target."""
         d = self.model_dump()
         spec = d["spec"]
         if spec.get("actors") is None:
             spec.pop("actors", None)
+        if not spec.get("room_given"):
+            spec.pop("room_given", None)
         for o in spec.get("objects", []):
             if o.get("fixed") is None:
                 del o["fixed"]
