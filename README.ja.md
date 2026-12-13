@@ -1,13 +1,16 @@
 # agentic-sim-world-gen
 
+[![CI](https://github.com/atinfinity/agentic-sim-world-gen/actions/workflows/ci.yml/badge.svg)](https://github.com/atinfinity/agentic-sim-world-gen/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/atinfinity/agentic-sim-world-gen)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/atinfinity/agentic-sim-world-gen)](https://github.com/atinfinity/agentic-sim-world-gen/releases)
+[![Docs](https://img.shields.io/badge/docs-project%20page-blue)](https://atinfinity.github.io/agentic-sim-world-gen/)
+
 [English](README.md) | 日本語 | [プロジェクトページ](https://atinfinity.github.io/agentic-sim-world-gen/ja/)
 
 日本語（英語も可）の指示・間取り図・写真から、エージェント（Claude Code）がアセットを選んで配置し、Isaac Sim用のワールド（USD）を生成するツール。
 アセットは[SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)・Isaac Sim同梱アセット・[Poly Haven](https://polyhaven.com/models)のCC0モデル・手持ちのUSDフォルダから選ぶ。
 
 ## デモ
-
-![倉庫を作った結果：上から見た画像。パレットラック4列に段ボール箱、荷さばき場にパレットとフォークリフト](docs/images/warehouse_check.jpg)
 
 [![倉庫を作る様子：Claude Codeとプレビュー、Isaac Simのチェック](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
 
@@ -17,7 +20,9 @@
 箱の間隔を広げ、フォークリフトは候補を3つ試して（座席やハンドルの部品がずれる）歩行型の電動スタッカーに替えて合格させる（221物体）。
 最後に指示との突き合わせ・ライセンス（すべてCC BY 4.0）を報告し、出来上がりを周り24方向から見る。
 アセットは**SimReady Centralだけ**（`AGENTIC_SIM_WORLD_GEN_SOURCES=simready-central`、`AGENTIC_SIM_WORLD_GEN_MDL=0`）、床・壁はこのリポジトリの色とテクスチャ。
-Ubuntuの画面の録画（Isaac Simは開かず、checkはheadless）。高画質版は[docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4)。
+Ubuntuの画面の録画（Isaac Simは開かず、checkはheadless。動画の字幕は英語）。GIFは抜粋で、全編の高画質版は[docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4)。
+
+![倉庫を作った結果：上から見た画像。パレットラック4列に段ボール箱、荷さばき場にパレットとフォークリフト](docs/images/warehouse_check.jpg)
 
 使ったアセット（すべてCC BY 4.0。詳細は[LICENSES.md](docs/images/warehouse_LICENSES.md)）：
 "sm_rack_h3m_s02_01"・"sm_box_cardboard_b02_01"・"sm_vehicle_forklift_orange_a01_01" by NVIDIA（[nvidia/simready-assets](https://huggingface.co/datasets/nvidia/simready-assets)）、
