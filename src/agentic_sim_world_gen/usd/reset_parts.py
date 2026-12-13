@@ -349,3 +349,289 @@ def place(stage, unit_path: str, ref_path: str, parts: list[dict[str, Any]]) -> 
         prim.CreateAttribute("xformOpOrder", Sdf.ValueTypeNames.TokenArray, custom=False).Set(["!resetXformStack!", OP])
         n += 1
     return n
+
+
+BOX = "agentic_sim_world_gen_box"
+MERGE_OVERLAP = 0.002  # metres: boxes of one asset overlapping by more than this on every axis are not merged
+MERGE_MIN_SIZE = 0.001  # metres: a flat mesh still gets a box this thick
+
+
+def _merge_scan(stage) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+    """(entries, report) of merge_paths; report = {"merged", "overlap", "shear", "name"}: the bodies (relative paths)
+    that qualified for merging and were merged, dropped because their box overlaps another body's, dropped because
+    the body-to-root transform has a non-uniform scale with a rotation (PhysX would drop the shear), or dropped
+    because the body already has a prim named agentic_sim_world_gen_box."""
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    report: dict[str, list[str]] = {"merged": [], "overlap": [], "shear": [], "name": []}
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    if not root:
+        return [], report
+    rel = lambda p: "." if p == root else p.GetPath().MakeRelativePath(root.GetPath()).pathString
+    purposes = [UsdGeom.Tokens.default_, UsdGeom.Tokens.render, UsdGeom.Tokens.proxy, UsdGeom.Tokens.guide]
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes, True)
+    xcache = UsdGeom.XformCache(Usd.TimeCode.Default())
+    mpu = UsdGeom.GetStageMetersPerUnit(stage) or 1.0
+    root_world = xcache.GetLocalToWorldTransform(root)
+    # a unit of the root frame (where boxes are compared) in metres: metersPerUnit times the root's own scale
+    root_scale = sum(Gf.Vec3d(root_world[i][0], root_world[i][1], root_world[i][2]).GetLength() for i in range(3)) / 3
+    unit = mpu * (root_scale or 1.0)
+    overlap_max, min_size = MERGE_OVERLAP / unit, MERGE_MIN_SIZE / unit
+    root_inv = root_world.GetInverse()
+
+    def to_root(p) -> Gf.Matrix4d:
+        return xcache.GetLocalToWorldTransform(p) * root_inv
+
+    def instance_of(p):
+        if not p.IsInstanceProxy():
+            return None
+        a = p.GetParent()
+        while a and a.IsInstanceProxy():
+            a = a.GetParent()
+        return a.GetPath().MakeRelativePath(root.GetPath()).pathString if a else None
+
+    def sdf(p) -> bool:
+        return (p.HasAPI(UsdPhysics.MeshCollisionAPI)
+                and UsdPhysics.MeshCollisionAPI(p).GetApproximationAttr().Get() == "sdf")
+
+    def sheared(m: Gf.Matrix4d) -> bool:
+        """The rows of the 3x3 linear part (body to world, so the root's own scale counts) are not mutually
+        orthogonal (relative tolerance 1e-3): rotate-then-scale (S*R) is fine, scale-then-rotate (R*S) is a shear."""
+        rows = [Gf.Vec3d(m[i][0], m[i][1], m[i][2]) for i in range(3)]
+        lens = [r.GetLength() for r in rows]
+        if min(lens) == 0:
+            return True
+        return any(abs(Gf.Dot(rows[i], rows[j])) > 1e-3 * lens[i] * lens[j] for i, j in ((0, 1), (0, 2), (1, 2)))
+
+    def mesh_box(mesh, body):
+        """(min, max) of the mesh's points in the body's frame (an oriented mesh keeps its tight box)."""
+        pts = UsdGeom.Mesh(mesh).GetPointsAttr().Get(Usd.TimeCode.Default())
+        if not pts:
+            return None
+        m = xcache.GetLocalToWorldTransform(mesh) * xcache.GetLocalToWorldTransform(body).GetInverse()
+        lo, hi = [float("inf")] * 3, [float("-inf")] * 3
+        for p in pts:
+            q = m.Transform(Gf.Vec3d(p))
+            for i in range(3):
+                lo[i], hi[i] = min(lo[i], q[i]), max(hi[i], q[i])
+        return lo, hi
+
+    def corners_in_root(lo, hi, body):
+        m = to_root(body)
+        pts = [m.Transform(Gf.Vec3d(x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
+        return ([min(p[i] for p in pts) for i in range(3)], [max(p[i] for p in pts) for i in range(3)])
+
+    cands: list[dict[str, Any]] = []  # qualified bodies
+    others: list[tuple[Any, list[float], list[float]]] = []  # (body, lo, hi) in the root frame, colliders as they are
+    for body in Usd.PrimRange(root, Usd.TraverseInstanceProxies()):
+        if not body.HasAPI(UsdPhysics.RigidBodyAPI):
+            continue
+        cols, meshes = [], []
+        it = iter(Usd.PrimRange(body, Usd.TraverseInstanceProxies()))
+        for p in it:
+            if p != body and p.HasAPI(UsdPhysics.RigidBodyAPI):
+                it.PruneChildren()  # a nested body has its own colliders
+                continue
+            if p.HasAPI(UsdPhysics.CollisionAPI):
+                cols.append(p)
+                it.PruneChildren()  # a mesh below a collider is part of it
+            elif (p.IsA(UsdGeom.Mesh) and UsdGeom.Imageable(p).ComputePurpose() != UsdGeom.Tokens.guide
+                  and UsdGeom.Imageable(p).ComputeVisibility() != UsdGeom.Tokens.invisible):
+                meshes.append(p)
+        if not cols:
+            continue
+        rng = None
+        for c in cols:
+            r = cache.ComputeRelativeBound(c, root).ComputeAlignedRange()
+            if not r.IsEmpty():
+                rng = r if rng is None else rng.UnionWith(r)
+        whole = ([*rng.GetMin()], [*rng.GetMax()]) if rng is not None else None
+        entry = _merge_entry(body, cols, meshes, rel, cache, instance_of, sdf, mesh_box, min_size, root)
+        if entry is None:
+            if whole:
+                others.append((body, *whole))
+            continue
+        if body.GetChild(BOX):
+            report["name"].append(entry["body"])
+            if whole:
+                others.append((body, *whole))
+            continue
+        if sheared(xcache.GetLocalToWorldTransform(body)):
+            report["shear"].append(entry["body"])
+            if whole:
+                others.append((body, *whole))
+            continue
+        lo = [c - s / 2 for c, s in zip(entry["box"]["center"], entry["box"]["size"])]
+        hi = [c + s / 2 for c, s in zip(entry["box"]["center"], entry["box"]["size"])]
+        entry["_root_box"] = corners_in_root(lo, hi, body)
+        entry["_whole"] = whole
+        cands.append(entry)
+
+    def clash(a, b) -> bool:
+        o = [min(a[1][i], b[1][i]) - max(a[0][i], b[0][i]) for i in range(3)]
+        return all(v > 0 for v in o) and min(o) > overlap_max
+
+    # A body dropped for overlap is compared with the others by its original colliders' bbox, not its merged box.
+    # Dropping only grows (a monotone fixed point), so this ends after at most len(cands) rounds.
+    dropped: set[int] = set()
+
+    def box_of(c, gone):
+        return (c["_whole"] or c["_root_box"]) if id(c) in gone else c["_root_box"]
+
+    while True:
+        new = {id(e) for e in cands if id(e) in dropped or any(
+            clash(e["_root_box"], box_of(c, dropped)) for c in cands if c is not e)
+            or any(clash(e["_root_box"], (lo, hi)) for _b, lo, hi in others)}
+        if new == dropped:
+            break
+        dropped = new
+    out = []
+    for e in cands:
+        if id(e) in dropped:
+            report["overlap"].append(e["body"])
+        else:
+            report["merged"].append(e["body"])
+            out.append(e)
+    for e in cands:
+        e.pop("_root_box")
+        e.pop("_whole")
+    return out, report
+
+
+def _merge_entry(body, cols, meshes, rel, cache, instance_of, sdf, mesh_box, min_size, root):
+    """The merge_paths entry of one body (without the overlap check), or None when it is left alone."""
+    from pxr import UsdShade
+
+    if not body.GetAttribute("physics:mass").HasAuthoredValue():
+        return None
+    if len(cols) < 2 or all(sdf(c) for c in cols):
+        return None
+    box = None
+    for c in cols:
+        r = cache.ComputeRelativeBound(c, body).ComputeAlignedRange()
+        if not r.IsEmpty():
+            box = r if box is None else box.UnionWith(r)
+    if box is None:
+        return None
+    need = [0.9 * (box.GetMax()[i] - box.GetMin()[i]) for i in range(3)]
+    best, best_vol = None, -1.0
+    for m in meshes:
+        r = cache.ComputeRelativeBound(m, body).ComputeAlignedRange()
+        if r.IsEmpty():
+            continue
+        size = r.GetSize()
+        if all(size[i] >= need[i] for i in range(3)) and size[0] * size[1] * size[2] > best_vol:
+            best, best_vol = m, size[0] * size[1] * size[2]
+    if best is None:
+        return None
+    mb = mesh_box(best, body)
+    if mb is None:
+        return None
+    size = [max(mb[1][i] - mb[0][i], min_size) for i in range(3)]
+    center = [(mb[0][i] + mb[1][i]) / 2 for i in range(3)]
+    instances = []
+    for p in (body, *cols, best):
+        i = instance_of(p)
+        if p == body and body.IsInstance():
+            i = rel(body)
+        if i and i not in instances:
+            instances.append(i)
+    entry = {"body": rel(body), "target": rel(best), "disable": [rel(c) for c in cols], "instances": instances,
+             "box": {"center": center, "size": size}}
+    bound = [UsdShade.MaterialBindingAPI(c).ComputeBoundMaterial("physics")[0] for c in cols]
+    first = bound[0].GetPath() if bound[0] else None
+    if first is not None and all(m and m.GetPath() == first for m in bound) and first.HasPrefix(root.GetPath()):
+        entry["material"] = rel(bound[0].GetPrim())
+    return entry
+
+
+def merge_paths(stage) -> list[dict[str, Any]]:
+    """[{body, target, disable, instances, box[, material]}] (paths relative to the default prim, "." for the root)
+    for each rigid body whose several colliders (at least one not an SDF) are better one box (a product of 32
+    convex hulls, one 6.8 mm thick, made 12/56 unstable on a shelf; one box made 0/56). Left alone: a body with
+    fewer than two colliders, only SDF colliders (box_colliders handles those per prim), no authored physics:mass
+    (mass would then follow the new box volume), or no visible mesh. The target is the largest Mesh below the body
+    (nested bodies excluded) that has no CollisionAPI, is no descendant of a collider, is not a guide, and covers at
+    least 90% of the colliders' bbox on every axis (the body's frame). The target only supplies the size: "box" is
+    {center, size} of its points in the body's frame (at least 1 mm per axis), merge_colliders writes a Cube there.
+    disable lists every collider of the body; instances the instanceable ancestors to open.
+
+    Why a Cube and not physics:approximation = boundingCube on the mesh: PhysX fits boundingCube to the vertices
+    as an ORIENTED box (a garden pot came out rotated 48 deg about z, so a row of pots overlapped and yawed at the
+    first step). A convex hull has no such tilt but lets round items roll. The box here is axis-aligned in the
+    body's frame, which was measured not to overlap neighbouring pots.
+
+    A body is left out (see merge_report) when its box overlaps another rigid body's box (or, for a body that is
+    not merged, its colliders' bbox) of the same asset by more than 2 mm on every axis, as nested trays do
+    (a stack of paper trays: three bodies, each box covering the whole tray), when the body-to-root
+    transform has a non-uniform scale with a rotation other than a swap of axes (PhysX drops the shear and the
+    box would shift), or when the body already has a child named agentic_sim_world_gen_box.
+
+    The disabled colliders' physics material would be lost (PhysX falls back to its defaults), so when every
+    collider of the body resolves to the same physics-purpose material, "material" is that material's path
+    relative to the default prim; mixed materials are not carried over."""
+    return _merge_scan(stage)[0]
+
+
+def merge_report(stage) -> dict[str, list[str]]:
+    """Which rigid bodies (paths relative to the default prim) merge_paths merged and why others were dropped:
+    {"merged": ..., "overlap": box overlaps another body's by over 2 mm, "shear": non-uniform scale with a
+    rotation, "name": an agentic_sim_world_gen_box prim exists}. Bodies left alone for the plain reasons (one collider,
+    no mass, ...) are in none of them."""
+    return _merge_scan(stage)[1]
+
+
+def scan_merge(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """Bodies of the asset at `uri` whose colliders merge into one box (merge_paths), cached by uri."""
+    return _scan_cached("stock_merge5", merge_paths, uri, cache_dir)
+
+
+def merge_colliders(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
+    """For each merge_paths entry under ref_path: physics:collisionEnabled = false on every collider of the body, and
+    a Cube `agentic_sim_world_gen_box` defined directly under the body (size 1, translate + scale only so it stays
+    axis-aligned in the body's frame, purpose guide, CollisionAPI + PhysxCollisionAPI by name so only pxr is needed,
+    contactOffset 0.002 / restOffset 0, the values the measurements used). The visual mesh is not touched: PhysX's
+    boundingCube is an oriented box and tilted a pot 48 deg. Sdf in the edit target like box_colliders (the
+    Cube is a def: CreatePrimInLayer makes an over), instances holding one opened, the body's own ancestor too
+    (a prim cannot be added under an instance proxy). An entry's "material" (the disabled colliders' physics
+    material, else PhysX defaults) is bound to the Cube as material:binding:physics. Returns how many instances
+    were opened."""
+    from pxr import Gf, Sdf, Vt
+
+    layer = stage.GetEditTarget().GetLayer()
+    opened = set()
+
+    def at(rel: str) -> str:
+        return ref_path if rel == "." else f"{ref_path}/{rel}"
+
+    def put(spec, name, type_name, value, variability=Sdf.VariabilityVarying) -> None:
+        attr = spec.attributes.get(name) or Sdf.AttributeSpec(spec, name, type_name, variability)
+        attr.default = value
+
+    for b in bodies:
+        for i in b.get("instances", []):
+            if i not in opened:
+                Sdf.CreatePrimInLayer(layer, f"{ref_path}/{i}").instanceable = False
+                opened.add(i)
+        for d in b["disable"]:
+            put(Sdf.CreatePrimInLayer(layer, at(d)), "physics:collisionEnabled", Sdf.ValueTypeNames.Bool, False)
+        spec = Sdf.CreatePrimInLayer(layer, f"{at(b['body'])}/{BOX}")
+        spec.specifier = Sdf.SpecifierDef
+        spec.typeName = "Cube"
+        spec.SetInfo("apiSchemas", Sdf.TokenListOp.Create(prependedItems=["PhysicsCollisionAPI", "PhysxCollisionAPI"]))
+        put(spec, "size", Sdf.ValueTypeNames.Double, 1.0)
+        put(spec, "extent", Sdf.ValueTypeNames.Float3Array,
+            Vt.Vec3fArray([Gf.Vec3f(-.5, -.5, -.5), Gf.Vec3f(.5, .5, .5)]))
+        put(spec, "xformOp:translate", Sdf.ValueTypeNames.Double3, Gf.Vec3d(*b["box"]["center"]))
+        put(spec, "xformOp:scale", Sdf.ValueTypeNames.Float3, Gf.Vec3f(*b["box"]["size"]))
+        put(spec, "xformOpOrder", Sdf.ValueTypeNames.TokenArray, Vt.TokenArray(["xformOp:translate", "xformOp:scale"]),
+            Sdf.VariabilityUniform)
+        put(spec, "purpose", Sdf.ValueTypeNames.Token, "guide", Sdf.VariabilityUniform)
+        put(spec, "physics:collisionEnabled", Sdf.ValueTypeNames.Bool, True)
+        put(spec, "physxCollision:contactOffset", Sdf.ValueTypeNames.Float, 0.002)
+        put(spec, "physxCollision:restOffset", Sdf.ValueTypeNames.Float, 0.0)
+        if b.get("material"):
+            rel = spec.relationships.get("material:binding:physics") or Sdf.RelationshipSpec(
+                spec, "material:binding:physics")
+            rel.targetPathList.explicitItems = [Sdf.Path(at(b["material"]))]
+    return len(opened)
