@@ -6,6 +6,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: deps  # a Conventional Commit type; release-please lists it under Dependencies
     groups:
       actions:
         patterns: ["*"]
@@ -13,6 +15,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: deps
     groups:
       python:
         patterns: ["*"]
