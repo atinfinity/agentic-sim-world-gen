@@ -18,8 +18,9 @@ The time ranges, rectangles, colors and texts below were read off frames of the
 original video (caption changes were found with ffmpeg scene detection on the
 card area).
 
-Requirements: ffmpeg and rsvg-convert on PATH, and Arial (regular and bold)
-that fontconfig can find. The input is the original (Japanese) video, so keep a
+Requirements: ffmpeg and rsvg-convert on PATH, and Arial (regular and bold):
+rsvg-convert finds it through fontconfig, and the script reads the .ttf files
+(--font / --font-bold, macOS paths by default) to measure text widths. The input is the original (Japanese) video, so keep a
 copy of it; running the script on its own output would cover English with
 English (harmless) but is pointless.
 
@@ -280,11 +281,13 @@ def main() -> None:
     ap.add_argument("--ffmpeg", default=shutil.which("ffmpeg") or "ffmpeg")
     ap.add_argument("--ffprobe", default=shutil.which("ffprobe") or "ffprobe")
     ap.add_argument("--crf", default="23")
+    ap.add_argument("--font", default=ARIAL, help="Arial .ttf, used to measure text")
+    ap.add_argument("--font-bold", default=ARIAL_BOLD, help="Arial Bold .ttf")
     args = ap.parse_args()
     if not shutil.which("rsvg-convert"):
         sys.exit("rsvg-convert is required to draw the text")
 
-    regular, bold = Font(ARIAL), Font(ARIAL_BOLD)
+    regular, bold = Font(args.font), Font(args.font_bold)
     duration = float(subprocess.run(
         [args.ffprobe, "-v", "error", "-show_entries", "format=duration", "-of",
          "default=nw=1:nk=1", str(args.input)],

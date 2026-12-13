@@ -12,7 +12,7 @@
 
 ## デモ
 
-[![倉庫を作る様子：Claude Codeとプレビュー、Isaac Simのチェック](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
+[![倉庫を作る様子：Claude Codeとプレビュー、Isaac Simのチェック](docs/images/warehouse_demo.gif)](https://atinfinity.github.io/agentic-sim-world-gen/ja/#デモ)
 
 動作の様子（1ターンの会話、待ち時間は早送り）：作業フォルダのClaude Codeに「24m×16mの倉庫を作って。パレットラックを通路を挟んで4列に並べて、ラックの棚には段ボール箱を載せて。
 手前の荷さばき場にパレットとフォークリフト。Isaac Simで物理チェックして、ライセンスもまとめて。」と頼むと、Claudeが既定を決めて一度に検索・配置し、

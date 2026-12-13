@@ -14,7 +14,7 @@ records the license of every asset. Assets come from [SimReady Central](https://
 
 ## Demo
 
-[![Building a warehouse: Claude Code, the browser preview and the Isaac Sim check](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
+[![Building a warehouse: Claude Code, the browser preview and the Isaac Sim check](docs/images/warehouse_demo.gif)](https://atinfinity.github.io/agentic-sim-world-gen/#demo)
 
 This is one turn, asked in Japanese, with the waiting sped up: "Make a 24 m × 16 m warehouse. Put pallet racks in 4 rows with
 aisles between them and cardboard boxes on the shelves; pallets and a forklift in the loading area at the front.
