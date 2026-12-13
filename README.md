@@ -13,7 +13,7 @@ records the license of every asset. Assets come from [SimReady Central](https://
 
 [![Building a warehouse: Claude Code, the browser preview and the Isaac Sim check](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
 
-One turn, asked in Japanese, waits fast-forwarded: "Make a 24 m × 16 m warehouse. Put pallet racks in 4 rows with
+This is one turn, asked in Japanese, with the waiting sped up: "Make a 24 m × 16 m warehouse. Put pallet racks in 4 rows with
 aisles between them and cardboard boxes on the shelves; pallets and a forklift in the loading area at the front.
 Check it with physics in Isaac Sim and sum up the licenses." Claude fills in the defaults, searches and lays out
 everything at once, swaps the stocked racks for empty ones from the candidates (`select_asset`) and puts boxes on
@@ -60,7 +60,7 @@ flowchart TB
   CC["<b>Claude Code</b><br/>reads the request, decides which tools to call"]
   subgraph WG["agentic-sim-world-gen (this repository): MCP server + skill, the same operations from the CLI"]
     direction LR
-    S["Search and pick assets"] --> L["Lay out<br/>relations, arrays, shelves"] --> V["Review in the browser<br/>thumbnails, top view"] --> U["Write the USD world<br/>and LICENSES.md"]
+    S["Search and pick assets"] --> L["Lay out<br/>relations, arrays, shelves"] --> V["Review in the browser<br/>thumbnails, layout plan"] --> U["Write the USD world<br/>and LICENSES.md"]
   end
   SRC["<b>Asset sources</b><br/>SimReady Central<br/>Isaac Sim bundled assets<br/>Poly Haven CC0<br/>your USD folders"]
   ISAAC["<b>Isaac Sim 6.1</b><br/>runs the check script:<br/>physics, screenshots"]
@@ -94,9 +94,9 @@ One run end to end (the example in [Getting Started](docs/en/getting-started.md#
 - Input: text (rooms, warehouses, outdoor sites), floor plans (JSON / DXF / IFC, or traced from an image) and photos
 - Layout: relations (against a wall, in front of, next to, on, facing), arrays (rack rows with aisles), stocking shelves, overlap / out-of-room / door clearance checks
 - Look: floor and wall materials (Isaac Sim MDL or CC0 PBR), lighting presets, moods, outdoor ground / roads / buildings / sky
-- Review: candidate thumbnails and a top-down layout in a browser preview; physics check and screenshots in Isaac Sim 6.1 (headless or live)
+- Review: candidate thumbnails and a layout plan in a browser preview; physics check and screenshots in Isaac Sim 6.1 (headless or live)
 - People: opt-in `actors: true` bakes a navmesh over the floor and gives objects with a `seat` a Sit effector for
-  `omni.anim.behavior` characters (nothing is written unless asked)
+  `omni.anim.behavior` characters; nothing is written unless asked ([People: walking and sitting](#people-walking-and-sitting))
 - Synthetic data with Replicator: RGB, 2D boxes, segmentation, depth (COCO / KITTI)
 - For robotics: `nav_map` writes a 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors ([How it works, "Other Isaac Sim jobs"](docs/en/architecture.md#other-isaac-sim-jobs))
 - Licenses: source and license of every asset recorded in the USD and in `LICENSES.md`
@@ -157,11 +157,11 @@ Main tools (arguments for all 62 are in [.claude/skills/world-gen/tools.md](.cla
 | Tool | What it does |
 |---|---|
 | search_assets | Search assets in SimReady Central, the Isaac bundle, Poly Haven and your folders (English queries plus synonyms, size filters, re-ranked by match score) |
-| plan_questions | The questions that change the result most for a given place, with their defaults (build a first draft with the defaults, ask later) |
-| create_scene | From a SceneSpec to a first draft in one call: candidate search and preview, plus USD output and a no-physics render if the layout has no problems |
-| show_gallery / start_from_example | Lay out examples and past scenes as top views / start from one you pick (when the request is vague) |
+| plan_questions | The questions that change the result most for a given place, with their defaults (build the draft with the defaults first, ask later) |
+| create_scene | From a SceneSpec to a draft in one call: candidate search and preview, plus USD output and a no-physics render if the layout has no problems |
+| show_gallery / start_from_example | Lay out examples and past scenes as layout plans / start from one you pick (when the request is vague) |
 | set_purpose | Apply the defaults for a purpose (demo / amr / manipulation / sdg): density, robot aisle width and so on |
-| open_preview | Open the browser preview (refreshed on every tool call; move objects on the top view, pick candidates, leave notes) |
+| open_preview | Open the browser preview (refreshed on every tool call; move objects on the layout plan, pick candidates, leave notes) |
 | get_scene | The state: candidates, selection, layout problems, preview path |
 | view_candidates | Return candidate thumbnails (Claude looks at them and picks) |
 | select_asset / research_object | Swap a candidate / search again with a different query |
@@ -169,8 +169,9 @@ Main tools (arguments for all 62 are in [.claude/skills/world-gen/tools.md](.cla
 | set_array | Repeated placement (rack rows with aisles, rows of desks); each block is laid out by `layout` |
 | set_fill | Stock shelves, refrigerated cases and showcases with products (tiers, width, columns) |
 | propose_layouts / choose_layout | Offer 2 to 4 layout options to compare / pick one |
-| set_room | Room size, floor and walls (preset, color, texture, MDL), lighting preset, ceiling, doors and windows (`openings`), floor plan (`plan_file`); outdoor sites (`outdoor`, `areas` such as roads and sidewalks, `buildings`, `sky`) |
-| import_floor_plan | Read a floor plan (JSON / DXF / IFC) and write plan.json and plan.svg. IFC furniture (IfcFurniture and the like) comes back as a draft of objects with position, direction, size and type. For an image or PDF, the agent traces it into JSON |
+| set_room | Room size, floor and walls (preset, color, texture, MDL), lighting preset, ceiling, doors and windows (`openings`), floor plan (`plan_file`) |
+| set_room (outdoor) | Outdoor sites (`outdoor`, `areas` such as roads and sidewalks, `buildings`, `sky`) |
+| import_floor_plan | Read a floor plan (JSON / DXF / IFC) and write plan.json and plan.svg. IFC furniture comes back as a draft of objects. For an image or PDF, the agent traces it into JSON |
 | set_variants / set_screen | Choose an asset variant (light on/off, a signage `Screen` on/off, ...) / show any image on a signage screen (the source goes into LICENSES.md) |
 | move_object / add_object / remove_object | Place by hand, add or remove objects (add_objects / move_objects do it in bulk) |
 | fill_windows | Put window assets and curtains or blinds into empty window openings |
@@ -198,11 +199,12 @@ Choose where to search with `AGENTIC_SIM_WORLD_GEN_SOURCES` (default `simready-c
 
 | Name | What it is | How it is searched |
 |---|---|---|
-| `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central) (Hugging Face) | Searched offline in the bundled index `src/agentic_sim_world_gen/data/simready_central.jsonl.gz`, built from the submissions of NVIDIA's official SimReady repository (Apache-2.0, pinned to a commit). The USD stays on Hugging Face and is fetched only when a scene is composed (rebuild: `python scripts/build_simready_index.py`). Origin and license: `NOTICE` |
+| `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central) (Hugging Face) | Searched offline in the bundled index `src/agentic_sim_world_gen/data/simready_central.jsonl.gz`. The USD stays on Hugging Face and is fetched only when a scene is composed (see the note below) |
 | `isaac` | Isaac Sim bundled assets | Searched offline in the bundled index `src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz` (rebuild: `python scripts/build_isaac_index.py --bbox-props`) |
 | `polyhaven` | Poly Haven CC0 3D models | Searched offline in the bundled index. The 1k USD is fetched and copied into the scene folder only when a scene is composed |
 | `local:<dir>` | Your own USD folder | An index built by `agentic-sim-world-gen index` (below) |
 
+- The `simready-central` index was built from the submissions of NVIDIA's official SimReady repository (Apache-2.0, pinned to a commit). Rebuild it with `python scripts/build_simready_index.py`. Origin and license: `NOTICE`.
 - If you keep the Isaac assets locally or on Nucleus, set `ISAAC_ASSETS_ROOT` to their root (the parent of `Isaac/`). Unset, the public URL is used.
 - Floor and wall materials come from an index of the Isaac Sim MDL and CC0 PBR (ambientCG, Poly Haven). `AGENTIC_SIM_WORLD_GEN_MDL=0` skips the MDL search and `AGENTIC_SIM_WORLD_GEN_PBR=0` skips the PBR search.
 - The bundled indexes (`src/agentic_sim_world_gen/data/*.gz`) are lists of asset names, sizes and URLs and do not contain the assets themselves (origin: [NOTICE](NOTICE)).
@@ -246,7 +248,7 @@ Seat objects become `fixed` (they do not move). If you specify nothing, nothing 
 ### Live mode
 
 Start Isaac Sim with `--enable isaacsim.code_editor.python_server`, and `agentic-sim-world-gen check out/study --live` (`live=true` in MCP)
-opens the scene on that screen, runs the physics and selects the objects that have problems (about 8 s from the second time; headless takes about 34 s every time).
+opens the scene on that screen, runs the physics and selects the objects that have problems (about 8 s from the second time; headless takes about 32 s every time).
 If Isaac Sim is not running, it falls back to headless. The address is `AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE` (default `127.0.0.1:8226`).
 python_server runs arbitrary code, so never let it listen on anything but 127.0.0.1.
 

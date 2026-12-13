@@ -3,7 +3,7 @@
 How to run Isaac Sim, Claude Code and the preview on one local Ubuntu machine with an RTX GPU and a display.
 You can see the Isaac Sim 3D view, the preview and the terminal on the same screen. "Live mode", which runs the check in the Isaac Sim window you have open, works only in this setup.
 
-If the GPU machine is somewhere else and you reach it over ssh from your own computer (a Mac or similar), see [Over ssh](use-ssh.md). The table in [Getting Started "0. Where to run it"](getting-started.md#0-where-to-run-it) compares the two setups.
+If the GPU machine is somewhere else and you reach it over ssh from your own computer (a Mac or similar), see [Over ssh](use-ssh.md). The table in [Getting Started "0. Where to run it"](getting-started.md#0-where-to-run-it) compares the three setups.
 
 ```mermaid
 flowchart LR
@@ -46,13 +46,13 @@ There are two ports, both on 127.0.0.1 (not exposed to the network).
 |---|---|
 | Ubuntu + RTX GPU and driver, a desktop (X / Wayland) | Isaac Sim rendering, the browser |
 | Isaac Sim 6.1 (pip or standalone) | Physics checks, screenshots, photo comparison, synthetic data |
-| Python 3.12 or later and [uv](https://docs.astral.sh/uv/) | agentic-sim-world-gen itself |
+| Python 3.12 or later and [uv](https://docs.astral.sh/uv/) | agentic-sim-world-gen itself (Isaac Sim's venv must be Python 3.12 exactly, as NVIDIA's instructions require) |
 | [Claude Code](https://claude.com/claude-code) (logged in) | Building scenes from your instructions |
 | ffmpeg (optional, `sudo apt install ffmpeg`) | Recording the physics check as a GIF (`check --gif`) |
 
 ## 2. Install
 
-1. Install Isaac Sim 6.1. For the pip version, run `pip install "isaacsim[all,extscache]==6.1.0.0"` in a dedicated venv (follow NVIDIA's instructions).
+1. Install Isaac Sim 6.1. For the pip version, run `pip install "isaacsim[all,extscache]==6.1.0.0" --extra-index-url https://pypi.nvidia.com` in a dedicated venv with Python 3.12 (follow [NVIDIA's instructions](https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/install_python.html)).
    For the standalone version, extract it to `~/isaacsim`.
 2. Install agentic-sim-world-gen (same as [Getting Started "2. Install"](getting-started.md#2-install); add `--extra dxf --extra ifc` if you also use floor plans):
 
@@ -72,11 +72,11 @@ There are two ports, both on 127.0.0.1 (not exposed to the network).
 
    These two are all this setup needs. To change where assets are searched, use `AGENTIC_SIM_WORLD_GEN_SOURCES` ([Getting Started "3. Environment variables"](getting-started.md#3-environment-variables)).
 
-4. Check it: if `out/study/check.png` is created, Isaac Sim works (the first run takes a few minutes to fetch assets and compile shaders).
+4. Check it: if `out/study/check.png` is created, Isaac Sim works (the first run takes a few minutes to fetch assets and compile shaders). The times in this section and below were measured on a tested GPU machine with `examples/p0_study_room.json`.
 
    ```bash
    source .venv/bin/activate
-   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
+   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # prints nothing until it finishes; about 50 s
    agentic-sim-world-gen compose out/study/scene.resolved.json
    agentic-sim-world-gen check out/study
    ```
@@ -104,7 +104,7 @@ For options (`--env`, `--allow-tools`, etc.), see [Getting Started "4."](getting
 2. **Preview**: once there are candidates, Claude opens the preview (`http://127.0.0.1:8765/<name>/preview.html`) in the browser.
    If it does not open, ask Claude to "open the preview", or open the URL from the reply. The page updates itself every time a tool is called.
    To use a browser other than the default, set something like `AGENTIC_SIM_WORLD_GEN_BROWSER="chromium --app={url}"`.
-3. **check**: Claude writes the USD (`compose_scene`) and runs a physics check and screenshots in Isaac Sim (`check_in_isaac`, about 35 seconds headless).
+3. **check**: Claude writes the USD (`compose_scene`) and runs a physics check and screenshots in Isaac Sim (`check_in_isaac`, about 32 s headless).
    The results appear under "Isaac Sim check" in the preview (24 shots taken from around the scene; drag to rotate).
 4. **Open the result**: open `scene.usda` in Isaac Sim.
 
@@ -116,7 +116,7 @@ For options (`--env`, `--allow-tools`, etc.), see [Getting Started "4."](getting
 
 ### Live mode (this setup only)
 
-If you start Isaac Sim with python_server, the check runs in that window and the problem objects are selected. A re-check takes about 8 seconds (headless takes about 35 seconds every time).
+If you start Isaac Sim with python_server, the check runs in that window and the problem objects are selected. A re-check takes about 8 seconds (headless takes about 32 s every time).
 
 ```bash
 isaacsim isaacsim.exp.full.kit --enable isaacsim.code_editor.python_server   # listens on 127.0.0.1:8226
@@ -128,8 +128,8 @@ python_server runs arbitrary code, so keep it on 127.0.0.1.
 
 ## 5. Inputs and results
 
-- Pass photos and drawings by their local path as is ("make the room in ~/photos/living.jpg"). Sources go in the `<stem>.source.json` next to them ([Getting Started "6. Other inputs"](getting-started.md#6-other-inputs)).
-- You can open the finished scene in the local Isaac Sim as is. To hand it to another PC, hand over the whole folder containing `scene.resolved.json` (not just `scene.usda`) and run `agentic-sim-world-gen compose <scene>/scene.resolved.json` again there. Recolored or screen-image assets and `--localize`d assets point at this PC's cache by absolute path, which another PC cannot find (the room's `textures/` are relative, so they stay intact with the whole folder).
+- Give Claude the local path of photos and drawings as it is ("make the room in ~/photos/living.jpg"). Sources go in the `<stem>.source.json` next to them ([Getting Started "6. Other inputs"](getting-started.md#6-other-inputs)).
+- You can open the finished scene in the local Isaac Sim directly. To move it to another PC, copy the whole folder containing `scene.resolved.json` (not just `scene.usda`) and run `agentic-sim-world-gen compose <scene>/scene.resolved.json` again there. Recolored or screen-image assets and `--localize`d assets point at this PC's cache by absolute path, which another PC cannot find (the room's `textures/` are relative, so they stay intact with the whole folder).
   `--localize` only downloads assets into this PC's Hugging Face cache and references them by absolute path; it does not copy them next to the USD. It is not a way to carry a scene to another PC.
 
 ## 6. Troubleshooting

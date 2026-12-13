@@ -55,7 +55,7 @@ flowchart LR
 
 インスタンスに入ってくる通信はssh（:22）だけでよい（セキュリティグループ・ファイアウォールで22だけ開ける。8765は開けない）。ほかはインスタンスから外へのHTTPS。
 
-入力の写真・図面もインスタンスに置く（「3. 使う」の`scp`）。写真から部屋を作るとき、Claudeは写真を切り出して画素の位置を読むので、写真はClaudeと同じ機械に無いといけない。
+入力の写真・図面もインスタンスに置く（[ssh先で使う「4. 入力を渡す・結果を持ってくる」](use-ssh.md#4-入力を渡す結果を持ってくる)）。
 
 ## 1. 画面が無くてもできること
 
@@ -72,18 +72,9 @@ Claudeはスクショ・比較画像・候補のサムネイルをMCPの画像�
 ## 2. インスタンスの準備
 
 1. Ubuntu＋RTX世代のGPU（Isaac Sim 6.1の動作要件を満たすもの）とNVIDIAドライバーを用意する。
-2. Isaac Sim 6.1（pip版かスタンドアロン版）とagentic-sim-world-genを入れる（[全部手元で使う「2. インストール」](use-local.md#2-インストール)の1・2と同じ）。
-3. Claude Codeとtmuxを入れ、Claude Codeにログインする。
-4. 環境変数を`~/.profile`か、`~/.bashrc`の**冒頭**（`case $- in`で対話シェル以外を抜ける行より前）に書く。
-   末尾に書くと、`ssh <インスタンス> 'コマンド'`のような対話でないシェルには効かない。
-
-   ```bash
-   export ISAACSIM_PYTHON=~/isaacsim_venv/bin/python   # pip 版の venv の python。スタンドアロン版を ~/isaacsim 以外に置いたなら ISAACSIM_PATH=<その場所>
-   export OMNI_KIT_ACCEPT_EULA=YES                       # 非対話で Isaac Sim を動かすのに必要
-   ```
-
-5. 作業フォルダを作る（リポジトリの外に）：`cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen workspace ~/agentic-sim-world-gen-ws`
-6. 確かめる：リポジトリで次のコマンドを流し、`out/study/check.png`ができれば、headlessの描画が動いている。
+2. Claude Codeとtmuxを入れ、Claude Codeにログインする。
+3. Isaac Sim・agentic-sim-world-genのインストール、環境変数（`~/.profile`か`~/.bashrc`の冒頭）、作業フォルダ`~/agentic-sim-world-gen-ws`は[ssh先で使う「2. GPU機の準備」](use-ssh.md#2-gpu機の準備)と同じ（GPU機をインスタンスに読み替える）。
+4. 確かめる：リポジトリで次のコマンドを流し、`out/study/check.png`ができれば、headlessの描画が動いている。
 
    ```bash
    source .venv/bin/activate
@@ -92,20 +83,13 @@ Claudeはスクショ・比較画像・候補のサムネイルをMCPの画像�
    agentic-sim-world-gen check out/study
    ```
 
+   resolveは終わるまで何も表示しない（所要時間の目安は[Getting Started「5. CLIで同じことをする」](getting-started.md#5-cliで同じことをする)）。
    初回はアセットのダウンロードとシェーダーのコンパイルで数分かかる。
 
 ## 3. 使う
 
-手元のPCから、プレビュー用のポートを転送して入る：
-
-```bash
-ssh -L 8765:127.0.0.1:8765 <インスタンス>
-tmux new -s agentic-sim-world-gen          # 回線が切れても Claude の作業が止まらないように
-cd ~/agentic-sim-world-gen-ws && claude
-```
-
-初回に`.mcp.json`の`agentic-sim-world-gen` MCPサーバーを承認し、あとは日本語で頼む（「6畳の書斎を作って。机と椅子、壁際に本棚」）。
-checkはheadlessで1回40〜50秒（初回はアセットの取得で数分）。結果はプレビューの「Isaac Simチェック」で回して見る。
+手元のPCからプレビュー用のポートを転送して入り、tmuxの中でClaude Codeを起動する手順は[ssh先で使う「3. 最初のワールド」](use-ssh.md#3-最初のワールド)の1・2と同じ（`<gpu-host>`を`<インスタンス>`に読み替える）。
+checkはheadlessで1回約32秒（[条件](getting-started.md#5-cliで同じことをする)。初回はアセットの取得で数分）。結果はプレビューの「Isaac Simチェック」で回して見る。
 
 ### プレビュー
 
@@ -113,45 +97,30 @@ checkはheadlessで1回40〜50秒（初回はアセットの取得で数分）�
   `127.0.0.1:8765`でプレビューのHTTPサーバーを起動する（外部には公開しない）。
 - 画面が無いのでブラウザは開けない。代わりにClaudeの返答にURL（例`http://127.0.0.1:8765/<シーン名>/preview.html`）と
   `ssh -L`の手順が出るので、そのURLを手元のブラウザで開く。
-- ページは1秒ごとに更新を確かめ、ツールが呼ばれるたびに変わった部分だけを書き換える（ページを読み直さないので、開いた行や
-  スクロール位置はそのまま）。表示されるもの：
+- ページは1秒ごとに更新を確かめ、ツールが呼ばれるたびに変わった部分だけを書き換える（ページを読み直さないので、開いた行やスクロール位置はそのまま）。表示されるもの：
   - 進み具合
   - 配置の問題（日本語）
   - 上から見た配置図（写真のカメラ 📷 も）。物はドラッグで動かせる
   - Isaac Simチェック：物理のあと部屋を周りから撮った画像。ドラッグか ← → で回せる
-  - 変更履歴：「取り消す」で1つ前の版に、行の「ここに戻す」でその版に戻せる
+  - 変更履歴（「取り消す」「ここに戻す」の使い方は[Getting Started「プレビューで見るもの」](getting-started.md#プレビューで見るもの)）
   - アセット候補：1物体1行で、作業中の物だけ開く。「要確認のみ」で代用・ライセンス要確認・非商用・配置の問題のある物に絞れる
   - ライセンスと入手先：ライセンス別の表、入手先と版（アセットごとの版、未コミットの変更の警告）
 
   ![プレビュー（上から順に、進み具合・配置の問題・配置図とIsaac Simチェック・変更履歴・アセット候補）](images/gs_preview.jpg)
 
-- プレビューのサーバーはClaude Codeのセッションの中で動く。`claude`を終えると止まるので、起動し直したあとに
-  もう一度見るときはClaudeに「プレビューを開いて」と頼む（作業中に頼む必要はない）。
-- sshが切れるとプレビューも見えなくなる。tmuxの中のClaudeは動き続けるので、`ssh -L …`でつなぎ直して`tmux attach -t agentic-sim-world-gen`。
+- ポートが8765でないとき、sshが切れたとき、`claude`を終えたときは[ssh先で使う「5. できないこと・注意」](use-ssh.md#5-できないこと注意)と同じ。
 
 ### 入力を渡す・結果を持ってくる
 
-```bash
-# 写真や図面をインスタンスへ
-scp -r ~/photos/living <インスタンス>:~/agentic_sim_world_gen_inputs/living
-# できたシーンを手元へ（scene.resolved.json と textures/ を含むフォルダごと）
-rsync -av <インスタンス>:~/agentic-sim-world-gen-ws/scenes/study ./
-# 手元で scene.usda を作り直す（手元にも agentic-sim-world-gen を入れておく）
-agentic-sim-world-gen compose ./study/scene.resolved.json
-```
+[ssh先で使う「4. 入力を渡す・結果を持ってくる」](use-ssh.md#4-入力を渡す結果を持ってくる)と同じ（`<gpu-host>`を`<インスタンス>`に読み替える）。
 
-インスタンスで作った`scene.usda`は、色や画面の画像を変えた物や`--localize`した物があると、そのままでは手元で開けない。それらはインスタンスのHugging Faceキャッシュをインスタンス上の絶対パスで参照しているため（`--localize`はそのマシンのキャッシュに落とすだけで、USDの横にはコピーしない）。部屋のテクスチャ（`textures/`）は`scene.usda`からの相対パスなので、フォルダごと持ってくれば切れない。手元で`agentic-sim-world-gen compose`をやり直せば、キャッシュのパスが手元のものに変わる。
-手元でのcomposeは、アセットをURLで参照する分（色や画面の画像を変えない物）はネット越しに開け、色や画面の画像を変えた物は手元のキャッシュに取得する（`huggingface_hub`が要る）。
-
-## 4. できないこと・注意・トラブルシューティング
+## 4. 課金・トラブルシューティング
 
 | 症状 | 対処 |
 |---|---|
-| プレビューのURLのポートが8765でない | 8765が使用中（別のセッション・別の作業フォルダ）だと、このフォルダが前回使った番号（`~/.cache/agentic-sim-world-gen/preview_ports.json`）か、次の空き番号で起動する。返された番号で`ssh -L`し直すか、`agentic-sim-world-gen workspace … --env AGENTIC_SIM_WORLD_GEN_PREVIEW=127.0.0.1:8766`のようにフォルダごとの番号を決めておく |
 | 使い終わったのに課金が続く | GPUインスタンスは止めるまで課金される。tmuxのClaudeを終えてからインスタンスを停止する（ディスクを残せば、次はインストール無しで再開できる） |
-| 「ライブモード」を頼んでもheadlessで動く | 画面の無いインスタンスでは想定どおり。結果は同じで、毎回Isaac Simを起動する分だけ遅い（1回40〜50秒） |
-| `Isaac Sim not found` / 止まったまま | `ISAACSIM_PYTHON`（か`ISAACSIM_PATH`）と`OMNI_KIT_ACCEPT_EULA=YES`が、`claude`を起動したシェルに入っているか |
-| スクショが真っ黒 | GPUとドライバーがRTX描画に対応しているか。`nvidia-smi`でGPUが見えるか |
+
+ライブモードは[ssh先で使う「5. できないこと・注意」](use-ssh.md#5-できないこと注意)、`Isaac Sim not found`、スクショが真っ黒などは[「6. トラブルシューティング」](use-ssh.md#6-トラブルシューティング)と同じ。
 
 Isaac Simの3D画面を手元で見たい場合は、インスタンスでIsaac Simをストリーミング用に起動し、
 手元のWebRTCクライアントでつなぐ方法がある（試していない）。

@@ -50,7 +50,7 @@ flowchart TB
   CC["<b>Claude Code</b><br/>指示を読み、どのツールを呼ぶか決める"]
   subgraph WG["agentic-sim-world-gen（このリポジトリ）：MCPサーバー＋スキル、同じ操作をCLIからも"]
     direction LR
-    S["アセットを検索して選ぶ"] --> L["配置<br/>関係・繰り返し・棚への陳列"] --> V["ブラウザで確認<br/>候補の一覧・上面図"] --> U["USDのワールドと<br/>LICENSES.mdを書き出す"]
+    S["アセットを検索して選ぶ"] --> L["配置<br/>関係・繰り返し・棚への陳列"] --> V["ブラウザで確認<br/>候補の一覧・配置図"] --> U["USDのワールドと<br/>LICENSES.mdを書き出す"]
   end
   SRC["<b>アセットの出どころ</b><br/>SimReady Central<br/>Isaac Sim同梱アセット<br/>Poly Haven CC0<br/>手持ちのUSDフォルダ"]
   ISAAC["<b>Isaac Sim 6.1</b><br/>検証のスクリプトを動かす：<br/>物理・スクリーンショット"]
@@ -84,9 +84,10 @@ flowchart TB
 - 入力：自然言語（屋内・倉庫・屋外）、間取り図（JSON / DXF / IFC / 画像をなぞる）、写真（出典を記録）
 - 配置：関係配置（壁際・机の前・隣・上・向き合う）、繰り返し配置（ラック列＋通路）、棚への物の陳列、重なり・はみ出し・ドア前の検査
 - 見た目：床・壁のマテリアル（Isaac Sim同梱のMDL・CC0のPBR）、照明プリセット、雰囲気（moods）、屋外の地面・道路・建物・空（HDRI）
-- 確認：候補のサムネイル一覧・上面配置図（ブラウザのプレビューで動かせる）、Isaac Sim 6.1で物理チェック＋スクショ（headlessか、起動中のIsaac Simでライブ）
+- 確認：候補のサムネイル一覧・配置図（ブラウザのプレビューで動かせる）、Isaac Sim 6.1で物理チェック＋スクショ（headlessか、起動中のIsaac Simでライブ）
 - 合成データ：ReplicatorでRGB・bbox・セグメンテーション・深度（COCO / KITTI）
 - ロボット向け：ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）とドアから走れる範囲を`nav_map`で出す（[仕組み「ほかのIsaac Simの処理」](docs/architecture.md#ほかのisaac-simの処理)）
+- 人：`actors: true`を指定すると、床全体のナビメッシュと、`seat`を付けた物への`Sit`エフェクター（omni.anim.behavior のキャラクター用）を入れる。指定しなければ何も書かない（[人を歩かせて座らせる](#人を歩かせて座らせる)）
 - ライセンス：アセットごとに出典・ライセンスをUSDとLICENSES.mdに記録
 
 物は座標ではなく関係で置く。位置と向きはソルバが計算し、アセットを大きさの違う物に替えても関係は保たれる：
@@ -130,8 +131,8 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 
 ## Claude Codeから使う（MCP）
 
-`agentic-sim-world-gen workspace <dir>`で作業フォルダ（リポジトリの外）を作り、そこで`claude`を起動する（[Getting Started](docs/getting-started.md#4-claude-codeで最初のワールド)）。
-`.mcp.json`に`agentic-sim-world-gen`のMCPサーバーが入り、初回に承認する。
+`agentic-sim-world-gen workspace <dir>`で作業フォルダ（リポジトリの外）を作り、そこで`claude`を起動して「6畳の書斎を作って。机と椅子、壁際に本棚」のように頼む（[Getting Started](docs/getting-started.md#4-claude-codeで最初のワールド)）。
+`.mcp.json`に`agentic-sim-world-gen`のMCPサーバーが入り、初回に承認する。`.claude/skills/world-gen`がスキル。
 リポジトリの中で`claude`を起動しても（リポジトリ直下の`.mcp.json`を使う）動くが、開発用のCLAUDE.mdを毎ターン読むので料金が高く、非推奨。
 別ディレクトリから使う場合：`claude mcp add agentic-sim-world-gen -- /path/to/repo/.venv/bin/agentic-sim-world-gen-mcp`
 
@@ -142,9 +143,9 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | search_assets | アセット検索：SimReady Central・Isaac同梱・Poly Haven・手持ちフォルダ（英語クエリ＋類義語、サイズ条件、一致スコアで再ランク） |
 | plan_questions | 場所ごとに結果を大きく変える質問と、その既定値（まず既定で叩き台を作り、後で聞く） |
 | create_scene | SceneSpecから叩き台までを1回で：候補検索・プレビュー、配置に問題が無ければUSD出力と物理なしの描画も |
-| show_gallery / start_from_example | 作例と過去のシーンを上面図で並べる / 選んだものから始める（指示があいまいな時） |
+| show_gallery / start_from_example | 作例と過去のシーンを配置図で並べる / 選んだものから始める（指示があいまいな時） |
 | set_purpose | 用途（demo / amr / manipulation / sdg）の既定（密度、ロボットの通路幅など）を当てる |
-| open_preview | ブラウザでプレビューを開く（ツールを呼ぶたびに更新。上面図で物を動かす・候補を選ぶ・メモを書ける） |
+| open_preview | ブラウザでプレビューを開く（ツールを呼ぶたびに更新。配置図で物を動かす・候補を選ぶ・メモを書ける） |
 | get_scene | 状態（候補、選択、配置の問題、プレビューのパス） |
 | view_candidates | 候補のサムネイル画像を返す（Claudeが見て選ぶ） |
 | select_asset / research_object | 候補の差し替え / クエリを変えて再検索 |
@@ -152,8 +153,9 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | set_array | 繰り返し配置（ラック列＋通路、机の列）。ブロックごとlayoutで配置 |
 | set_fill | 棚・冷蔵ケース・ショーケースに商品を並べる（段・幅・列） |
 | propose_layouts / choose_layout | 配置の案を2〜4つ出して比べる / 1つ選ぶ |
-| set_room | 部屋のサイズ・床/壁（プリセット・色・テクスチャ・MDL）・照明プリセット・天井・ドア/窓（openings）・間取り（plan_file）。屋外の敷地（outdoor・道路/歩道などのareas・建物buildings・空sky） |
-| import_floor_plan | 間取り図（JSON / DXF / IFC）を読み込みplan.jsonとplan.svgを出力。IFCの家具（IfcFurnitureなど）は位置・向き・寸法・種類と物体の下書きとして返す。画像・PDFはエージェントがなぞってJSONにする |
+| set_room | 部屋のサイズ・床/壁（プリセット・色・テクスチャ・MDL）・照明プリセット・天井・ドア/窓（openings）・間取り（plan_file） |
+| set_room（屋外） | 屋外の敷地（outdoor・道路/歩道などのareas・建物buildings・空sky） |
+| import_floor_plan | 間取り図（JSON / DXF / IFC）を読み込みplan.jsonとplan.svgを出力。IFCの家具は物体の叩き台として返す。画像・PDFはエージェントがなぞってJSONにする |
 | set_variants / set_screen | アセットのバリアント選択（照明On/Off、サイネージの`Screen` On/Offなど） / サイネージの画面に任意の画像を映す（出典はLICENSES.mdに記録） |
 | move_object / add_object / remove_object | 手動配置、物の追加・削除（まとめて行うadd_objects / move_objectsもある） |
 | fill_windows | 空いた窓の開口に窓のアセットとカーテン・ブラインドを入れる |
@@ -181,11 +183,12 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 
 | 名前 | 中身 | 検索のしかた |
 |---|---|---|
-| `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)（Hugging Face） | 同梱の索引`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`（NVIDIA公式のSimReadyリポジトリのsubmissionsから作った。Apache-2.0、コミット固定）をオフラインで検索。USDはHugging Faceに置いたまま、合成するときだけ取得する（作り直し：`python scripts/build_simready_index.py`）。出所とライセンスは`NOTICE` |
+| `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)（Hugging Face） | 同梱の索引`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`をオフラインで検索。USDはHugging Faceに置いたまま、合成するときだけ取得する（※） |
 | `isaac` | Isaac Sim同梱アセット | 同梱の索引`src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz`をオフラインで検索（作り直し：`python scripts/build_isaac_index.py --bbox-props`） |
 | `polyhaven` | Poly HavenのCC0 3Dモデル | 同梱の索引をオフラインで検索。シーンを合成するときだけ1kのUSDを取得し、シーンのフォルダにコピーする |
 | `local:<dir>` | 手持ちのUSDフォルダ | `agentic-sim-world-gen index`で作った索引（下） |
 
+- ※ `simready-central`の索引はNVIDIA公式のSimReadyリポジトリのsubmissionsから作った（Apache-2.0、コミット固定）。作り直し：`python scripts/build_simready_index.py`。出所とライセンスは`NOTICE`
 - IsaacアセットをローカルやNucleusに置いている場合は`ISAAC_ASSETS_ROOT`にそのルート（`Isaac/`の親）を指定する。未設定なら公開のURLを参照する。
 - 床・壁の材質は、Isaac Sim同梱のMDLとCC0のPBR（ambientCG・Poly Haven）の索引から選ぶ。`AGENTIC_SIM_WORLD_GEN_MDL=0`でMDLを、`AGENTIC_SIM_WORLD_GEN_PBR=0`でPBRを検索しない。
 - 同梱の索引（`src/agentic_sim_world_gen/data/*.gz`）はアセットの名前・寸法・URLの一覧で、アセット本体は含まない（出どころは[NOTICE](NOTICE)）。
@@ -229,7 +232,7 @@ seatの物は`fixed`（動かない）になる。指定しなければ何も変
 ### ライブモード
 
 Isaac Simを`--enable isaacsim.code_editor.python_server`付きで起動しておくと、`agentic-sim-world-gen check out/study --live`（MCPでは`live=true`）が
-その画面でシーンを開いて物理を回し、問題のある物を選択状態にする（2回目以降は約8秒。headlessは毎回約34秒）。
+その画面でシーンを開いて物理を回し、問題のある物を選択状態にする（2回目以降は約8秒。headlessは毎回約32秒）。
 Isaac Simが起動していなければheadlessで動く。接続先は`AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE`（既定`127.0.0.1:8226`）。
 python_serverは任意のコードを実行するので、127.0.0.1以外で待ち受けない。
 
