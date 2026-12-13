@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import argparse
 import functools
+import html
 import http.server
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +37,12 @@ ALERTS = {  # GitHub alert -> admonition type, title in English, title in Japane
     "WARNING": ("warning", "Warning", "警告"),
     "CAUTION": ("danger", "Caution", "注意"),
 }
+SITE_URL = "https://atinfinity.github.io/agentic-sim-world-gen/"  # site_url of the English site (the root)
+OG_IMAGE = SITE_URL + "images/og_card.jpg"  # the same card for both languages
+OG_MARK = 'property="og:title"'
+GIF_IMAGE = re.compile(  # ![alt](<prefix>images/X.gif), optionally wrapped in a link: [![alt](...gif)](...mp4)
+    r"(?P<wrap>\[)?!\[(?P<alt>[^\]]*)\]\((?P<prefix>(?:\.\./|docs/)?)images/(?P<name>[\w.-]+)\.gif\)(?(wrap)\]\([^)\s]*\))"
+)
 LANG_SWITCH = re.compile(r"^(English \| \[日本語\]\(README\.ja\.md\)|\[English\]\(README\.md\) \| 日本語)( \|.*)?$")  # the theme has its own
 
 
@@ -91,18 +99,72 @@ def convert(text: str, *, ja: bool) -> str:
     return re.sub(r"\]\(([^)\s]+)\)", lambda m: "](" + _link(m.group(1), ja) + ")", text)
 
 
+def videos(text: str, replaced: set[str] | None = None, videos_dir: Path | None = None) -> str:
+    """Replace a GIF image by a <video> when docs/videos/<name>.mp4 exists (a link around the image is dropped).
+
+    The video and its poster use the same relative prefix as the GIF had. The names of replaced GIFs are added to
+    `replaced`, so that those GIFs are not copied into the site.
+    """
+    videos_dir = videos_dir or DOCS / "videos"
+
+    def repl(m: re.Match[str]) -> str:
+        name, prefix = m["name"], m["prefix"]
+        if not (videos_dir / f"{name}.mp4").is_file():
+            return m[0]
+        if replaced is not None:
+            replaced.add(name)
+        if name == "warehouse_demo":
+            attrs = f'controls muted playsinline preload="none" poster="{prefix}images/{name}_poster.jpg"'
+        else:
+            attrs = "autoplay muted loop playsinline"
+        label = html.escape(m["alt"], quote=True)
+        return f'<video src="{prefix}videos/{name}.mp4" {attrs} aria-label="{label}"></video>'
+
+    return GIF_IMAGE.sub(repl, text)
+
+
+def add_ogp(site: Path) -> None:
+    """Insert Open Graph / Twitter card tags before </head> of every HTML page under `site` (once per page)."""
+    desc = {
+        False: tomllib.loads((ROOT / "zensical.en.toml").read_text(encoding="utf-8"))["project"]["site_description"],
+        True: tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))["project"]["site_description"],
+    }
+    for page in sorted(site.rglob("*.html")):
+        text = page.read_text(encoding="utf-8")
+        rel = page.relative_to(site).as_posix()
+        title = re.search(r"<title>(.*?)</title>", text, re.DOTALL)
+        if OG_MARK in text or "</head>" not in text or not title:
+            continue
+        url = SITE_URL + re.sub(r"(^|/)index\.html$", r"\1", rel)
+        tags = [
+            ("property", "og:title", title.group(1).strip()),
+            ("property", "og:description", html.escape(desc[rel.startswith("ja/")], quote=True)),
+            ("property", "og:type", "website"),
+            ("property", "og:url", url),
+            ("property", "og:image", OG_IMAGE),
+            ("property", "og:image:width", "1200"),
+            ("property", "og:image:height", "630"),
+            ("name", "twitter:card", "summary_large_image"),
+        ]
+        block = "".join(f'<meta {k}="{n}" content="{v}">\n' for k, n, v in tags)
+        page.write_text(text.replace("</head>", block + "</head>", 1), encoding="utf-8")
+
+
 def assemble() -> None:
     for out, readme, guides, ja in ((EN_DIR, "README.md", DOCS / "en", False), (JA_DIR, "README.ja.md", DOCS, True)):
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
-        (out / "index.md").write_text(convert((ROOT / readme).read_text(encoding="utf-8"), ja=ja), encoding="utf-8")
+        replaced: set[str] = set()
+        top = videos(convert((ROOT / readme).read_text(encoding="utf-8"), ja=ja), replaced)
+        (out / "index.md").write_text(top, encoding="utf-8")
         for page in sorted(guides.glob("*.md")):
             text = page.read_text(encoding="utf-8")
             if not ja:  # docs/en/x.md refers to ../images/; in the site the images sit next to it
                 text = text.replace("](../images/", "](images/")
-            (out / page.name).write_text(text, encoding="utf-8")
+            (out / page.name).write_text(videos(text, replaced), encoding="utf-8")
         for folder in SHARED:
-            shutil.copytree(DOCS / folder, out / folder)
+            skip = shutil.ignore_patterns(*(f"{n}.gif" for n in replaced)) if folder == "images" else None
+            shutil.copytree(DOCS / folder, out / folder, ignore=skip)
         print(f"{readme} + {guides.relative_to(ROOT)}/*.md -> {out.relative_to(ROOT)}")
 
 
@@ -110,6 +172,7 @@ def build(strict: bool) -> None:
     shutil.rmtree(ROOT / "site", ignore_errors=True)
     for config in ("zensical.en.toml", "zensical.toml"):  # English first: it writes site/, the Japanese one site/ja/
         subprocess.run(["zensical", "build", "--clean", "-f", config, *(["--strict"] if strict else [])], cwd=ROOT, check=True)
+    add_ogp(ROOT / "site")
 
 
 def serve(port: int) -> None:
