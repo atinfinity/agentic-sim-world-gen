@@ -207,7 +207,7 @@ classDiagram
 | Class | Contents |
 |---|---|
 | **SceneSpec** | The user's instruction itself: room, objects, inputs, purpose `purpose`, mood `mood`, assumptions, request items, preview notes `notes`. It does not include the asset choices |
-| **Room** | A rectangular room (`width`, `depth`), a floor plan (`plan`) or outdoors (`outdoor`). It also holds the kind of place `place` (home, office, `STORE_PLACES`, etc.), floor, walls, lighting, openings, columns, level changes and density. Goods for store types not in the table go in `goods`; the surroundings of an indoor room (sidewalk, parking lot, neighboring buildings) go in `site` |
+| **Room** | A rectangular room (`width`, `depth`), a floor plan (`plan`) or outdoors (`outdoor`). It also holds the kind of place `place` (home, office, store kinds in `STORE_PLACES`), floor, walls, lighting, openings, columns, level changes and density. Goods for store types not in the table go in `goods`; the surroundings of an indoor room (sidewalk, car park, nearby buildings) go in `site` |
 | **ObjectSpec** | One object to place. An English `query`, and a `layout` that describes placement as relations (the solver decides the coordinates). A row of the same object is `array`; stocking shelves is `fill`. Objects added automatically by density have `decor=true` (id `decor_*`) |
 | **ResolvedScene** | The SceneSpec plus a **Placement** per object (the list of candidate assets and the chosen index `selected`) |
 | **AssetRecord** | One asset found by search. It holds what placement and composition need: bbox, axis, units, license, thumbnail, etc. |
@@ -272,7 +272,7 @@ flowchart TD
    The environment variable `AGENTIC_SIM_WORLD_GEN_SOURCES` picks the sources (default: SimReady Central, Isaac bundled assets, Poly Haven; `+local:<dir>` adds to the default).
    All searches in one call (`create_scene`, `add_objects`) are sent up front in parallel (`service._searching`). SimReady Central is read from a shipped index (built from NVIDIA's official SimReady repository, Apache-2.0, pinned to a commit), so it needs no network and no search cache.
    The rows have no face count (`polygons` is null). They have `usd_bytes` instead: the total size of the USD files in the package (the `size` of the HF tree API; no mesh is downloaded). When a row has no `polygons` but has `usd_bytes`, the loader estimates the faces from `usd_bytes` using `BYTES_PER_FACE` and `BYTES_PER_FACE_USDA`, and marks the row with `raw["polygons_from"]="usd_bytes"`.
-   The stocking and drawing limits (`_light_stock`, `draw_load`) use this estimate, so they catch heavy scanned assets (a racket of about 2.1 M faces, a football of about 1.5 M). Rows without `usd_bytes` still count as `UNKNOWN_FACES` (5000). A product written in the spec also starts from a candidate of 100 k faces or fewer.
+   The stocking and drawing limits (`_light_stock`, `draw_load`) use this estimate, so they catch heavy scanned assets (a racket of about 2.1 M faces, a football of about 1.5 M). A product written in the spec also starts from a candidate of 100 k faces or fewer. Rows without `usd_bytes` still count as `UNKNOWN_FACES` (5000).
    See also: the basis of the two rates is in the comment in [simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py). Why moving heavy assets down the list (`heavy_faces`) still uses only measured face counts, and what happens to scenes saved earlier, is in the comment on `heavy_faces` in `service.py`.
 2. **Size**: objects outside `min_size` / `max_size` (footprint long side, short side, height) are dropped (`fits`). This does not depend on the asset's direction.
 
@@ -418,7 +418,8 @@ There are four kinds of checks, with different weight.
 What the usability check looks at:
 - It puts the floor on a grid and finds the area walkable from the door. From that it checks whether you can stand in front of shelves, checkouts, etc. (`unreachable`, `no_front_space`).
 - It checks whether aisles are wide enough for the place (the robot's width if the purpose `purpose` is amr). Aisle width comes from one distance-transform map (`AisleMap`); the narrowest width and its location go into `narrow_aisle`. layout.svg draws the aisle centerline colored by width (red = impassable, orange = narrow, green = aisle, blue = wide).
-- It also checks the direction and distance of chairs to desks and TVs (`chair_facing`, `tv_distance`), tall objects blocking windows, empty store shelves (`empty_shelves`), and a checkout not visible from the entrance (`register_hidden`). The usability warnings also include `seat_entry_gap` and `seat_front_movable`.
+- It also checks the direction and distance of chairs to desks and TVs (`chair_facing`, `tv_distance`), tall objects blocking windows, empty store shelves (`empty_shelves`), and a checkout not visible from the entrance (`register_hidden`).
+- With `actors`, it also checks whether the space in front of a seat is too narrow and whether a movable object stands there (`seat_entry_gap`, `seat_front_movable`).
 
 A chair may go under a desk by up to 60% of the short side of the chair's footprint (`tuck_pair`, `MAX_TUCK`). But the solver does not tuck chairs in by itself (only when `gap` is negative). A bbox does not tell whether there is legroom under the desk, and running physics with overlaps makes PhysX explode.
 

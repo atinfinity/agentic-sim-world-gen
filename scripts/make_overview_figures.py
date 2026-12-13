@@ -3,7 +3,8 @@
     .venv/bin/python scripts/make_overview_figures.py [out_dir]   # default docs/images; writes English and _ja
 
 - overview_storyboard{,_ja}.jpg: "from the instruction to the world" as five frames (2 x 2, then the output
-  files full width), built from the Getting Started example (a 10 m² study): gs_candidates.jpg, gs_layout.png and gs_check.jpg (needs Pillow).
+  files full width), built from the Getting Started example (a 10 m² study): gs_candidates.jpg,
+  gs_layout.png and gs_check.jpg (needs Pillow).
 - check_results{,_ja}.svg: one side-view card per result key of scripts/isaac/check_core.py (unstable, sunk,
   no_collider, static, and exploded / blew_up), before and after the physics settle. Light / dark via CSS.
 

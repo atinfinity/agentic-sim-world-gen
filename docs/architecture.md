@@ -365,7 +365,7 @@ flowchart TD
 - **陳列**：`fill`は、什器のジオメトリから見つけた棚板（`assets/shelves.py`）に商品を並べます。
   - 棚板に立つ薄い仕切りがあれば区画に分け、区画ごとに並べる。流し台の底（名前にbasin・drainの付く板）には並べない
   - 棚板・フックは、実際のジオメトリの原点とカタログのピボットの水平の差が0.01 m以上なら、その分だけ動かす（`service._shift_to_catalog_pivot`）。商品も同様に、実際の形の中心が棚の位置に来るよう置く（`AssetRecord.origin_delta`・`fill._pivot_offset`）
-  - 陳列を載せる什器は、`fixed`を書かなければ固定（剛体なし）（`ResolvedScene.is_fixed`。`fixed: false`で動く剛体のまま）。動いた什器はcheckのsummaryの`fixtures_moved`に出る
+  - 陳列を載せる什器は、`fixed`を書かなければ固定（剛体なし。`ResolvedScene.is_fixed`、`fixed: false`で動く剛体のまま）。動いた什器はcheckのsummaryの`fixtures_moved`に出る
   - 薄くて背の高い商品（厚さ2 cm未満で厚さの8倍以上の高さ）を立てて並べると倒れるので、`thin_stock`の警告になる（`lay_flat`か`hang`にする）
   - 寝かせて並べた商品（`lay_flat`）の剛体には、コライダーのbbox中心を`physics:centerOfMass`に書く（`reset_parts.set_com`。立てた商品は対象外）
 - **小物**：`Room.density`（sparse / normal / lived_in）に応じて、机に本、ソファの前にラグ、のような小物`decor_*`を`create_scene`が足します。問題が増える置き方は捨てます（`service._apply_density`）。
