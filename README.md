@@ -1,5 +1,10 @@
 # agentic-sim-world-gen
 
+[![CI](https://github.com/atinfinity/agentic-sim-world-gen/actions/workflows/ci.yml/badge.svg)](https://github.com/atinfinity/agentic-sim-world-gen/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/atinfinity/agentic-sim-world-gen)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/atinfinity/agentic-sim-world-gen)](https://github.com/atinfinity/agentic-sim-world-gen/releases)
+[![Docs](https://img.shields.io/badge/docs-project%20page-blue)](https://atinfinity.github.io/agentic-sim-world-gen/)
+
 English | [日本語](README.ja.md) | [Project page](https://atinfinity.github.io/agentic-sim-world-gen/)
 
 An agent (Claude Code) builds an Isaac Sim world (USD) from a description in Japanese or English, a floor plan
@@ -9,9 +14,7 @@ records the license of every asset. Assets come from [SimReady Central](https://
 
 ## Demo
 
-![The warehouse that was built, seen from above: four rows of pallet racks with cardboard boxes, pallets and a forklift in the loading area](docs/images/warehouse_check.jpg)
-
-[![Building a warehouse: Claude Code, the browser preview and the Isaac Sim check](docs/images/warehouse_demo.gif)](docs/videos/warehouse_demo.mp4)
+[![Building a warehouse: Claude Code, the browser preview and the Isaac Sim check](docs/images/warehouse_demo.gif)](https://atinfinity.github.io/agentic-sim-world-gen/#demo)
 
 This is one turn, asked in Japanese, with the waiting sped up: "Make a 24 m × 16 m warehouse. Put pallet racks in 4 rows with
 aisles between them and cardboard boxes on the shelves; pallets and a forklift in the loading area at the front.
@@ -22,7 +25,9 @@ Claude spaces the boxes out, tries three forklifts (their seat or handle parts c
 electric stacker, and the check passes (221 objects). It ends with the request checklist, the licenses (all
 CC BY 4.0) and a view from 24 directions. Assets from **SimReady Central only**
 (`AGENTIC_SIM_WORLD_GEN_SOURCES=simready-central`, `AGENTIC_SIM_WORLD_GEN_MDL=0`). A screen recording on Ubuntu
-(Isaac Sim not opened, the check runs headless); full quality: [docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4).
+(Isaac Sim not opened, the check runs headless); the request and Claude's replies in the terminal are in Japanese, the captions are in English (English requests work the same). The GIF is a shortened cut; full video: [docs/videos/warehouse_demo.mp4](docs/videos/warehouse_demo.mp4).
+
+![The warehouse that was built, seen from above: four rows of pallet racks with cardboard boxes, pallets and a forklift in the loading area](docs/images/warehouse_check.jpg)
 
 Assets (all CC BY 4.0, details in [LICENSES.md](docs/images/warehouse_LICENSES.md)): "sm_rack_h3m_s02_01",
 "sm_box_cardboard_b02_01" and "sm_vehicle_forklift_orange_a01_01" by NVIDIA
