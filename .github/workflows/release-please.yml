@@ -24,8 +24,19 @@ jobs:
     runs-on: ubuntu-24.04  # pinned; ubuntu-latest moves to 26.04 (tested on 24.04)
     timeout-minutes: 10
     steps:
+      # A pull request opened with the default GITHUB_TOKEN does not start CI. With a GitHub App installed on
+      # this repository (permissions: contents, issues and pull requests read/write), set the repository
+      # variable RELEASE_APP_CLIENT_ID and the secret RELEASE_APP_PRIVATE_KEY: the release pull request is then
+      # opened by the app and CI runs on it. Without them the workflow falls back to GITHUB_TOKEN.
+      - uses: actions/create-github-app-token@v3.4.0
+        id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
       - uses: googleapis/release-please-action@v5.0.2
         with:
-          # A pull request opened with the default GITHUB_TOKEN does not start CI; a token in the
-          # RELEASE_PLEASE_TOKEN secret (fine-grained: contents, issues and pull requests read/write) does.
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || github.token }}

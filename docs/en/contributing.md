@@ -113,4 +113,6 @@ push to `main` it keeps a release pull request open that raises the version in `
 `uv.lock` and adds the next section to `CHANGELOG.md` from the `feat` / `fix` / `perf` / `docs` / `deps` titles.
 Merging it creates the tag and the GitHub release. `feat` raises the minor version, `fix` the patch version
 (while the version is 0.x, a breaking change raises the minor version); `perf`, `docs`, `deps` or `revert` alone
-make a patch release. `test`, `ci`, `refactor` and `chore` do not make a release.
+make a patch release. `test`, `ci`, `refactor` and `chore` do not make a release. When the repository variable `RELEASE_APP_CLIENT_ID`
+and the secret `RELEASE_APP_PRIVATE_KEY` are set, a GitHub App opens the release pull request so that CI runs on it;
+without them it is opened with `GITHUB_TOKEN` and CI has to be started by hand.
