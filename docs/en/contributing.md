@@ -112,4 +112,5 @@ Releases are made by [release-please](https://github.com/googleapis/release-plea
 push to `main` it keeps a release pull request open that raises the version in `pyproject.toml`, `__init__.py` and
 `uv.lock` and adds the next section to `CHANGELOG.md` from the `feat` / `fix` / `perf` / `docs` / `deps` titles.
 Merging it creates the tag and the GitHub release. `feat` raises the minor version, `fix` the patch version
-(while the version is 0.x, a breaking change raises the minor version).
+(while the version is 0.x, a breaking change raises the minor version); `perf`, `docs`, `deps` or `revert` alone
+make a patch release. `test`, `ci`, `refactor` and `chore` do not make a release.

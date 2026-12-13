@@ -107,4 +107,5 @@ actionの更新では同じプルリクエストで`actions.lock`も直す。
 `release-please-config.json`・`.release-please-manifest.json`）。`main`へのpushのたびに、`pyproject.toml`・`__init__.py`・
 `uv.lock`のバージョンを上げ、`feat`・`fix`・`perf`・`docs`・`deps`の題から`CHANGELOG.md`に次の節を足す
 リリース用のプルリクエストを開いておく。それをマージするとタグとGitHubのリリースができる。`feat`でマイナー、`fix`で
-パッチのバージョンが上がる（0.xのあいだは、互換性が壊れる変更でもマイナーが上がる）。
+パッチのバージョンが上がる（0.xのあいだは、互換性が壊れる変更でもマイナーが上がる）。`perf`・`docs`・`deps`・`revert`だけでもパッチのリリースになり、
+`test`・`ci`・`refactor`・`chore`ではリリースにならない。
