@@ -57,6 +57,10 @@ If you change an MCP tool's signature or docstring, regenerate the reference:
 ## 3. Pull requests
 
 - One topic per pull request. Add or update tests under `tests/`.
+- Give the pull request a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) title:
+  `feat: ...` (a new feature), `fix: ...` (a bug fix), `perf:`, `docs:`, `deps:`, or `test:` / `ci:` /
+  `refactor:` / `chore:` for changes users do not see; `feat!:` for a breaking change. Pull requests are
+  squash-merged, so the title becomes the commit on `main` and the CHANGELOG line.
 - For a change you can see (layout, preview, rendering), attach a screenshot or GIF to the description.
 - **Never commit asset files** (USD, textures, MDL, meshes) of a third party, or any material you may not
   redistribute (including non-commercial assets and photos of people). Refer to assets by URL or by a `local:`
@@ -102,3 +106,11 @@ on every pull request, and the repository's Require lockfile policy stops a work
 
 Dependabot (`.github/dependabot.yml`) opens one pull request a week per ecosystem (the actions and `uv.lock`); for
 an action it updates `actions.lock` in the same pull request.
+
+Releases are made by [release-please](https://github.com/googleapis/release-please)
+(`.github/workflows/release-please.yml`, `release-please-config.json`, `.release-please-manifest.json`). On every
+push to `main` it keeps a release pull request open that raises the version in `pyproject.toml`, `__init__.py` and
+`uv.lock` and adds the next section to `CHANGELOG.md` from the `feat` / `fix` / `perf` / `docs` / `deps` titles.
+Merging it creates the tag and the GitHub release. `feat` raises the minor version, `fix` the patch version
+(while the version is 0.x, a breaking change raises the minor version); `perf`, `docs`, `deps` or `revert` alone
+make a patch release. `test`, `ci`, `refactor` and `chore` do not make a release.

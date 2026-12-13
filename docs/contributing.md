@@ -56,6 +56,10 @@ MCPツールの引数やdocstringを変えたら、一覧を作り直す：`uv r
 ## 3. プルリクエスト
 
 - 1つのプルリクエストに1つの話題。`tests/`のテストを足すか直す。
+- プルリクエストの題は[Conventional Commits](https://www.conventionalcommits.org/ja/v1.0.0/)の形にする：
+  `feat: ...`（機能の追加）・`fix: ...`（不具合の修正）・`perf:`・`docs:`・`deps:`、利用者に見えない変更は
+  `test:`・`ci:`・`refactor:`・`chore:`、互換性が壊れる変更は`feat!:`。プルリクエストはsquashでマージするので、
+  題がそのまま`main`のコミットとCHANGELOGの1行になる。
 - 見て分かる変更（レイアウト・プレビュー・レンダリング）は、説明にスクリーンショットかGIFを貼る。
 - **サードパーティのアセットファイル**（USD・テクスチャ・MDL・メッシュ）や、再配布してよいか分からない物
   （非商用のアセット・人の写った写真を含む）は**コミットしない**。アセットはURLか`local:`のフォルダで参照する。
@@ -98,3 +102,10 @@ gh actions-lock --verify   # 確かめる
 
 Dependabot（`.github/dependabot.yml`）は週に1回、エコシステム（actionと`uv.lock`）ごとに1本のプルリクエストを作る。
 actionの更新では同じプルリクエストで`actions.lock`も直す。
+
+リリースは[release-please](https://github.com/googleapis/release-please)が作る（`.github/workflows/release-please.yml`・
+`release-please-config.json`・`.release-please-manifest.json`）。`main`へのpushのたびに、`pyproject.toml`・`__init__.py`・
+`uv.lock`のバージョンを上げ、`feat`・`fix`・`perf`・`docs`・`deps`の題から`CHANGELOG.md`に次の節を足す
+リリース用のプルリクエストを開いておく。それをマージするとタグとGitHubのリリースができる。`feat`でマイナー、`fix`で
+パッチのバージョンが上がる（0.xのあいだは、互換性が壊れる変更でもマイナーが上がる）。`perf`・`docs`・`deps`・`revert`だけでもパッチのリリースになり、
+`test`・`ci`・`refactor`・`chore`ではリリースにならない。

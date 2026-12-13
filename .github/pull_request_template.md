@@ -1,3 +1,5 @@
+<!-- Title: a Conventional Commit, e.g. "feat: ...", "fix: ...", "docs: ..." ("feat!: ..." if it breaks something). It becomes the CHANGELOG line. -->
+
 ## What and why
 
 <!-- What this changes and why. Link the issue if there is one (Closes #...). -->
