@@ -181,6 +181,8 @@ def heavy_faces(r: AssetRecord) -> int | None:
     # a face count estimated from usd_bytes is not used here: 333 of the 4958 shipped rows would be reordered,
     # shelves, racks, ovens and fences among them (their USD bytes include CAD detail and physics); only the
     # stock and draw guards (_faces) use the estimate
+    # (the estimate itself: BYTES_PER_FACE in simready_central.py). Candidates of a scene saved before the estimate
+    # keep polygons = null until the scene is built again
     if r.polygons is None or r.raw.get("polygons_from") == "usd_bytes":
         return None
     small = max(r.size_m or (0.0,)) <= SMALL_M

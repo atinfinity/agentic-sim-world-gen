@@ -5,7 +5,7 @@ Isaac Sim・Claude Code・agentic-sim-world-genは、クラウドのGPUインス
 形は[ssh先で使う](use-ssh.md)と同じで、違うのはインスタンスの用意・外に開くポート・止め忘れの3つ。GPU機の前で使うなら[全部手元で使う](use-local.md)。
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph local["手元のPC"]
     term["ターミナル<br/>（sshクライアント）"]
     browser["ブラウザ"]

@@ -272,7 +272,9 @@ flowchart TD
 1. **検索**：物ごとに`query`と`alt_queries`（英語の類義語）で、設定されたすべてのソースを検索します。
    ソースは環境変数`AGENTIC_SIM_WORLD_GEN_SOURCES`で選びます（既定はSimReady Central・Isaac同梱・Poly Haven。`+local:<dir>`で既定に足す）。
    1回の呼び出し（`create_scene`・`add_objects`）で要る検索は先にまとめて並列に投げます（`service._searching`）。SimReady Centralは同梱の索引（NVIDIA公式のSimReadyリポジトリから作った、Apache-2.0、コミット固定）を読むので、通信も検索結果のキャッシュも要りません。
-   索引の行には面数が無く（`polygons`はnull）、代わりにパッケージ内のUSDの合計バイト`usd_bytes`があります（HFのtree APIの`size`。メッシュは落とさない）。読み込むとき`polygons`がnullで`usd_bytes`があれば、バイナリの分を`BYTES_PER_FACE`（60。ラケット68・ラグビーボール57・サッカーボール22の実測から）、テキストの`.usda`の分（`usda_bytes`）を`BYTES_PER_FACE_USDA`（345。ForgeCADのgeometry.usda 35個で277〜480）で割って足したものを面数の見積もりにし、`raw["polygons_from"]="usd_bytes"`を付けます。これで陳列と描画の上限（`_light_stock`・`draw_load`）が、スキャンの重い物（ラケット約210万面、フットボール約150万面）に効きます。specに書いた商品も、最初から10万面以下の候補で始まります。重い物の順位下げ（`heavy_faces`）は実測の面数だけを見ます。見積もりを使うと棚・ラック・オーブンなど什器333行も巻き込むためです。実測と比べた見積もりは、データセットごとの中央値で0.9〜1.6倍です。`usd_bytes`の無い行は`UNKNOWN_FACES`（5000）のままです。保存済みのシーンの候補は昔のまま（nullのまま）なので、作り直すと直ります。
+   索引の行には面数が無く（`polygons`はnull）、パッケージ内のUSDの合計バイト`usd_bytes`があります（HFのtree APIの`size`。メッシュはダウンロードしません）。読み込むとき`polygons`がnullなら、`usd_bytes`を`BYTES_PER_FACE`・`BYTES_PER_FACE_USDA`で割って面数の見積もりにし、`raw["polygons_from"]="usd_bytes"`を付けます。
+   見積もりは陳列・描画の上限（`_light_stock`・`draw_load`）が使います。スキャンの重い物（ラケット約210万面、フットボール約150万面）にも効き、specに書いた商品も、最初から10万面以下の候補で始まります。`usd_bytes`の無い行は`UNKNOWN_FACES`（5000）のままです。
+   関連：係数の根拠は[simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py)のコメント、重い物の順位下げ（`heavy_faces`）が実測の面数だけを見る理由と保存済みシーンの扱いは`service.py`の`heavy_faces`のコメントにあります。
 2. **サイズ**：`min_size` / `max_size`（footprintの長辺・短辺・高さ）から外れる物を落とします（`fits`）。アセットの向きには依りません。
 
    ![fits：同じ机は0°でも90°でも合い、高さで外れる](images/arch_size_fits_ja.svg)
@@ -295,12 +297,17 @@ flowchart TD
    全部weakでサイズの指定があるときは、サイズで落とした強い一致を`Placement.size_misses`に挙げます（指定を広げる手がかり）。
    足りなかった物は保存のたびにシーンごとに`AGENTIC_SIM_WORLD_GEN_CACHE/missing/`へ記録され（`missing.py`）、`agentic-sim-world-gen missing`で多い順に見られます。
    無いので外した物（`remove_object(no_asset=true)`）と、報告だけの物（`note_missing`）も残ります。アセットを足したら`agentic-sim-world-gen missing --recheck`で探し直し、見つかった物は別の欄に移ります（`missing-found.json`）。
-   公式のSimReadyの索引で答えられない検索と種類は、[scripts/search_eval/data/simready_gaps.json](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/search_eval/data/simready_gaps.json)に記録しています。それぞれ`fixed`（種類の合う資産が上位5件に入る。どのソースかも記録）か`absent`（索引に無い）かと、注釈が付いています。
+   公式のSimReadyの索引で答えられない検索と種類は、[scripts/search_eval/data/simready_gaps.json](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/search_eval/data/simready_gaps.json)に記録しています。
+   それぞれ`fixed`（種類の合う資産が上位5件に入る。どのソースかも記録）か`absent`（索引に無い）かと、注釈が付いています。
 6. **最後の判断**：Claudeが`view_candidates`（サムネイル画像を返す）で決めます。メタデータだけでは色・素材・形が分からないためです。
 
 関係するファイル
 - [src/agentic_sim_world_gen/assets/providers/base.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/base.py)：`AssetProvider`プロトコル・`fits`
-- [src/agentic_sim_world_gen/assets/providers/composite.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/composite.py)・[simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py)・[isaac_index.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/isaac_index.py)・[local_folder.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/local_folder.py)・[polyhaven.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/polyhaven.py)
+- [src/agentic_sim_world_gen/assets/providers/composite.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/composite.py)
+- [simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py)
+- [isaac_index.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/isaac_index.py)
+- [local_folder.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/local_folder.py)
+- [polyhaven.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/polyhaven.py)
 - [src/agentic_sim_world_gen/assets/sizes.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/sizes.py)：`TYPICAL`（種類ごとの標準サイズ）・[kinds.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/kinds.py)：種類の表
 - [src/agentic_sim_world_gen/assets/rerank.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rerank.py)：`rerank`・`score`・`noun_last`
 - [src/agentic_sim_world_gen/assets/cards.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/cards.py)：アセットごとのカード（`of`・`physics_issue`・`brief`）。データは`src/agentic_sim_world_gen/data/asset_cards.jsonl.gz`、作り直しは`scripts/build_asset_cards.py`
@@ -347,18 +354,27 @@ flowchart TD
 
 ![RoomGeometry：矩形の部屋と間取りの壁・壁面・開口・ゾーン・柱](images/arch_room_geometry_ja.svg)
 
-- **solve**：`layout`の関係（`against_wall`・`in_front_of`・`next_to`・`on`・`facing`・`center`・`gap`）から位置・向き・高さを決めます。「机を先に、椅子を後に」という解く順は`_order`が決めます。壁沿いの物が重なったら、その物を同じ壁の先頭へ動かして解き直します（`RETRIES`回まで、部屋全体の重なりが減る間だけ。一番小さい回を残す）。
+- **solve**：`layout`の関係（`against_wall`・`in_front_of`・`next_to`・`on`・`facing`・`center`・`gap`）から位置・向き・高さを決めます。
+  - 「机を先に、椅子を後に」という解く順は`_order`が決める
+  - 壁沿いの物が重なったら、その物を同じ壁の先頭へ動かして解き直す（`RETRIES`回まで、部屋全体の重なりが減る間だけ。一番小さい回を残す）
   保存のたびに解き直すので、アセットを差し替えてサイズが変わっても配置が追従します。`move_object`で手で動かした物は`layout`が消え、座標のままになります。
 - **正面の規約**：アセットの正面は+Xです（Isaac Sim 6.1で、約40点を4方向から描いて確認）。
   ForgeCADのアセット（作者または入手先がForgeCAD）は-Y向きです（`FORGECAD_FRONT_DEG`＝270。椅子の背もたれやトイレのタンクが+Y側にある）。
   例外は`KNOWN_FRONTS`・`KNOWN_FRONT_PATTERNS`に、手持ちのフォルダならagentic-sim-world-gen.jsonの`front`に、物ごとなら`front_offset_deg`に書きます。手で向きを決めるときは`facing_deg`（0＝東＝+X、90＝北＝+Y）。
 - **繰り返し**：`array`はブロック全体を1つの物として置き、検証・プレビュー・USDではユニット（`<id>.r<row>c<col>`）に展開します。
-- **陳列**：`fill`は、什器のジオメトリから見つけた棚板（`assets/shelves.py`）に商品を並べます。棚板に立つ薄い仕切りがあれば区画に分け、区画ごとに並べます。流し台の底（名前にbasin・drainの付く板）には並べません。棚板・フックは、実際のジオメトリの原点とカタログのピボットの水平の差が0.01 m以上なら、その分だけ動かします（`service._shift_to_catalog_pivot`）。商品も同様に、実際の形の中心が棚の位置に来るよう置きます（`AssetRecord.origin_delta`・`fill._pivot_offset`）。陳列を載せる什器は、`fixed`を書かなければ固定（剛体なし）です（`ResolvedScene.is_fixed`。`fixed: false`で動く剛体のまま）。動いた什器はcheckのsummaryの`fixtures_moved`に出ます。薄くて背の高い商品（厚さ2 cm未満で厚さの8倍以上の高さ）を立てて並べると倒れるので、`thin_stock`の警告になります（`lay_flat`か`hang`にする）。寝かせて並べた商品（`lay_flat`）の剛体には、コライダーのbbox中心を`physics:centerOfMass`に書きます（`reset_parts.set_com`。立てた商品は対象外）。
+- **陳列**：`fill`は、什器のジオメトリから見つけた棚板（`assets/shelves.py`）に商品を並べます。
+  - 棚板に立つ薄い仕切りがあれば区画に分け、区画ごとに並べる。流し台の底（名前にbasin・drainの付く板）には並べない
+  - 棚板・フックは、実際のジオメトリの原点とカタログのピボットの水平の差が0.01 m以上なら、その分だけ動かす（`service._shift_to_catalog_pivot`）。商品も同様に、実際の形の中心が棚の位置に来るよう置く（`AssetRecord.origin_delta`・`fill._pivot_offset`）
+  - 陳列を載せる什器は、`fixed`を書かなければ固定（剛体なし。`ResolvedScene.is_fixed`、`fixed: false`で動く剛体のまま）。動いた什器はcheckのsummaryの`fixtures_moved`に出る
+  - 薄くて背の高い商品（厚さ2 cm未満で厚さの8倍以上の高さ）を立てて並べると倒れるので、`thin_stock`の警告になる（`lay_flat`か`hang`にする）
+  - 寝かせて並べた商品（`lay_flat`）の剛体には、コライダーのbbox中心を`physics:centerOfMass`に書く（`reset_parts.set_com`。立てた商品は対象外）
 - **小物**：`Room.density`（sparse / normal / lived_in）に応じて、机に本、ソファの前にラグ、のような小物`decor_*`を`create_scene`が足します。問題が増える置き方は捨てます（`service._apply_density`）。
 - **店の陳列**：店（`shop`と`STORE_PLACES`の25種：コンビニ・スーパー・ドラッグストア・書店・パン屋・自転車店・家具店など）では、同じ仕組みで空いている什器に商品を`fill`で並べます。
   商品は店の種類ごとの表（`decor.PRODUCTS`。冷蔵ケースは`COLD_PRODUCTS`、フックは`HANG`）から選び、隣の什器とは違う商品から始めます。
   表に無い業種では、`Room.goods`（商品の英語の検索語）・`goods_words`（業種の語）を名乗る商品だけを並べます（`decor.fits_goods`）。店の広さ・入口・レジなどの既定は`plan_questions`の表（`questions.STORE_SIZES`）にあります。
-- **窓**：窓の開口は壁の穴でしかないので、`fill_windows`が窓のアセット`win_<id>`を足します。窓は開口に合わせて伸ばし（`fit_scale`）、店の幅1.8 m以上の窓はショーウィンドウにします。家ではカーテン`curtain_<id>`、オフィス・学校・研究室・病院ではブラインド`blind_<id>`も足します（`covers="auto"`。`covers`で選び直せる）。
+- **窓**：窓の開口は壁の穴でしかないので、`fill_windows`が窓のアセット`win_<id>`を足します。
+  - 窓は開口に合わせて伸ばし（`fit_scale`）、店の幅1.8 m以上の窓はショーウィンドウにする
+  - 家ではカーテン`curtain_<id>`、オフィス・学校・研究室・病院ではブラインド`blind_<id>`も足す（`covers="auto"`。`covers`で選び直せる）
 
 `layout.svg`（上面図、矢印が正面）：
 
@@ -371,19 +387,21 @@ flowchart TD
 - [src/agentic_sim_world_gen/layout/frame.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/layout/frame.py)：正面方向（`asset_front_deg`・`yaw_for_facing`。壁に掛ける薄い物で記録が無ければ薄い方向）
 - [src/agentic_sim_world_gen/layout/array.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/layout/array.py)・[fill.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/layout/fill.py)・[assets/shelves.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/shelves.py)
 - [src/agentic_sim_world_gen/scene/decor.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/decor.py)：`plan`・`PRODUCTS`・`fits_goods`
-- [src/agentic_sim_world_gen/scene/columns.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/columns.py)・[levels.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/levels.py)・[fixtures.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/fixtures.py)：柱・床の一部の仕上げ、段差・階段、天井の照明器具・梁
+- [src/agentic_sim_world_gen/scene/columns.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/columns.py)：柱・床の一部の仕上げ
+- [levels.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/levels.py)：段差・階段
+- [fixtures.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/fixtures.py)：天井の照明器具・梁
 - [src/agentic_sim_world_gen/preview/layout2d.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/preview/layout2d.py)：layout.svg
 
 ## 5. 検証
 
 ```mermaid
-flowchart LR
+flowchart TD
     scene["ResolvedScene"] --> v1["validate.check<br/>issues"]
     scene --> v2["usability.usability<br/>使い勝手の注意"]
     scene --> v3["request.evaluate<br/>指示との突き合わせ"]
     scene --> v4["taste.report<br/>テイストの外れ"]
-    v1 --> i1["out_of_room・overlap 3D・hits_wall<br/>blocks_door・too_tall・tips_overなど"]
-    v2 --> i2["歩ける範囲の格子から<br/>narrow_aisle・unreachable・no_front_space<br/>chair_facing・tv_distance<br/>seat_entry_gap・seat_front_movable<br/>empty_shelves・register_hiddenなど"]
+    v1 --> i1["issuesの種類は下の表"]
+    v2 --> i2["注意の種類は下の箇条書き"]
     v3 --> i3["met / unmet / unknown"]
     v4 --> i4["outliersとalternatives"]
     i1 --> st["statusとpreview.html"]
@@ -396,7 +414,7 @@ flowchart LR
 
 | 検査 | 何を見るか | 扱い |
 |---|---|---|
-| 静的チェック`validate.check` | 部屋からのはみ出し、物どうしの重なり（足元の多角形のSAT＋高さの範囲＝3D）、壁の中・ドアの前、天井より高い | **issues**。0件になるまで直す |
+| 静的チェック`validate.check` | 部屋からのはみ出し、物どうしの重なり（足元の多角形のSAT＋高さの範囲＝3D）、壁の中・ドアの前、天井より高い（`out_of_room`・`overlap 3D`・`hits_wall`・`blocks_door`・`too_tall`・`tips_over`など） | **issues**。0件になるまで直す |
 | 使い勝手`usability` | 歩ける範囲・通路幅・物の前に立てるか・向きと距離（下の箇条書き） | 警告。理由があれば残してよい |
 | 指示との突き合わせ`request.evaluate` | 指示を項目に分け、壁際・隣・個数・向き・ゾーン・上に載る、を配置から測る | `check_request`。報告の前に必ず回す |
 | テイスト`taste.report` | 選んだアセットのサムネイルをSigLIP2で埋め込み、1つだけ見た目が浮いている物を探す | 警告。勝手に差し替えない |
@@ -404,9 +422,10 @@ flowchart LR
 ![静的チェックの主なissueと、使い勝手のnarrow_aisle、許される椅子の差し込み](images/arch_validate_issues_ja.svg)
 
 使い勝手の検査の中身：
-- 床を格子にし、ドアから歩ける範囲を求めます。そこから、棚・レジなどの前に立てるかを見ます。
+- 床を格子にし、ドアから歩ける範囲を求めます。そこから、棚・レジなどの前に立てるかを見ます（`unreachable`・`no_front_space`）。
 - 通路幅が場所に足りるかを見ます（用途`purpose`がamrならロボットの幅）。通路の幅は距離変換の地図1枚（`AisleMap`）から求め、最も狭い所の幅と場所を`narrow_aisle`に書きます。layout.svgには通路の中心線を幅に応じた色で描きます（赤＝通れない、橙＝狭い、緑＝通路、青＝広い）。
-- 椅子と机・テレビの向きと距離、窓をふさぐ背の高い物、店の空の棚、入口から見えないレジも見ます。
+- 椅子と机・テレビの向きと距離（`chair_facing`・`tv_distance`）、窓をふさぐ背の高い物、店の空の棚（`empty_shelves`）、入口から見えないレジ（`register_hidden`）も見ます。
+- `actors`を付けたときは、席の前の狭さと、席の前に動く物があるかも見ます（`seat_entry_gap`・`seat_front_movable`）。
 
 椅子が机の下に入る重なりは、椅子の足元の短辺の60%まで許します（`tuck_pair`・`MAX_TUCK`）。ただしソルバは自分では差し込みません（差し込むのは`gap`を負にしたときだけ）。机の下に脚を入れる空間があるかはbboxから分からず、重なったまま物理を回すとPhysXが爆発するためです。
 
@@ -477,7 +496,13 @@ depth ┌──────────── Wall_N ─────────
   物理の無いアセットには、bboxと同じ大きさの見えない固定の箱`Collider`を付けます（`collider`が`box`のとき、または`auto`で物理の無いことが分かっているとき）。床・壁は静的なコライダーと摩擦のマテリアルを持ちます。
 - **動かない物**：物の`fixed: true`（arrayは全ユニット）で、アセットと部品から`PhysicsRigidBodyAPI`を外し（`_make_fixed`、`usd/reset_parts.py`）、アセット内の全関節を無効にします。コライダーは残ります。`rigidBodyEnabled = false`だけでは足りません。止めただけの剛体は、人の回避（`omni.anim.behavior`）が動く物として避けるので、椅子が倒れ卓がずれました。固定かどうかはシーンに明示し、カテゴリ名からは決めません。customData `agentic_sim_world_gen:fixed`が目印です。
   既知の制限：同じインスタンス化アセットを`fixed`と非`fixed`で混ぜて置くと、両者が部品のプロトタイプを共有し、PhysXの`attachShape`エラーが出ます（動きには影響しません）。混在するときは`fixed`側の剛体の部品のインスタンスを開いて避けます（SimReadyのファイルキャビネットでIsaac Sim 6.1では9件→0件。`fixed`だけ・非`fixed`だけは0件のまま。`scripts/isaac/check_attach_shape.py`で数えられます）。剛体の部品より下の階層がインスタンスのアセットは共有が残ります。オフラインで未取得のhttpアセットは部品を読めず、ルートの剛体だけを外して`compose_scene`が警告します。
-- **人が歩いて座る**（`actors`）：specに`actors: true`を書いたときだけ、`compose`の最後に`usd/actors.py`の`author`が、部屋の床全体（`RoomGeometry.slab`、厨房も含む）に`NavMeshVolume`（`NavMeshAreaAPI`・`nav:area=Walkable`）を書きます。ルートレイヤーのcustomLayerDataの`navmeshSettings`は`excludeRigidBodies=0`と`agentMinRadius=0.15`です（既定の0.2mだと、席の正面の通れる帯が細くなり、位置によっては消えます。単位はメートル）。`seat {spots: 1|2, hips_z: 0.52}`を持つ物には、席ごとに`BehaviorPropAPI`と`Behavior/Sit_<k>`（`BehaviorTaskEffectors`）・`Sit_<k>_Hips`を書きます。ボックス席（spots=2）の`Sit_0`は、部屋の外周から遠い側です（`order_spots`。差が0.05m未満のときは向きの規則で決めます）。`NavMeshExcludeAPI`は付けません（座らない椅子の上を経路が通るため）。代わりに`seat`を持つ物は`fixed`として扱います。`actors`を書かないspecの出力は変わりません。
+- **人が歩いて座る**（`actors`）：specに`actors: true`を書いたときだけ、`compose`の最後に`usd/actors.py`の`author`が人の歩く・座る下ごしらえを書きます。
+  - 部屋の床全体（`RoomGeometry.slab`、厨房も含む）に`NavMeshVolume`（`NavMeshAreaAPI`・`nav:area=Walkable`）を書く
+  - ルートレイヤーのcustomLayerDataの`navmeshSettings`は`excludeRigidBodies=0`と`agentMinRadius=0.15`（既定の0.2mだと、席の正面の通れる帯が細くなり、位置によっては消える。単位はメートル）
+  - `seat {spots: 1|2, hips_z: 0.52}`を持つ物には、席ごとに`BehaviorPropAPI`と`Behavior/Sit_<k>`（`BehaviorTaskEffectors`）・`Sit_<k>_Hips`を書く
+  - ボックス席（spots=2）の`Sit_0`は、部屋の外周から遠い側（`order_spots`。差が0.05m未満のときは向きの規則で決める）
+  - `NavMeshExcludeAPI`は付けない（座らない椅子の上を経路が通るため）。代わりに`seat`を持つ物は`fixed`として扱う
+  - `actors`を書かないspecの出力は変わらない
   この機能の例は`examples/small_restaurant.json`（卓4・椅子10席の飲食店）です。
 - **床・壁・天井の見た目**：`Looks`の下のマテリアル（UsdPreviewSurface、テクスチャ、MDL）です。
   材質は、名前のプリセット（`scene/looks.py`）か、索引（Isaac Sim同梱のMDLの`materials.py`、CC0のPBR＝ambientCG・Poly Havenの`pbr.py`）から`select_surface`で選びます。見本の画像から床・壁・照明をまとめて選ぶのが`moods` / `apply_mood`（`scene/moods.py`）です。
@@ -488,8 +513,17 @@ depth ┌──────────── Wall_N ─────────
 - [src/agentic_sim_world_gen/usd/actors.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/actors.py)：`author`・`navmesh_volume`・`add_sit`・`order_spots`。人（omni.anim.behavior）が歩いて座るための`NavMeshVolume`と`Sit`エフェクター。`compose.py`の`_note_seat`が`seat`の席を覚えて最後に渡します
 - [src/agentic_sim_world_gen/usd/look.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/look.py)：マテリアルと照明（`build_lights`）
 - [src/agentic_sim_world_gen/materials.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/materials.py)・[pbr.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/pbr.py)・[scene/moods.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/moods.py)：床・壁の材質の検索、雰囲気の見本
-- [src/agentic_sim_world_gen/usd/door.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/door.py)・[window.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/window.py)・[screen.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/screen.py)：自動ドア、アセットの無い窓の枠とガラス、画面に画像（宣言の無いテレビは光るテクスチャのマテリアルを画面とみなす。テクスチャの無いlcdなどの画面は正面に重ねた板に描く。オフィス・教室・ラボのモニター・テレビは黒い画像で消す）
-- [src/agentic_sim_world_gen/assets/generic.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/generic.py)・[usd/board.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/board.py)：どのソースにも無い黒板・ホワイトボードを箱で作る（検索が`generic:`の候補を足し、composeが`assets/generic/`にUSDを書いて参照する。`local:`フォルダーの本物があればそちらが先）。ラグも同じ仕組みで、[assets/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rug.py)（語・大きさ・CC0の素材の候補）と[usd/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/rug.py)（面取りの板＋厚さ1mmのコライダー）。床に敷く物は`validate.flat`で重なり・通路・ドア前の検査から外す
+- [src/agentic_sim_world_gen/usd/door.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/door.py)・[window.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/window.py)・[screen.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/screen.py)：
+  - door.py：自動ドア
+  - window.py：アセットの無い窓の枠とガラス
+  - screen.py：画面に画像
+    - 宣言の無いテレビは、光るテクスチャのマテリアルを画面とみなす
+    - テクスチャの無いlcdなどの画面は、正面に重ねた板に描く
+    - オフィス・教室・ラボのモニター・テレビは、黒い画像で消す
+- [src/agentic_sim_world_gen/assets/generic.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/generic.py)・[usd/board.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/board.py)：どのソースにも無い黒板・ホワイトボードを箱で作る
+  - 検索が`generic:`の候補を足し、composeが`assets/generic/`にUSDを書いて参照する。`local:`フォルダーの本物があればそちらが先
+- ラグも同じ仕組み：[assets/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rug.py)（語・大きさ・CC0の素材の候補）と[usd/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/rug.py)（面取りの板＋厚さ1mmのコライダー）
+  - 床に敷く物は`validate.flat`で重なり・通路・ドア前の検査から外す
 - [src/agentic_sim_world_gen/assets/generic_curtain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/generic_curtain.py)・[usd/curtain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/curtain.py)：合うアセットが無い窓のカーテンを、レールに下がるひだ（波形）の布の面で作る（同じ`generic:`の仕組み、uri`generic:curtain?…`。幅と丈は窓に合わせてuriに書く）
 - [src/agentic_sim_world_gen/license.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/license.py)・[origin.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/origin.py)：ライセンスと入手先
 
@@ -555,14 +589,23 @@ workerは仕事ごとにステージを閉じ、その仕事のフォルダの�
 - `nav_map(isaac=true)`（`nav_map.py`）：Isaac SimのOccupancy Mapでナビ地図を作ります。
 - `front_views.py`・`render_view.py`は、決まったコマ数だけ待ってから撮るのではありません。20コマおきに撮り直し、2枚続けて同じ画になったら止めます（`view.capture_settled`、上限900コマ）。シェーダーのコンパイル中に撮って、モデルが抜けることを防ぎます。
 
-- `check_people.py`：`actors`を付けて作ったシーンの各`seat`へ人を1人ずつ歩かせて座らせ、うまくいかなかった数を数えます。席ごとに子プロセスで動かします（1プロセスで2席目を動かすとbehavior coreが落ちるため。`--together`なら全員を同時に）。数える部分は`agentic_sim_world_gen.people_check`（純関数、Isaac不要）：横滑り（体の向きに直交する速さが0.2 sの移動平均で0.25 m/s超）、sitから着座までの間の横の跳び（1コマ0.15 m超。歩きの最大の段差は`walk_max_lateral_step`として出すだけ）、動いた剛体の家具（1コマ0.1 mm超）。終了コードは、子の失敗・reportの欠落・errorの行があるときだけ1です。座れなかった席があっても0なので、statusの列で見てください。子が`--child-timeout`（既定900秒）を超えて止まらないときは止めて、その席をエラー扱い（`error: timed out after N s`、終了コード124）にし、次の席へ進みます。席の一覧を取る子にも同じ時間切れがあります。表の家具の2列（`furn_moved`・`furn_off[mm]`）は、動かせる剛体を1つも見られなかったとき`n/a`と出します（動かなかったという意味ではありません）。`--together`では家具の数字は1回の実行の全体で1つなので、各行は`run`と出し、表の下に`furniture (whole run)`の1行で合計を出します。
+- `check_people.py`：`actors`を付けて作ったシーンの各`seat`へ人を1人ずつ歩かせて座らせ、うまくいかなかった数を数えます。
+  - 席ごとに子プロセスで動かす（1プロセスで2席目を動かすとbehavior coreが落ちるため。`--together`なら全員を同時に）
+  - 数える部分は`agentic_sim_world_gen.people_check`（純関数、Isaac不要）
+    - 横滑り：体の向きに直交する速さが0.2 sの移動平均で0.25 m/s超
+    - sitから着座までの間の横の跳び：1コマ0.15 m超（歩きの最大の段差は`walk_max_lateral_step`として出すだけ）
+    - 動いた剛体の家具：1コマ0.1 mm超
+  - 終了コードは、子の失敗・reportの欠落・errorの行があるときだけ1。座れなかった席があっても0なので、statusの列で見る
+  - 子が`--child-timeout`（既定900秒）を超えて止まらないときは止めて、その席をエラー扱い（`error: timed out after N s`、終了コード124）にし、次の席へ進む。席の一覧を取る子にも同じ時間切れがある
+  - 表の家具の2列（`furn_moved`・`furn_off[mm]`）は、動かせる剛体を1つも見られなかったとき`n/a`と出す（動かなかったという意味ではない）
+  - `--together`では家具の数字は1回の実行の全体で1つなので、各行は`run`と出し、表の下に`furniture (whole run)`の1行で合計を出す
 - `check_people.py`の既知の制限：Isaac Sim 6.1では、座る直前に人が横へ最大約0.11 m跳ぶ席があります。跳びの大きさは、sitの歩きが止まる点の横ずれで決まり、歩き始める位置・正面の点・隣の椅子を変えても変わりません。原因は確かめられておらず、シーンの側では避けられません。この動きを測るため、`--front-dist`（歩き先の正面の点までの距離。既定0.6 m）と`--full-track`（席ごとに全コマの位置と向き、hipsと正面の点も書く）があります。
 どれもcheckと同じく、Isaac SimのPythonで動かします。
 
 ### 合成データ（SDG）
 
 ```mermaid
-flowchart LR
+flowchart TD
     gen["generate_data"] --> sp["sdg.plan<br/>カメラ・照明・材質をシードから決める"]
     sp --> pj["sdg/plan.json"]
     pj --> rs["scripts/isaac/sdg.py<br/>Replicatorのwriter"]
@@ -576,7 +619,12 @@ flowchart LR
 ![checkの回り込み](images/check_orbit.gif)
 
 関係するファイル
-- [scripts/isaac/check_scene.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_scene.py)・[check_core.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_core.py)・[view.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/view.py)・[front_views.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/front_views.py)・[nav_map.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/nav_map.py)・[worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/worker.py)
+- [scripts/isaac/check_scene.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_scene.py)
+- [check_core.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_core.py)
+- [view.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/view.py)
+- [front_views.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/front_views.py)
+- [nav_map.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/nav_map.py)
+- [worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/worker.py)
 - [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py)：`check_in_isaac`・`live_exec`・`summarize_report`・`generate_data`
 - [src/agentic_sim_world_gen/isaac_worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/isaac_worker.py)：`run`（起動したままのIsaac Simに仕事を渡す）
 - [src/agentic_sim_world_gen/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/sdg.py)・[scripts/isaac/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/sdg.py)
@@ -718,7 +766,8 @@ flowchart TD
 関係するファイル
 - [src/agentic_sim_world_gen/photo_fit.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_fit.py)：`fit`（結果の`scale`＝ 縮尺の根拠の一覧は`_scale_evidence`。高さの当て直しは`_height_refit`）・`FitRequest`・`PointObs`・`LineObs`・`SurfaceObs`
 - [src/agentic_sim_world_gen/photo_refine.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_refine.py)：`refine`（箱の投影と足元・輪郭の画素の差を最小化）
-- [src/agentic_sim_world_gen/photo_place.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_place.py)・[photo_measure.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_measure.py)：写真から家具の位置、写真との幅の比較（幅には誤差の幅を付ける）。[photo_vanish.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_vanish.py)：写真の縦の線の消失点からカメラのピッチ・ロール
+- [src/agentic_sim_world_gen/photo_place.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_place.py)・[photo_measure.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_measure.py)：写真から家具の位置、写真との幅の比較（幅には誤差の幅を付ける）
+- [photo_vanish.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_vanish.py)：写真の縦の線の消失点からカメラのピッチ・ロール
 - [src/agentic_sim_world_gen/depth.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/depth.py)・[scripts/depth/moge_depth.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/depth/moge_depth.py)：単眼の深度
 - [src/agentic_sim_world_gen/inputs.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/inputs.py)：入力の出典（`<stem>.source.json`）
 - [scripts/isaac/render_view.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/render_view.py)：写真と同じ視点で描く

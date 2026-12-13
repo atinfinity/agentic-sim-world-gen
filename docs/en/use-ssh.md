@@ -7,7 +7,7 @@ If you sit at the GPU machine, see [Everything on one machine](use-local.md).
 The table in [Getting Started "0. Where to run it"](getting-started.md#0-where-to-run-it) compares the three setups.
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph local["Your computer (Mac or similar)"]
     term["Terminal<br/>(ssh client)"]
     browser["Browser"]

@@ -207,7 +207,7 @@ classDiagram
 | Class | Contents |
 |---|---|
 | **SceneSpec** | The user's instruction itself: room, objects, inputs, purpose `purpose`, mood `mood`, assumptions, request items, preview notes `notes`. It does not include the asset choices |
-| **Room** | A rectangular room (`width`, `depth`), a floor plan (`plan`) or outdoors (`outdoor`). The kind of place `place` (home, office, store kinds `STORE_PLACES`, etc.), floor, walls, lighting, openings, columns, level changes and density also live here. Goods for store types not in the table go in `goods`; the surroundings of an indoor room (sidewalk, parking lot, neighboring buildings) go in `site` |
+| **Room** | A rectangular room (`width`, `depth`), a floor plan (`plan`) or outdoors (`outdoor`). It also holds the kind of place `place` (home, office, store kinds in `STORE_PLACES`), floor, walls, lighting, openings, columns, level changes and density. Goods for store types not in the table go in `goods`; the surroundings of an indoor room (sidewalk, car park, nearby buildings) go in `site` |
 | **ObjectSpec** | One object to place. An English `query`, and a `layout` that describes placement as relations (the solver decides the coordinates). A row of the same object is `array`; stocking shelves is `fill`. Objects added automatically by density have `decor=true` (id `decor_*`) |
 | **ResolvedScene** | The SceneSpec plus a **Placement** per object (the list of candidate assets and the chosen index `selected`) |
 | **AssetRecord** | One asset found by search. It holds what placement and composition need: bbox, axis, units, license, thumbnail, etc. |
@@ -271,7 +271,9 @@ flowchart TD
 1. **Search**: for each object, it searches every configured source with `query` and `alt_queries` (English synonyms).
    The environment variable `AGENTIC_SIM_WORLD_GEN_SOURCES` picks the sources (default: SimReady Central, Isaac bundled assets, Poly Haven; `+local:<dir>` adds to the default).
    All searches in one call (`create_scene`, `add_objects`) are sent up front in parallel (`service._searching`). SimReady Central is read from a shipped index (built from NVIDIA's official SimReady repository, Apache-2.0, pinned to a commit), so it needs no network and no search cache.
-   The rows have no face count (`polygons` is null). They have `usd_bytes` instead: the total size of the USD files in the package (the `size` of the HF tree API; no mesh is downloaded). When a row has no `polygons` but has `usd_bytes`, the loader estimates the faces: the binary part divided by `BYTES_PER_FACE` (60, from a racket at 68, a football at 57 and a soccer ball at 22), plus the text `.usda` part (`usda_bytes`) divided by `BYTES_PER_FACE_USDA` (345, 277 to 480 over 35 ForgeCAD geometry.usda files). It marks the row with `raw["polygons_from"]="usd_bytes"`. With this, the stocking and drawing limits (`_light_stock`, `draw_load`) catch heavy scanned assets (a racket of about 2.1 M faces, a football of about 1.5 M). A product written in the spec also starts from a candidate of 100 k faces or fewer. Moving heavy assets down the list (`heavy_faces`) still uses only measured face counts, because the estimate would also move 333 rows of fixtures such as shelves, racks and ovens. Against measured counts, the estimate is 0.9 to 1.6 times the real count (median per dataset). Rows without `usd_bytes` still count as `UNKNOWN_FACES` (5000). Candidates in scenes saved earlier keep the old null value; making the scene again fixes them.
+   The rows have no face count (`polygons` is null). They have `usd_bytes` instead: the total size of the USD files in the package (the `size` of the HF tree API; no mesh is downloaded). When a row has no `polygons` but has `usd_bytes`, the loader estimates the faces from `usd_bytes` using `BYTES_PER_FACE` and `BYTES_PER_FACE_USDA`, and marks the row with `raw["polygons_from"]="usd_bytes"`.
+   The stocking and drawing limits (`_light_stock`, `draw_load`) use this estimate, so they catch heavy scanned assets (a racket of about 2.1 M faces, a football of about 1.5 M). A product written in the spec also starts from a candidate of 100 k faces or fewer. Rows without `usd_bytes` still count as `UNKNOWN_FACES` (5000).
+   See also: the basis of the two rates is in the comment in [simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py). Why moving heavy assets down the list (`heavy_faces`) still uses only measured face counts, and what happens to scenes saved earlier, is in the comment on `heavy_faces` in `service.py`.
 2. **Size**: objects outside `min_size` / `max_size` (footprint long side, short side, height) are dropped (`fits`). This does not depend on the asset's direction.
 
    ![fits: the same desk fits at 0° and at 90°, and fails on height](../images/arch_size_fits.svg)
@@ -299,7 +301,11 @@ flowchart TD
 
 Related files
 - [src/agentic_sim_world_gen/assets/providers/base.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/base.py): `AssetProvider` protocol, `fits`
-- [src/agentic_sim_world_gen/assets/providers/composite.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/composite.py), [simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py), [isaac_index.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/isaac_index.py), [local_folder.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/local_folder.py), [polyhaven.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/polyhaven.py)
+- [src/agentic_sim_world_gen/assets/providers/composite.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/composite.py)
+- [simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py)
+- [isaac_index.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/isaac_index.py)
+- [local_folder.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/local_folder.py)
+- [polyhaven.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/polyhaven.py)
 - [src/agentic_sim_world_gen/assets/sizes.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/sizes.py): `TYPICAL` (typical size per kind), [kinds.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/kinds.py): the kind table
 - [src/agentic_sim_world_gen/assets/rerank.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rerank.py): `rerank`, `score`, `noun_last`
 - [src/agentic_sim_world_gen/assets/cards.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/cards.py): per-asset cards (`of`, `physics_issue`, `brief`). Data is in `src/agentic_sim_world_gen/data/asset_cards.jsonl.gz`; rebuild with `scripts/build_asset_cards.py`
@@ -346,12 +352,18 @@ An object whose center is on a raised level is placed at that height by the solv
 
 ![RoomGeometry: walls, faces, openings, zones and columns of a rectangular room and a floor plan](../images/arch_room_geometry.svg)
 
-- **solve**: decides position, direction and height from the `layout` relations (`against_wall`, `in_front_of`, `next_to`, `on`, `facing`, `center`, `gap`). `_order` decides the solving order, e.g. desk first, then chair. When wall pieces end up overlapping, they are moved to the front of their wall and solved again (up to `RETRIES` times, only while the overlap of the whole room goes down; the smallest pass is kept).
+- **solve**: decides position, direction and height from the `layout` relations (`against_wall`, `in_front_of`, `next_to`, `on`, `facing`, `center`, `gap`). `_order` decides the solving order, e.g. desk first, then chair.
+  - When wall pieces end up overlapping, they are moved to the front of their wall and solved again (up to `RETRIES` times, only while the overlap of the whole room goes down; the smallest pass is kept).
   Because it re-solves on every save, the layout follows size changes when an asset is swapped. An object moved by hand with `move_object` loses its `layout` and keeps its coordinates.
 - **Front convention**: an asset's front is +X (checked in Isaac Sim 6.1 by rendering about 40 assets from 4 directions).
   Exceptions go in `KNOWN_FRONTS` and `KNOWN_FRONT_PATTERNS`; for your own folders, in `front` in agentic-sim-world-gen.json; per object, in `front_offset_deg`. To set a direction by hand, use `facing_deg` (0 = east = +X, 90 = north = +Y).
 - **Repetition**: `array` places the whole block as one object, and expands it into units (`<id>.r<row>c<col>`) for checks, preview and USD.
-- **Displays**: `fill` puts goods on the shelf boards found in the fixture's geometry (`assets/shelves.py`). A board with thin dividers standing on it is split into cells and each cell is stocked; the floor of a sink (a board named basin or drain) is not stocked. Boards and hooks are shifted by the gap between the real geometry's origin and the catalog pivot when it is 0.01 m or more horizontally (`service._shift_to_catalog_pivot`). Products are handled the same way, so the real shape's center lands on the slot (`AssetRecord.origin_delta`, `fill._pivot_offset`). A fixture that something is stocked on is fixed (no rigid bodies) unless `fixed` is set (`ResolvedScene.is_fixed`; `fixed: false` keeps it a rigid body). Fixtures that moved are listed in the check summary as `fixtures_moved`. Thin, tall products stood upright (under 2 cm thick and at least 8 times as tall) fall over and get a `thin_stock` warning (use `lay_flat` or `hang`). Laid-flat products (`lay_flat`) get the bbox center of their colliders as the body's `physics:centerOfMass` (`reset_parts.set_com`; not for upright stock).
+- **Displays**: `fill` puts goods on the shelf boards found in the fixture's geometry (`assets/shelves.py`).
+  - A board with thin dividers standing on it is split into cells and each cell is stocked. The floor of a sink (a board named basin or drain) is not stocked
+  - Boards and hooks are shifted by the gap between the real geometry's origin and the catalog pivot when it is 0.01 m or more horizontally (`service._shift_to_catalog_pivot`). Products are handled the same way, so the real shape's center lands on the slot (`AssetRecord.origin_delta`, `fill._pivot_offset`)
+  - A fixture that something is stocked on is fixed (no rigid bodies) unless `fixed` is set (`ResolvedScene.is_fixed`; `fixed: false` keeps it a rigid body). Fixtures that moved are listed in the check summary as `fixtures_moved`
+  - Thin, tall products stood upright (under 2 cm thick and at least 8 times as tall) fall over and get a `thin_stock` warning (use `lay_flat` or `hang`)
+  - Laid-flat products (`lay_flat`) get the bbox center of their colliders as the body's `physics:centerOfMass` (`reset_parts.set_com`; not for upright stock)
 - **Small items**: depending on `Room.density` (sparse / normal / lived_in), `create_scene` adds small items `decor_*`, like books on a desk or a rug in front of a sofa. Placements that add problems are discarded (`service._apply_density`).
 - **Store displays**: in stores (`shop` and the 25 kinds in `STORE_PLACES`: convenience store, supermarket, drugstore, bookstore, bakery, bike shop, furniture store, etc.), the same mechanism stocks empty fixtures with goods via `fill`.
   Goods come from per-store tables (`decor.PRODUCTS`, `COLD_PRODUCTS` for refrigerated cases, `HANG` for hooks), and each fixture starts with different goods from its neighbor.
@@ -369,19 +381,21 @@ Related files
 - [src/agentic_sim_world_gen/layout/frame.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/layout/frame.py): front direction (`asset_front_deg`, `yaw_for_facing`; a thin thing hung on a wall with no recorded front faces along its thin side)
 - [src/agentic_sim_world_gen/layout/array.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/layout/array.py), [fill.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/layout/fill.py), [assets/shelves.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/shelves.py)
 - [src/agentic_sim_world_gen/scene/decor.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/decor.py): `plan`, `PRODUCTS`, `fits_goods`
-- [src/agentic_sim_world_gen/scene/columns.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/columns.py), [levels.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/levels.py), [fixtures.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/fixtures.py): columns and partial floor finishes, level changes and stairs, ceiling light fixtures and beams
+- [src/agentic_sim_world_gen/scene/columns.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/columns.py): columns and partial floor finishes
+- [src/agentic_sim_world_gen/scene/levels.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/levels.py): level changes and stairs
+- [src/agentic_sim_world_gen/scene/fixtures.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/fixtures.py): ceiling light fixtures and beams
 - [src/agentic_sim_world_gen/preview/layout2d.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/preview/layout2d.py): layout.svg
 
 ## 5. Checks
 
 ```mermaid
-flowchart LR
+flowchart TD
     scene["ResolvedScene"] --> v1["validate.check<br/>issues"]
     scene --> v2["usability.usability<br/>usability warnings"]
     scene --> v3["request.evaluate<br/>request match"]
     scene --> v4["taste.report<br/>taste outliers"]
-    v1 --> i1["out_of_room, overlap 3D, hits_wall<br/>blocks_door, too_tall, tips_over, etc."]
-    v2 --> i2["From the walkable grid<br/>narrow_aisle, unreachable, no_front_space<br/>chair_facing, tv_distance<br/>seat_entry_gap, seat_front_movable<br/>empty_shelves, register_hidden, etc."]
+    v1 --> i1["The issues are listed in the table below"]
+    v2 --> i2["The warnings are listed below the table"]
     v3 --> i3["met / unmet / unknown"]
     v4 --> i4["outliers and alternatives"]
     i1 --> st["status and preview.html"]
@@ -394,7 +408,7 @@ There are four kinds of checks, with different weight.
 
 | Check | What it looks at | Handling |
 |---|---|---|
-| Static check `validate.check` | Sticking out of the room, overlap between objects (SAT on footprint polygons + height range = 3D), inside a wall or in front of a door, taller than the ceiling | **issues**. Fix until there are 0 |
+| Static check `validate.check` | Sticking out of the room, overlap between objects (SAT on footprint polygons + height range = 3D), inside a wall or in front of a door, taller than the ceiling (`out_of_room`, `overlap 3D`, `hits_wall`, `blocks_door`, `too_tall`, `tips_over`, etc.) | **issues**. Fix until there are 0 |
 | Usability `usability` | Walkable area, aisle widths, whether you can stand in front of objects, directions and distances (list below) | Warning. May stay if there is a reason |
 | Request match `request.evaluate` | Splits the instruction into items and measures against the wall, next to, count, direction, zone and on top of from the layout | `check_request`. Always run before reporting |
 | Taste `taste.report` | Embeds thumbnails of the chosen assets with SigLIP2 and looks for a single object that looks out of place | Warning. Never swapped automatically |
@@ -402,9 +416,10 @@ There are four kinds of checks, with different weight.
 ![Main static-check issues, the usability narrow_aisle, and the allowed chair tuck](../images/arch_validate_issues.svg)
 
 What the usability check looks at:
-- It puts the floor on a grid and finds the area walkable from the door. From that it checks whether you can stand in front of shelves, checkouts, etc.
+- It puts the floor on a grid and finds the area walkable from the door. From that it checks whether you can stand in front of shelves, checkouts, etc. (`unreachable`, `no_front_space`).
 - It checks whether aisles are wide enough for the place (the robot's width if the purpose `purpose` is amr). Aisle width comes from one distance-transform map (`AisleMap`); the narrowest width and its location go into `narrow_aisle`. layout.svg draws the aisle centerline colored by width (red = impassable, orange = narrow, green = aisle, blue = wide).
-- It also checks the direction and distance of chairs to desks and TVs, tall objects blocking windows, empty store shelves, and a checkout not visible from the entrance.
+- It also checks the direction and distance of chairs to desks and TVs (`chair_facing`, `tv_distance`), tall objects blocking windows, empty store shelves (`empty_shelves`), and a checkout not visible from the entrance (`register_hidden`).
+- With `actors`, it also checks whether the space in front of a seat is too narrow and whether a movable object stands there (`seat_entry_gap`, `seat_front_movable`).
 
 A chair may go under a desk by up to 60% of the short side of the chair's footprint (`tuck_pair`, `MAX_TUCK`). But the solver does not tuck chairs in by itself (only when `gap` is negative). A bbox does not tell whether there is legroom under the desk, and running physics with overlaps makes PhysX explode.
 
@@ -502,10 +517,21 @@ Related files
 - [src/agentic_sim_world_gen/usd/compose.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/compose.py): `compose`, `build_room`, `build_site`, `_add_asset`, `add_box_collider`, `build_inputs`
 - [src/agentic_sim_world_gen/usd/actors.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/actors.py): `author`, `navmesh_volume`, `add_sit`, `order_spots`. The `NavMeshVolume` and `Sit` effectors for `omni.anim.behavior` characters; `_note_seat` in `compose.py` remembers the seats and hands them over at the end
 - [src/agentic_sim_world_gen/usd/look.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/look.py): materials and lighting (`build_lights`)
-- [src/agentic_sim_world_gen/materials.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/materials.py), [pbr.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/pbr.py), [scene/moods.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/moods.py): searching floor and wall materials, mood samples
-- [src/agentic_sim_world_gen/usd/door.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/door.py), [window.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/window.py), [screen.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/screen.py): automatic doors, a plain frame and glass in windows no asset fills, images on screens (a TV that declares no screen: its material lighting up a texture is the screen; a panel with no texture, like an lcd, gets the image on a quad laid over its front; monitors and TVs in an office, school or lab are switched off with a black image)
-- [src/agentic_sim_world_gen/assets/generic.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/generic.py), [usd/board.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/board.py): a plain chalkboard / whiteboard built from boxes when no source has one (the search adds a `generic:` candidate, compose writes its USD to `assets/generic/` and references it; a real one in a `local:` folder comes first). Rugs use the same mechanism: [assets/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rug.py) (words, size, CC0 material candidates) and [usd/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/rug.py) (a beveled slab plus a 1 mm collider). `validate.flat` keeps what lies on the floor out of the overlap, aisle and door checks
-- [src/agentic_sim_world_gen/assets/generic_curtain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/generic_curtain.py), [usd/curtain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/curtain.py): a curtain no asset fits, built as pleated (wavy) fabric hanging from a rail (the same `generic:` mechanism, uri `generic:curtain?…`; width and drop fit to the window are in the uri)
+- [src/agentic_sim_world_gen/materials.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/materials.py), [pbr.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/pbr.py): searching floor and wall materials
+- [src/agentic_sim_world_gen/scene/moods.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/moods.py): mood samples
+- [src/agentic_sim_world_gen/usd/door.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/door.py), [window.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/window.py), [screen.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/screen.py):
+  - door.py: automatic doors
+  - window.py: a plain frame and glass in windows no asset fills
+  - screen.py: images on screens
+    - A TV that declares no screen: its material lighting up a texture is the screen
+    - A panel with no texture, like an lcd: the image goes on a quad laid over its front
+    - Monitors and TVs in an office, school or lab are switched off with a black image
+- [src/agentic_sim_world_gen/assets/generic.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/generic.py), [usd/board.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/board.py): a plain chalkboard / whiteboard built from boxes when no source has one
+  - The search adds a `generic:` candidate, and compose writes its USD to `assets/generic/` and references it. A real one in a `local:` folder comes first
+- Rugs use the same mechanism: [assets/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rug.py) (words, size, CC0 material candidates) and [usd/rug.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/rug.py) (a beveled slab plus a 1 mm collider)
+  - `validate.flat` keeps what lies on the floor out of the overlap, aisle and door checks
+- [src/agentic_sim_world_gen/assets/generic_curtain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/generic_curtain.py), [usd/curtain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/curtain.py): a curtain no asset fits, built as pleated (wavy) fabric hanging from a rail
+  - It uses the same `generic:` mechanism, with uri `generic:curtain?…`. The width and drop that fit the window are in the uri
 - [src/agentic_sim_world_gen/license.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/license.py), [origin.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/origin.py): licenses and sources
 
 ## 7. The Isaac Sim side
@@ -570,14 +596,26 @@ The worker closes the stage after each job and reloads the layers of that job's 
 - `nav_map(isaac=true)` (`nav_map.py`): makes a navigation map with Isaac Sim's Occupancy Map.
 - `front_views.py` and `render_view.py` do not shoot after a fixed number of frames. They shoot again every 20 frames and stop when two shots in a row look the same (`view.capture_settled`, at most 900 frames), so a model whose shaders are still compiling is not missing from the picture.
 
-- `check_people.py`: walks one person to each `seat` of a scene made with `actors`, sits them down and counts what goes wrong. It runs one child process per seat (the behavior core aborts on a second seat in one process; `--together` sends everybody at once). The counting is `agentic_sim_world_gen.people_check` (pure functions, no Isaac needed): sideways slide (speed across the body heading above 0.25 m/s, smoothed over 0.2 s), lateral jumps between sit and seated (above 0.15 m in one frame; the walk's largest step is only reported as `walk_max_lateral_step`), and rigid furniture that moved (above 0.1 mm per frame). The exit code is 1 only for an error (failed child, missing report, error row); a seat that did not sit still exits 0, so read the status column. A child that runs past `--child-timeout` (default 900 s) is stopped and its seat counted as an error (`error: timed out after N s`, exit code 124); the next seat still runs, and the seat listing child has the same limit. The two furniture columns of the table (`furn_moved`, `furn_off[mm]`) read `n/a` when no rigid body could be watched (that is not the same as nothing moved). With `--together` the furniture figure belongs to the whole run, so each row reads `run` and one `furniture (whole run)` line under the table gives the total.
-- Known limitation of `check_people.py`: in Isaac Sim 6.1, some seats make the person jump sideways by up to about 0.11 m just before sitting. The size of the jump is set by how far to the side the sit walk stops, and it does not change with where the person starts, the front point or the neighbouring chair. The cause is not confirmed, and the scene cannot avoid it. To measure it, `--front-dist` (distance of the walk target in front of the seat, default 0.6 m) and `--full-track` (also write every frame's position and heading per seat, plus the hips and front points) are available.
+- `check_people.py`: walks one person to each `seat` of a scene made with `actors`, sits them down and counts what goes wrong.
+  - It runs one child process per seat (the behavior core aborts on a second seat in one process; `--together` sends everybody at once).
+  - The counting is `agentic_sim_world_gen.people_check` (pure functions, no Isaac needed):
+    - sideways slide: speed across the body heading above 0.25 m/s, smoothed over 0.2 s
+    - lateral jumps between sit and seated: above 0.15 m in one frame (the walk's largest step is only reported as `walk_max_lateral_step`)
+    - rigid furniture that moved: above 0.1 mm per frame
+  - The exit code is 1 only for an error (failed child, missing report, error row). A seat that did not sit still exits 0, so read the status column.
+  - A child that runs past `--child-timeout` (default 900 s) is stopped and its seat counted as an error (`error: timed out after N s`, exit code 124). The next seat still runs, and the seat listing child has the same limit.
+  - The two furniture columns of the table (`furn_moved`, `furn_off[mm]`) read `n/a` when no rigid body could be watched (that is not the same as nothing moved).
+  - With `--together` the furniture figure belongs to the whole run, so each row reads `run` and one `furniture (whole run)` line under the table gives the total.
+- Known limitation of `check_people.py`: in Isaac Sim 6.1, some seats make the person jump sideways by up to about 0.11 m just before sitting.
+  - The size of the jump is set by how far to the side the sit walk stops. It does not change with where the person starts, the front point or the neighbouring chair.
+  - The cause is not confirmed, and the scene cannot avoid it.
+  - To measure it, `--front-dist` (distance of the walk target in front of the seat, default 0.6 m) and `--full-track` (also write every frame's position and heading per seat, plus the hips and front points) are available.
 Like check, all of these run with Isaac Sim's Python.
 
 ### Synthetic data (SDG)
 
 ```mermaid
-flowchart LR
+flowchart TD
     gen["generate_data"] --> sp["sdg.plan<br/>cameras, lights, materials from seed"]
     sp --> pj["sdg/plan.json"]
     pj --> rs["scripts/isaac/sdg.py<br/>Replicator writer"]
@@ -591,7 +629,12 @@ The Python side (`sdg.plan`) decides camera positions, lighting and material ass
 ![check orbit](../images/check_orbit.gif)
 
 Related files
-- [scripts/isaac/check_scene.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_scene.py), [check_core.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_core.py), [view.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/view.py), [front_views.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/front_views.py), [nav_map.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/nav_map.py), [worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/worker.py)
+- [scripts/isaac/check_scene.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_scene.py)
+- [check_core.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/check_core.py)
+- [view.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/view.py)
+- [front_views.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/front_views.py)
+- [nav_map.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/nav_map.py)
+- [worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/worker.py)
 - [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py): `check_in_isaac`, `live_exec`, `summarize_report`, `generate_data`
 - [src/agentic_sim_world_gen/isaac_worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/isaac_worker.py): `run` (hands jobs to an Isaac Sim that keeps running)
 - [src/agentic_sim_world_gen/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/sdg.py), [scripts/isaac/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/sdg.py)
@@ -733,7 +776,8 @@ flowchart TD
 Related files
 - [src/agentic_sim_world_gen/photo_fit.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_fit.py): `fit` (the result's `scale` = the list of scale evidence, from `_scale_evidence`; the height refit is `_height_refit`), `FitRequest`, `PointObs`, `LineObs`, `SurfaceObs`
 - [src/agentic_sim_world_gen/photo_refine.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_refine.py): `refine` (minimizes the pixel difference between the projected box and the foot points and outline)
-- [src/agentic_sim_world_gen/photo_place.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_place.py), [photo_measure.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_measure.py): furniture positions from photos, width comparison with photos (widths come with an error range). [photo_vanish.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_vanish.py): camera pitch and roll from the vanishing point of vertical lines in the photo
+- [src/agentic_sim_world_gen/photo_place.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_place.py), [photo_measure.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_measure.py): furniture positions from photos, width comparison with photos (widths come with an error range)
+- [src/agentic_sim_world_gen/photo_vanish.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/photo_vanish.py): camera pitch and roll from the vanishing point of vertical lines in the photo
 - [src/agentic_sim_world_gen/depth.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/depth.py), [scripts/depth/moge_depth.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/depth/moge_depth.py): monocular depth
 - [src/agentic_sim_world_gen/inputs.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/inputs.py): input sources (`<stem>.source.json`)
 - [scripts/isaac/render_view.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/render_view.py): renders from the same viewpoint as a photo
