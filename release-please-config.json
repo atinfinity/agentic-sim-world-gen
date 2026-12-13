@@ -3,7 +3,6 @@
   "bootstrap-sha": "a352b0643b8a5a65cfaf35f507595e7345c31838",
   "include-component-in-tag": false,
   "bump-minor-pre-major": true,
-  "pull-request-title-pattern": "chore: release ${version}",
   "packages": {
     ".": {
       "release-type": "python",
