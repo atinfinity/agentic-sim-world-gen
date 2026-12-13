@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from test_people_check_script import fake_ffmpeg, run_parent
 
 from agentic_sim_world_gen import people_check as pc
 from agentic_sim_world_gen import people_viz as pv
@@ -252,45 +253,107 @@ def test_record_name_and_normal_mode(tmp_path):
     assert (f.stat().st_mode & 0o777) == 0o666 & ~mask
 
 
-FAKE_PARENT = """
-import json, runpy, subprocess, sys
-from pathlib import Path
-
-real_run = subprocess.run
-ROW = json.loads(Path(sys.argv[1]).read_text())
-
-
-def fake_run(cmd, *a, **kw):  # stands in for the Isaac Sim child; ffmpeg is the real call
-    if cmd[0] == "ffmpeg":
-        return real_run(cmd, *a, **kw)
-    out = Path(cmd[cmd.index("--report") + 1])
-    if "--list-seats" in cmd:
-        out.write_text(json.dumps({"seat_ids": [ROW["seat"]], "seats": []}))
-        return subprocess.CompletedProcess(cmd, 0)
-    out.write_text(json.dumps({"seats": [ROW], "fps": 24.0, "spawn": [0.0, 0.0]}))
-    if "--record-dir" in cmd:
-        d = Path(cmd[cmd.index("--record-dir") + 1])
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "00000.png").write_bytes(b"x")
-    return subprocess.CompletedProcess(cmd, 0)
-
-
-subprocess.run = fake_run
-sys.argv = sys.argv[2:]
-runpy.run_path(sys.argv[0], run_name="__main__")
-"""
+def two_seats():
+    """Scenario: a sat but jumped (a clip), b did not sit (a shot); both children write what they are asked for."""
+    a, b = seat_row("a", jump_at=120), seat_row("b", status="move timeout")
+    return {"list": {"seat_ids": ["a", "b"]},
+            "seats": {"a": {"report": {"seats": [a], "fps": FPS}, "shot": True, "frames": True},
+                      "b": {"report": {"seats": [b], "fps": FPS}, "shot": True, "frames": True}}}
 
 
 def test_script_keeps_the_report_when_ffmpeg_is_missing(tmp_path):
-    row = tmp_path / "row.json"
-    row.write_text(json.dumps(seat_row("a", jump_at=120)))
-    parent = tmp_path / "parent.py"
-    parent.write_text(FAKE_PARENT)
     empty = tmp_path / "empty"
     empty.mkdir()
+    r, rep, _ = run_parent(tmp_path, two_seats(), "--viz", "video", "--seat", "a", path=str(empty))
+    video = [v for v in rep["viz"] if v["kind"] == "video"]
+    assert len(video) == 1 and video[0]["error"].startswith("ffmpeg could not run")
+    assert [x["seat"] for x in rep["seats"]] == ["a"]  # the numbers are kept
+    assert r.returncode == 1  # a viz error counts like an error
+
+
+def test_ffmpeg_failure_is_a_viz_error_and_exit_1(tmp_path):
+    r, rep, _ = run_parent(tmp_path, two_seats(), "--viz", "video", "--seat", "a", path=fake_ffmpeg(tmp_path, fail=True))
+    assert r.returncode == 1
+    assert "errors" not in rep and [x["seat"] for x in rep["seats"]] == ["a"]
+    assert "ffmpeg failed (exit 1): boom" in rep["viz"][0]["error"]
+    assert "ERROR: ffmpeg failed" in r.stdout
+
+
+def test_auto_keeps_the_shot_of_the_seat_that_did_not_sit_and_makes_the_clip(tmp_path):
+    r, rep, cmds = run_parent(tmp_path, two_seats(), "--viz", "auto", path=fake_ffmpeg(tmp_path))
+    assert r.returncode == 0, r.stderr  # b did not sit but nothing is an error
+    d = tmp_path / "people_viz"
+    assert not (d / "shot_a.png").exists()  # a sat: auto shoots every seat, only the wanted ones stay
+    assert (d / "shot_b.png").exists()
+    assert sorted(v["kind"] for v in rep["viz"]) == ["plot", "shot", "video"]
+    clip = next(v for v in rep["viz"] if v["kind"] == "video")
+    assert clip["seat"] == "a" and Path(clip["file"]) == d / "clip_a_1.mp4" and Path(clip["file"]).read_bytes() == b"mp4"
+    assert clip["reproduced"] is True  # the recording run counted the jump again
+    assert "reproduced=true" in r.stdout
+    rec = [c for c in cmds if "--record" in c]
+    assert len(rec) == 1 and "--one-seat" in rec[0] and rec[0][rec[0].index("--one-seat") + 1] == "a"
+
+
+def test_clip_is_not_reproduced_when_the_recording_run_does_not_jump(tmp_path):
+    sc = two_seats()
+    sc["seats"]["a"]["record_report"] = {"seats": [seat_row("a")], "fps": FPS}
+    r, rep, _ = run_parent(tmp_path, sc, "--viz", "video", "--seat", "a", path=fake_ffmpeg(tmp_path))
+    assert r.returncode == 0
+    assert rep["viz"][0]["reproduced"] is False
+
+
+def test_shot_that_was_not_taken_is_an_error_and_exit_1(tmp_path):
+    sc = two_seats()
+    sc["seats"]["b"]["shot"] = False
+    r, rep, _ = run_parent(tmp_path, sc, "--viz", "shot", "--seat", "b")
+    assert r.returncode == 1
+    assert rep["viz"][0]["error"].startswith("the shot was not taken")
+    assert "the shot was not taken" in r.stdout
+
+
+def test_clean_viz_exits_0(tmp_path):
+    r, rep, _ = run_parent(tmp_path, two_seats(), "--viz", "auto", path=fake_ffmpeg(tmp_path))
+    assert r.returncode == 0 and not any("error" in v for v in rep["viz"])
+
+
+def test_together_and_one_seat_do_not_support_viz(tmp_path):
+    r = run_script("--together", "--viz", "auto", "x.usda", "--report", str(tmp_path / "r.json"))
+    assert r.returncode == 2 and "--together does not support --viz" in r.stderr
+    r = run_script("--one-seat", "a", "--viz", "plot", "x.usda", "--report", str(tmp_path / "r.json"))
+    assert r.returncode == 2 and "--one-seat does not support --viz" in r.stderr
+
+
+def test_together_viz_is_refused_before_the_missing_report_check():
+    r = run_script("--together", "--viz", "auto", "x.usda")  # no --report, no --viz-dir
+    assert r.returncode == 2 and "--together does not support --viz" in r.stderr
+    assert "--viz needs --report" not in r.stderr
+
+
+def test_choose_without_seats_says_no_seats_checked():
+    plan = pv.choose(report(), "auto")
+    assert [(v["kind"], v["reason"]) for v in plan] == [("plot", "no seats checked")]
+    assert pv.choose(report(seat_row("a")), "auto")[0]["reason"] == "all seated, no jumps"
+
+
+def test_nothing_made_line():
+    assert pv.nothing_made_line(["video"]).startswith("viz: nothing made (video skipped")
+    assert pv.nothing_made_line(["shot", "video"]).startswith("viz: nothing made (shot, video skipped")
+    assert pv.nothing_made_line([]).startswith("viz: nothing made (")
+
+
+def test_from_report_says_so_when_it_made_nothing(tmp_path):
+    src = tmp_path / "people.json"
+    src.write_text(json.dumps(report(seat_row("a", jump_at=120))))  # all sat, one jump: auto wants a video
     out = tmp_path / "out.json"
-    r = subprocess.run([sys.executable, str(parent), str(row), str(SCRIPT), "x.usda", "--seat", "a", "--viz", "video",
-                        "--report", str(out)], capture_output=True, text=True, timeout=120, env={"PATH": str(empty)})
-    assert out.exists(), r.stderr
-    viz = json.loads(out.read_text())["viz"]
-    assert [v["kind"] for v in viz] == ["video"] and viz[0]["error"].startswith("ffmpeg could not run")
+    r = run_script("--viz", "auto", "--from-report", str(src), "--report", str(out))
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == pv.nothing_made_line(["video"])
+    rep = json.loads(out.read_text())
+    assert rep["viz"] == [] and rep["viz_skipped"] == ["video"]
+
+
+def test_nothing_made_without_a_skip_still_says_so(tmp_path):
+    r, rep, _ = run_parent(tmp_path, {"list": {"seat_ids": ["a"]}, "seats": {"a": {"report": {"seats": [{"seat": "a", "status": "error: boom"}], "fps": FPS}}}},
+                           "--viz", "shot")
+    assert r.returncode == 0 and rep["viz"] == [] and "viz_skipped" not in rep  # no track: no shot
+    assert r.stdout.strip().splitlines()[-1] == pv.nothing_made_line([])

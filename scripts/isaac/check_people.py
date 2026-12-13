@@ -8,7 +8,7 @@ counting is agentic_sim_world_gen.people_check (sideslip > 0.25 m/s across the b
 rigid furniture that moved > 0.1 mm per frame and its final offset; objects without a rigid body = `fixed` are left out).
 One seat at a time by default, each in its own child process (--one-seat is the internal flag; behavior core aborts on a
 second seat in one process); --together sends everybody at once in one process. Seated = within --sit-radius of Sit_0_Hips and still 0.5 s.
-Prints a short table and writes the JSON (--report). Exit code 1 only when an error is reported (a failed child, a missing report, an error row); seats with status move FAILED / sit timeout / move timeout still exit 0 by design, so judge whether they sat from the table. The parent starts no Isaac Sim itself.
+Prints a short table and writes the JSON (--report). Exit code 1 only when an error is reported (a failed child, a missing report, an error row, a --viz file that could not be made); seats with status move FAILED / sit timeout / move timeout still exit 0 by design, so judge whether they sat from the table. The parent starts no Isaac Sim itself.
 """
 from __future__ import annotations
 
@@ -76,6 +76,9 @@ if args.record:
         ap.error(str(e))
 viz_dir = args.viz_dir or (str(Path(args.report).parent / "people_viz") if args.report else
                            str(Path(args.from_report).parent / "people_viz") if args.from_report else None)
+if args.viz != "none" and (args.together or args.one_seat):
+    ap.error("--together does not support --viz" if args.together else "--one-seat does not support --viz "
+             "(the parent takes the shots and clips: run without --one-seat)")
 if args.viz != "none" and not viz_dir:
     ap.error("--viz needs --report or --viz-dir (where the files go)")
 
@@ -98,10 +101,14 @@ def make_viz(report: dict, shots: bool = False, record=None) -> None:
     """Make what pv.choose picks for args.viz into viz_dir, and list it in report["viz"] (a file that could not be made
     gets an "error"). The plot is drawn here (matplotlib may be missing in Isaac Sim's Python: then the error says how
     to draw it from the saved report with the project venv); a shot is the file the children already took (`shots`); a video is
-    made by `record(item)` (None: videos are skipped; `shots` False: shots too, as with --from-report)."""
+    made by `record(item)` (None: videos are skipped; `shots` False: shots too, as with --from-report). The kinds
+    skipped that way go to report["viz_skipped"]."""
     report["viz"] = []
+    skipped: list[str] = []
     for item in pv.choose(report, args.viz):
         if (item["kind"] == "shot" and not shots) or (item["kind"] == "video" and record is None):
+            if item["kind"] not in skipped:
+                skipped.append(item["kind"])
             continue  # no Isaac Sim children (--from-report)
         item["file"] = str(Path(viz_dir) / item["file"])
         if item["kind"] == "shot":
@@ -117,6 +124,16 @@ def make_viz(report: dict, shots: bool = False, record=None) -> None:
                 if args.report:
                     item["error"] += f" (draw it with: {pv.plot_command(args.report, viz_dir)})"
         report["viz"].append(item)
+    if skipped:
+        report["viz_skipped"] = skipped
+def viz_failed(report: dict) -> bool:
+    """Whether a file asked for with --viz could not be made (an `error` on a viz item)."""
+    return any("error" in v for v in report.get("viz") or [])
+def viz_output(report: dict) -> str:
+    """The lines printed under the table: the viz files, or the one line saying nothing was made."""
+    if report.get("viz"):
+        return "\n".join(pv.viz_lines(report["viz"]))
+    return pv.nothing_made_line(report.get("viz_skipped") or [])
 def run_child(*extra: str) -> tuple[int, dict | None]:
     """Run this script as a child process (own Isaac Sim) and return (exit code, its JSON report or None)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -133,8 +150,8 @@ if args.from_report:
     report = json.loads(Path(args.from_report).read_text())
     make_viz(report)
     write_report(report)
-    print("\n".join(pv.viz_lines(report["viz"])))
-    sys.exit(1 if any("error" in v for v in report["viz"]) else 0)
+    print(viz_output(report))
+    sys.exit(1 if viz_failed(report) else 0)
 
 if not args.together and not args.one_seat and not args.list_seats:
     # Parent: no SimulationApp here (pip Isaac Sim's app.close() ends the process with os._exit, so a parent that
@@ -228,9 +245,9 @@ if not args.together and not args.one_seat and not args.list_seats:
     write_report(report)
     print(json.dumps({k: v for k, v in report.items() if k != "seats"}, ensure_ascii=False))
     print(pc.table(report["seats"]))
-    if report.get("viz"):
-        print("\n".join(pv.viz_lines(report["viz"])))
-    sys.exit(1 if report.get("errors") else 0)
+    if args.viz != "none":
+        print(viz_output(report))
+    sys.exit(1 if report.get("errors") or viz_failed(report) else 0)
 
 from isaacsim import SimulationApp
 

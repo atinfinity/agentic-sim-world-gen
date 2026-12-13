@@ -31,6 +31,7 @@ def card_file(tmp_path, monkeypatch):
     def write(*rows):
         f.write_text("".join(json.dumps(r) + "\n" for r in rows))
         cards._load.cache_clear()
+        cards._stems.cache_clear()
     return write
 
 
@@ -226,3 +227,68 @@ def test_warehouse_rack_search_keeps_the_rack_compositions(shipped):
     # a rack_composition asset stays in the top 5; the first place is not pinned
     found = service._find_candidates(ObjectSpec(id="rack", query="warehouse rack"), 5)
     assert any("rack_composition" in c["uri"] for c in found), [c["uri"] for c in found]
+
+
+CATALOG = {"desk": [rec("desk_a", "desk"), rec("desk_b", "desk")], "chair": [rec("chair_a", "chair")],
+           "lamp": [rec("lamp_a", "lamp")]}
+
+
+def todo_args(tmp_path, **kw):
+    base = {"out": tmp_path / "w", "scene": None, "spec": None, "queries": None, "top": 5, "match": None,
+            "limit": None, "all": False}
+    return type("A", (), {**base, **kw})
+
+
+def todo_keys(tmp_path):
+    return [json.loads(x)["key"] for x in (tmp_path / "w" / "todo.jsonl").read_text().splitlines()]
+
+
+def test_todo_from_specs_and_queries(tmp_path, card_file):
+    b = build()
+    card_file({"key": cards.key(rec("desk_b").uri), "kind": "desk"})  # has a card: left out
+    service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None:
+                                         CATALOG.get(q, [])})())
+    try:
+        spec = tmp_path / "s.json"
+        spec.write_text(json.dumps({"name": "s", "room": {"width": 4, "depth": 4, "height": 2.7}, "objects": [
+            {"id": "d", "query": "desk"}, {"id": "c", "query": "chair", "alt_queries": ["lamp"]}]}))
+        q = tmp_path / "q.json"
+        q.write_text(json.dumps([{"id": "l", "q": "lamp", "alt": []}, {"id": "d", "q": "desk", "alt": []}]))
+        b.todo(todo_args(tmp_path, spec=[str(spec)], queries=[str(q)]))
+    finally:
+        service.set_provider(None)
+    got = todo_keys(tmp_path)
+    assert set(got) == {cards.key(rec(n).uri) for n in ("desk_a", "chair_a", "lamp_a")}
+    assert len(got) == len(set(got))
+
+
+def test_todo_from_scenes_takes_the_top_and_skips_generic(tmp_path, card_file):
+    from agentic_sim_world_gen.scene.spec import Placement, ResolvedScene, Room, SceneSpec
+
+    b = build()
+    card_file()
+    gen = {**record_to_dict(rec("board")), "source": "generic", "uri": "generic:board?w=1&h=1"}
+    scene = ResolvedScene(spec=SceneSpec(name="s", room=Room(width=4, depth=4, height=2.7),
+                                         objects=[ObjectSpec(id="d", query="desk")]),
+                          placements=[Placement(object_id="d", candidates=[
+                              gen, record_to_dict(rec("desk_a")), record_to_dict(rec("desk_b"))])])
+    f = tmp_path / "scene.resolved.json"
+    f.write_text(scene.model_dump_json())
+    b.todo(todo_args(tmp_path, scene=[str(f)], top=2))
+    assert todo_keys(tmp_path) == [cards.key(rec("desk_a").uri)]
+
+
+def test_a_simready_name_finds_its_card_in_another_folder(card_file):
+    """Isaac's storage_shelf_basic_c01/ and SimReady Central's simready_usd/ hold the same file."""
+    hf = "https://huggingface.co/x/simready_usd/sm_storage_shelf_basic_c01_01.usd"
+    isaac = "https://s3/Isaac/Storage/Storage_Shelf_Basic_C01/sm_storage_shelf_basic_c01_01.usd"
+    card_file({"key": cards.key(hf), "kind": "wire shelving unit"},
+              {"key": "a/main", "kind": "server rack"}, {"key": "a/chair_b01_01", "kind": "chair"},
+              {"key": "a/sm_box_a01_01", "kind": "box"}, {"key": "b/sm_box_a01_01", "kind": "crate"},
+              {"key": "a/sm_bin_a01_01", "kind": "bin"}, {"key": "b/sm_bin_a01_01", "kind": "bin", "mount": "floor"})
+    assert cards.of({"uri": isaac})["kind"] == "wire shelving unit"
+    assert cards.of({"uri": "https://x/c/main.usd"}) is None  # not a SimReady name
+    assert cards.of({"uri": "https://x/c/chair_b01_01.usd"}) is None  # versioned, but not sm_
+    assert cards.of({"uri": "https://x/c/sm_box_a01_01.usd"}) is None  # two cards that disagree
+    assert cards.of({"uri": "https://x/c/sm_bin_a01_01.usd"})["kind"] == "bin"  # copies that agree
+    assert cards.of({"uri": "https://x/b/sm_box_a01_01.usd"})["kind"] == "crate"
