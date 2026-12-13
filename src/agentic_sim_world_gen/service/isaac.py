@@ -23,7 +23,7 @@ from agentic_sim_world_gen.service import photos as _photos
 
 # --- Isaac Sim --------------------------------------------------------------
 
-CHECK_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "isaac" / "check_scene.py"
+CHECK_SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "isaac" / "check_scene.py"
 
 
 FRONT_VIEWS_SCRIPT = CHECK_SCRIPT.with_name("front_views.py")

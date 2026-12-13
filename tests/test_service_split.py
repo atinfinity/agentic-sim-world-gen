@@ -92,3 +92,11 @@ def test_init_calls_moved_names_through_their_module():
     bad = sorted({f"{top.name}: {n}" for top in t.body if isinstance(top, (ast.FunctionDef, ast.ClassDef))
                   for n in _free_loads(top, moved)})
     assert bad == []
+
+
+def test_isaac_scripts_exist():
+    """The Isaac Sim scripts are found from service/isaac.py (one level deeper than the old service.py)."""
+    for p in (service.CHECK_SCRIPT, service.FRONT_VIEWS_SCRIPT, service.RENDER_VIEW_SCRIPT, service.SDG_SCRIPT,
+              service.NAV_MAP_SCRIPT):
+        assert p.is_file(), p
+        assert p.parent == ROOT / "scripts" / "isaac"
