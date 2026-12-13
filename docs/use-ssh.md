@@ -4,7 +4,7 @@ Isaac Sim・Claude Code・agentic-sim-world-genは、ssh先のGPU機（LANのUbu
 手元のPC（Macなど。GPUは要らない）では、sshのターミナルでClaudeに頼み、ブラウザでプレビューを見るだけ。手元には何もインストールしない（sshとブラウザだけ）。
 
 GPU機の前に座って使うなら[全部手元で使う](use-local.md)。
-2つの形の違いは[Getting Started「0. どこで動かすか」](getting-started.md#0-どこで動かすか)の表。
+3つの形の違いは[Getting Started「0. どこで動かすか」](getting-started.md#0-どこで動かすか)の表。
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ GPU機に入ってくる通信はsshだけでよい。
 
    ```bash
    export ISAACSIM_PYTHON=~/isaacsim_venv/bin/python   # pip版のvenvのpython。スタンドアロン版を ~/isaacsim以外に置いたならISAACSIM_PATH=<その場所>
-   export OMNI_KIT_ACCEPT_EULA=YES
+   export OMNI_KIT_ACCEPT_EULA=YES                      # 非対話で Isaac Sim を動かすのに必要
    ```
 
 3. 作業フォルダを作る（リポジトリの外に）：
@@ -76,6 +76,7 @@ GPU機に入ってくる通信はsshだけでよい。
    ```
 
 4. 手元からssh越しに確かめる。`out/study/check.png`ができれば、headlessの描画と、対話でないシェルの環境変数の両方が効いている。
+   resolveは終わるまで何も表示しない（所要時間の目安は[Getting Started「5. CLIで同じことをする」](getting-started.md#5-cliで同じことをする)）。
 
    ```bash
    ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study \
@@ -99,8 +100,8 @@ GPU機に入ってくる通信はsshだけでよい。
 
 3. **プレビュー**：GPU機ではブラウザを開けないので、Claudeの返答にURL（`http://127.0.0.1:8765/<名前>/preview.html`）と`ssh -L`の手順が出る。
    そのURLを手元のブラウザで開く。ページは1秒ごとに更新を確かめ、ツールが呼ばれるたびに書き換わる。
-   URLのポートが8765でなければ（下の「5. 注意」）、その番号で`ssh -L`し直す（別のターミナルで`ssh -N -L 8766:127.0.0.1:8766 <gpu-host>`を足してもよい）。
-4. **check**：Isaac SimはGPU機でheadlessで動く（1回35〜50秒）。結果はプレビューの「Isaac Simチェック」に出る。
+   URLのポートが8765でなければ（下の「5. できないこと・注意」）、その番号で`ssh -L`し直す（別のターミナルで`ssh -N -L 8766:127.0.0.1:8766 <gpu-host>`を足してもよい）。
+4. **check**：Isaac SimはGPU機でheadlessで動く（1回約32秒。[条件](getting-started.md#5-cliで同じことをする)）。結果はプレビューの「Isaac Simチェック」に出る。
    物理が落ち着いたあとに周りから撮った24枚を、ドラッグか ← → キーで回して見られる。これが3D画面の代わりになる。
 
    ![checkの回り込み画像（プレビューでドラッグして回す）](images/check_orbit.gif)

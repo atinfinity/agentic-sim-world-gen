@@ -3,7 +3,7 @@
 Isaac Sim・Claude Code・プレビューを、画面のある手元のUbuntu（RTX GPU）1台で動かす手順。
 Isaac Simの3D画面・プレビュー・ターミナルを同じ画面で見られる。開いているIsaac Simの画面でcheckする「ライブモード」も、この形でだけ使える。
 
-GPU機が別の場所にあり、手元（Macなど）からsshで入るなら[ssh先で使う](use-ssh.md)。2つの形の違いは[Getting Started「0. どこで動かすか」](getting-started.md#0-どこで動かすか)の表。
+GPU機が別の場所にあり、手元（Macなど）からsshで入るなら[ssh先で使う](use-ssh.md)。3つの形の違いは[Getting Started「0. どこで動かすか」](getting-started.md#0-どこで動かすか)の表。
 
 ```mermaid
 flowchart LR
@@ -46,13 +46,13 @@ flowchart LR
 |---|---|
 | Ubuntu＋RTX GPUとドライバー、デスクトップ（X / Wayland） | Isaac Simの描画、ブラウザ |
 | Isaac Sim 6.1（pip版かスタンドアロン版） | 物理チェック・スクショ・写真比較・合成データ |
-| Python 3.12以上と[uv](https://docs.astral.sh/uv/) | agentic-sim-world-gen本体 |
+| Python 3.12以上と[uv](https://docs.astral.sh/uv/) | agentic-sim-world-gen本体（Isaac Simのvenvは3.12だけ。NVIDIAの手順が3.12を求めている） |
 | [Claude Code](https://claude.com/claude-code)（ログイン済み） | 日本語の指示からシーンを作る |
 | ffmpeg（任意、`sudo apt install ffmpeg`） | 物理チェックの様子をGIFに録る（`check --gif`） |
 
 ## 2. インストール
 
-1. Isaac Sim 6.1を入れる。pip版なら専用のvenvに`pip install "isaacsim[all,extscache]==6.1.0.0"`（NVIDIAの手順に従う）。
+1. Isaac Sim 6.1を入れる。pip版なら専用のvenvに`pip install "isaacsim[all,extscache]==6.1.0.0" --extra-index-url https://pypi.nvidia.com`（[NVIDIAの手順](https://docs.isaacsim.omniverse.nvidia.com/6.1.0/installation/install_python.html)に従う。venvはPython 3.12）。
    スタンドアロン版なら`~/isaacsim`に展開する。
 2. agentic-sim-world-genを入れる（[Getting Started「2. インストール」](getting-started.md#2-インストール)と同じ。間取り図も使うなら`--extra dxf --extra ifc`も付ける）：
 
@@ -72,11 +72,11 @@ flowchart LR
 
    この形で要るのはこの2つだけ。アセットの検索元を変えるなら`AGENTIC_SIM_WORLD_GEN_SOURCES`（[Getting Started「3. 環境変数」](getting-started.md#3-環境変数)）。
 
-4. 確かめる：`out/study/check.png`ができればIsaac Simが動いている（初回はアセットの取得とシェーダーのコンパイルで数分）。
+4. 確かめる：`out/study/check.png`ができればIsaac Simが動いている（初回はアセットの取得とシェーダーのコンパイルで数分）。この節と下の時間は、テスト済みのGPU機で`examples/p0_study_room.json`を使った実測。
 
    ```bash
    source .venv/bin/activate
-   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
+   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # 終わるまで何も表示しない。約50秒かかる
    agentic-sim-world-gen compose out/study/scene.resolved.json
    agentic-sim-world-gen check out/study
    ```
@@ -102,7 +102,7 @@ cd ~/agentic-sim-world-gen-ws && claude
 2. **プレビュー**：候補が出たところで、Claudeがブラウザでプレビュー（`http://127.0.0.1:8765/<名前>/preview.html`）を開く。
    開かないときはClaudeに「プレビューを開いて」と頼むか、返答のURLを開く。ページはツールが呼ばれるたびに自動で書き換わる。
    既定のブラウザ以外で開きたいときは`AGENTIC_SIM_WORLD_GEN_BROWSER="chromium --app={url}"`のように指定する。
-3. **check**：ClaudeがUSDを出して（`compose_scene`）、Isaac Simで物理チェックとスクショを撮る（`check_in_isaac`、headlessで約35秒）。
+3. **check**：ClaudeがUSDを出して（`compose_scene`）、Isaac Simで物理チェックとスクショを撮る（`check_in_isaac`、headlessで約32秒）。
    結果はプレビューの「Isaac Simチェック」に出る（周りから撮った24枚をドラッグで回せる）。
 4. **結果を開く**：Isaac Simで`scene.usda`を開く。
 
@@ -114,7 +114,7 @@ cd ~/agentic-sim-world-gen-ws && claude
 
 ### ライブモード（この形だけ）
 
-Isaac Simをpython_server付きで起動しておくと、checkがその画面で行われ、問題の物が選択状態になる。再チェックは約8秒（headlessは毎回約35秒）。
+Isaac Simをpython_server付きで起動しておくと、checkがその画面で行われ、問題の物が選択状態になる。再チェックは約8秒（headlessは毎回約32秒）。
 
 ```bash
 isaacsim isaacsim.exp.full.kit --enable isaacsim.code_editor.python_server   # 127.0.0.1:8226 で待ち受け

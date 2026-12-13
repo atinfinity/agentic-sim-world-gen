@@ -1,14 +1,16 @@
-# Getting Started
+# はじめに
 
 cloneしてからIsaac Simで最初のワールドを開くまで（目安15分。Isaac Simのインストールは除く）。
 
 ## 0. どこで動かすか
 
-Isaac Sim・Claude Code・agentic-sim-world-genは、どちらの形でもGPU機（Ubuntu＋RTX）に入れる。違うのは、GPU機の画面とキーボードで直接操作するか、別のPCからsshで使うか。
+Isaac Sim・Claude Code・agentic-sim-world-genは、どの形でもGPU機（Ubuntu＋RTX）に入れる。違うのは、GPU機の画面とキーボードで直接操作するか、別のPCからsshで使うか、クラウドに借りるか。
 
 ```mermaid
 flowchart LR
-  q1{"Ubuntu＋RTXの<br/>GPU機がある？"} -- "ない" --> nogpu["検索・プレビュー・USDまで<br/>（チェックは無し）"]
+  q1{"Ubuntu＋RTXの<br/>GPU機がある？"} -- "ない" --> q0{"クラウドの<br/>GPUを借りる？"}
+  q0 -- "はい" --> cloud["3. クラウド<br/>手元はsshとブラウザ"]
+  q0 -- "いいえ" --> nogpu["検索・プレビュー・USDまで<br/>（チェックは無し）"]
   q1 -- "ある" --> q2{"どこから<br/>操作する？"}
   q2 -- "GPU機の画面と<br/>キーボードで" --> local["1. 全部手元<br/>ライブ確認もできる"]
   q2 -- "別のPCから<br/>sshで" --> ssh["2. ssh先<br/>手元はsshとブラウザ"]
@@ -18,9 +20,9 @@ flowchart LR
 |---|---|---|---|---|
 | 1. 全部手元 | 手元のUbuntu＋RTX（画面あり） | Isaac Simの画面・プレビュー・ターミナル | 使える | [use-local.md](use-local.md) |
 | 2. ssh先 | LANのUbuntu＋RTXなど（画面は無くてよい） | sshのターミナルと、ブラウザのプレビュー（`ssh -L`） | 使えない（headless） | [use-ssh.md](use-ssh.md) |
-| 3. クラウド | クラウドのGPUインスタンス（画面は無くてよい） | ssh先と同じ | 使えない（headless） | [use-cloud.md](use-cloud.md) |
+| 3. クラウド | クラウドのGPUインスタンス（画面なし） | 2と同じ | 使えない（headless） | [use-cloud.md](use-cloud.md) |
 
-下の節はどの形にも共通の内容（インストール・環境変数・流れ・出力）。
+下の節は3つに共通の内容（インストール・環境変数・流れ・出力）。
 
 ## 1. 必要なもの
 
@@ -62,8 +64,10 @@ source .venv/bin/activate
 | `AGENTIC_SIM_WORLD_GEN_MDL` | `1` | `0`で床・壁・天井の材質にIsaac Sim同梱のMDLを使わない（CC0のPBRか色だけ）。同梱アセットを写さない絵を作る時に`AGENTIC_SIM_WORLD_GEN_SOURCES`から`isaac`を外すのと一緒に使う |
 | `ISAAC_ASSETS_ROOT` | 公開S3 | Isaac Sim同梱アセットをローカル / Nucleusに置いているならそのルート（`Isaac/`の親） |
 | `AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE` | `127.0.0.1:8226` | ライブcheckの接続先（[use-local.md「ライブモード」](use-local.md#ライブモードこの形だけ)） |
-| `AGENTIC_SIM_WORLD_GEN_PREVIEW` | `127.0.0.1:8765` | プレビューのHTTPサーバー。ポートが使用中なら、同じ保存先フォルダで前回使った番号、それも使用中なら次の空き番号を使う（sshのトンネルを張り直さずに済むよう、`~/.cache/agentic-sim-world-gen/preview_ports.json`に覚える） |
+| `AGENTIC_SIM_WORLD_GEN_PREVIEW` | `127.0.0.1:8765` | プレビューのHTTPサーバー（ポートは下の補足） |
 | `AGENTIC_SIM_WORLD_GEN_BROWSER` | `xdg-open` / `open` | プレビューを開くコマンド（例`chromium --app={url}`）。画面の無いシェルでは開かず、URLを返す |
+
+`AGENTIC_SIM_WORLD_GEN_PREVIEW`の補足：ポートが使用中なら、同じ保存先フォルダで前回使った番号、それも使用中なら次の空き番号を使う（sshのトンネルを張り直さずに済むよう、`~/.cache/agentic-sim-world-gen/preview_ports.json`に覚える）。
 
 例（pip版）：
 
@@ -81,9 +85,20 @@ agentic-sim-world-gen workspace ~/agentic-sim-world-gen-ws
 cd ~/agentic-sim-world-gen-ws && claude
 ```
 
-`workspace`は作業フォルダに次のものを作る：`.mcp.json`（agentic-sim-world-genのMCPサーバー）、スキルworld-gen（リポジトリへのリンク）、
-短いCLAUDE.md、会話の圧縮（compaction）の後も返答の言語を保つフックと、途中の1行・最終報告が利用者の言語で書かれたかを確かめるフック。シーンは`~/agentic-sim-world-gen-ws/scenes`にできる。
-`.mcp.json`には`AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=1`が入り、Isaac Simを起動したままにして2回目からのcheck・compare_photoを速くする（compare_photoで約90 → 70秒）。待っている間もGPUメモリを数GB使う（MoGeの単眼の深度の前には自動で止める）。要らなければ`--env AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=0`（`.mcp.json`の値が優先されるので、シェルの環境変数では切れない）。
+`workspace`は作業フォルダに次のものを作る：
+
+- `.mcp.json`（agentic-sim-world-genのMCPサーバー）
+- スキルworld-gen（リポジトリへのリンク）
+- 短いCLAUDE.md
+- 会話の圧縮（compaction）の後も返答の言語を保つフック
+- 途中の1行・最終報告が利用者の言語で書かれたかを確かめるフック
+
+シーンは`~/agentic-sim-world-gen-ws/scenes`にできる。
+
+`.mcp.json`には`AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=1`が入る。Isaac Simを起動したままにして、2回目からのcheck・compare_photoを速くする（compare_photoで約90 → 70秒）。
+
+- 待っている間もGPUメモリを数GB使う（MoGeの単眼の深度の前には自動で止める）。
+- 要らなければ`--env AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=0`。`.mcp.json`の値が優先されるので、シェルの環境変数では切れない。
 
 作業フォルダは**リポジトリの外**に作る（中に作るとエラー）。リポジトリの中で`claude`を起動しても動くが、
 開発用のCLAUDE.mdを毎ターン読むので料金が高く、会話の圧縮も早く起きる。
@@ -103,34 +118,33 @@ cd ~/agentic-sim-world-gen-ws && claude
 
 > 6畳の書斎を作って。机と椅子、壁際に本棚
 
-Claudeは次の順に進める（質問が来たら答える。2–3分、API料金は1回 $1前後）。
-大きく分けると、`create_scene`が叩き台（下の1〜5）までを1回で作って見せ、あなたが「これでいい」と言ったら`finish`が仕上げ（5〜7）を1回で進める：
+Claudeは次の順に進める（2–3分、API料金は1回 $1前後）。手順1では質問せず既定値で進む。質問が来るのは叩き台を見せた後（`check_in_isaac`の`draft`、手順5）。例外は次の3つ（先に聞く）：頼んだ内容が選んだアセットと両立しない（`conflicts`。部屋に入らないなど）とき、場所など`ask_now`に出た項目、先に聞くよう頼んだとき（`ask_first`）。
+大きく分けると、`create_scene`が手順1〜5（USDの出力と叩き台の描画まで）を1回で進めて叩き台を見せ、あなたが「これでいい」と言ったら`finish`が手順6〜7を1回で進める。`finish`は、scene.usdaが今のシーンより古いときだけUSDを出力し直す：
 
 ```mermaid
 flowchart TD
   ask(["頼む"]) --> cs
   subgraph cs["create_scene（1〜5）"]
     direction LR
-    a1["既定を決める"] --> a2["アセット検索"] --> a3["配置・検査"] --> a4["叩き台を描画"]
+    a1["既定を決める"] --> a2["アセット検索"] --> a3["配置・検査"] --> a4["USDを出力<br/>叩き台を描画"]
   end
   cs --> look{"直したい所は？"}
   look -- "ある：言葉で頼む・プレビューで動かす" --> cs
   look -- "これでいい" --> fin
-  subgraph fin["finish（5〜7）"]
+  subgraph fin["finish（6〜7）"]
     direction LR
-    f1["USDを出力"] --> f2["Isaac Simで物理チェック<br/>（倒れた物は直して再チェック）"] --> f3["指示との突き合わせ<br/>ライセンス"]
+    f1["Isaac Simで物理チェック<br/>（倒れた物は直して再チェック）"] --> f2["指示との突き合わせ<br/>ライセンス"]
   end
   fin --> done(["scene.usda・LICENSES.md"])
 ```
 
-
-1. 指示に無いこと（広さ・床・照明など）は既定で決め、先には聞かない（`plan_questions`）
+1. 指示に無いこと（広さ・床・照明など）は既定で決め、先には聞かない（`plan_questions`）。聞くのは叩き台を見せた後（例外は先に聞く3つの場合）
 2. 部屋と家具をSceneSpecにし、英語のクエリ＋類義語でアセットを検索（`create_scene`）。プレビューもここでブラウザに開く
 3. 候補のサムネイルを見て選ぶ（`view_candidates`）。合うものが無ければ近いもので代用し、そう報告する
 4. 関係で配置（壁際・机の前など）。重なり・はみ出しを検査
-5. USDを出力（`compose_scene`）し、物理なしで描画した叩き台を見せて、違う所を聞く（`check_in_isaac`の`draft`）。
-   「最後まで進めて」と頼めば止まらない
-6. Isaac Simで物理チェック＋スクショ（`check_in_isaac`）。倒れた・沈んだ物があれば直して再チェック
+5. USDを出力（`compose_scene`）し、物理なしで描画した叩き台を見せて、ここで違う所を聞く（`check_in_isaac`の`draft`）。
+   「最後まで進めて」と頼めば止まらない（ここまでが`create_scene`）
+6. （ここから`finish`）Isaac Simで物理チェック＋スクショ（`check_in_isaac`）。倒れた・沈んだ物があれば直して再チェック
 7. 指示の項目ごとに満たしたかを確かめ（`check_request`）、使ったアセットのライセンスをまとめる（`license_report` → LICENSES.md）
 
 続けて「本棚を窓の反対側に」「椅子を黒いものに替えて」のように直していける。
@@ -153,12 +167,12 @@ flowchart TD
 |---|---|
 | アセット候補 | 1物体1行：選択中のサムネイル・アセット名・ライセンスのバッジ・代用や配置の問題のバッジ。今作業中の物だけ開く。「要確認のみ」で代用・ライセンス不明・非商用・配置の問題のある物だけに絞れる |
 | 変更履歴 | このシーンで行った操作の一覧（新しい順、最大200件）。ヘッダーの「取り消す」で1つ前の版に、行の「ここに戻す」でその版に戻せる（直近30版まで）。操作ごとに、何がどう変わったか（アセット、位置・向き、部屋の寸法、床・壁・照明、配置の問題の数）を日本語で書く。関係で決まる物（机の前の椅子など）が連動して動いた分も載る。直前の操作の変更内容はページ上部にも出る |
-| 上面図・3Dの叩き台 | 物をドラッグで動かす・候補を選ぶ。ダブルクリックすると、その場所へのメモ（「ここにゴミ箱を置いて」など）をClaudeに書き込める |
+| 配置図・3Dの叩き台 | 物をドラッグで動かす・候補を選ぶ。ダブルクリックすると、その場所へのメモ（「ここにゴミ箱を置いて」など）をClaudeに書き込める |
 | checkの結果 | 「OK」（緑）/「要修正」（赤）のバッジ |
 
-同じフォルダには、候補一覧と上面図が単独のファイルとしてもできる：
+同じフォルダには、候補一覧と配置図が単独のファイルとしてもできる：
 
-| candidates.html（候補一覧、緑枠が選択中） | layout.svg（上から見た配置。矢印が正面） |
+| candidates.html（候補一覧、緑枠が選択中） | layout.svg（配置図。矢印が正面） |
 |---|---|
 | ![candidates](images/gs_candidates.jpg) | ![layout](images/gs_layout.png) |
 
@@ -189,7 +203,7 @@ flowchart LR
 
 ```bash
 agentic-sim-world-gen search "office chair" --limit 5                 # 検索だけ
-agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
+agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # 終わるまで何も表示しない（同じ例で約50秒）
 #   out/study/scene.resolved.json  候補付きのシーン（selected・position を編集できる）
 #   out/study/candidates.html      候補一覧
 #   out/study/layout.svg           配置図
@@ -197,10 +211,12 @@ agentic-sim-world-gen preview out/study/scene.resolved.json            # 編集�
 agentic-sim-world-gen preview out/study --open                         # preview.htmlをブラウザで開き、変更のたびに自動更新（--serveはブラウザを開かずURLだけ）
 agentic-sim-world-gen compose out/study/scene.resolved.json            # -> out/study/scene.usda
 agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # URL参照ではなく、アセットをこのマシンのキャッシュに落として絶対パスで参照する（USDの横にはコピーしない）
-agentic-sim-world-gen check out/study                                  # Isaac Sim headless で物理＋スクショ（約 35 秒）
+agentic-sim-world-gen check out/study                                  # Isaac Sim headless で物理＋スクショ（約32秒）
 agentic-sim-world-gen licenses out/study                               # -> out/study/LICENSES.md
 agentic-sim-world-gen finish out/study                                 # compose（古ければ）・check・指示との突き合わせ・licensesをまとめて（MCPのfinishと同じ）
 ```
+
+約32秒（check）と約50秒（resolve）は、テスト済みのGPU機で`examples/p0_study_room.json`を使った実測。
 
 対話のセッションを開かずに、一連の流れ全体を流す（新しい機械でMCPの流れが動くかの確認）には、リポジトリで`claude -p`を使う。
 
@@ -243,16 +259,18 @@ AGENTIC_SIM_WORLD_GEN_DEPTH_DOWNLOAD=1 agentic-sim-world-gen fit-photos req.json
 
 | 機能 | 例 | 詳しく |
 |---|---|---|
-| 繰り返し配置 | `agentic-sim-world-gen resolve examples/warehouse_racks.json -o out/racks`（ラック列＋通路） | READMEのset_array |
+| 繰り返し配置 | `agentic-sim-world-gen resolve examples/warehouse_racks.json -o out/racks`（ラック列＋通路） | [README](../README.ja.md#claude-codeから使うmcp)のset_array |
 | 屋外 | `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/yard`（道路・歩道・建物・空） | [データの形](architecture.md#2-データの形) |
 | 人が歩いて座る | `agentic-sim-world-gen resolve examples/small_restaurant.json -o out/restaurant`（卓4・椅子10席の飲食店。`actors: true`） | [USDの合成](architecture.md#6-usdの合成)の「人が歩いて座る」 |
-| 店舗などの例 | `agentic-sim-world-gen resolve examples/konbini.json -o out/konbini`。ほかに`supermarket`・`drugstore`・`bakery`・`bookstore`・`apparel_store`・`electronics_store`・`home_center`・`hundred_yen_shop`・`dispensing_pharmacy`・`restaurant`・`washoku`（小上がりの座敷席）・`factory_line`・`datacenter_aisles`・`konbini_site`（道路と駐車場に囲まれた店舗）が`examples/`にあります | [データの形](architecture.md#2-データの形) |
-| BIM（IFC）から間取り | `agentic-sim-world-gen plan examples/plans/konbini_bim.ifc -o out/konbini_plan`（什器15点のコンビニ。`examples/plans/make_konbini_ifc.py`で作れます） | `src/agentic_sim_world_gen/scene/plan.py` |
+| 店舗などの例 | `agentic-sim-world-gen resolve examples/konbini.json -o out/konbini`。ほかの例は下の箇条書き | [データの形](architecture.md#2-データの形) |
+| BIM（IFC）から間取り | `agentic-sim-world-gen plan examples/plans/konbini_bim.ifc -o out/konbini_plan`（什器15点のコンビニ。`examples/plans/make_konbini_ifc.py`で作れる） | `src/agentic_sim_world_gen/scene/plan.py` |
 | 手持ちのUSDフォルダ | `AGENTIC_SIM_WORLD_GEN_SOURCES=+local:/data/usd`、中身の確認は`agentic-sim-world-gen index /data/usd --list` | README「手持ちのUSDフォルダ」 |
 | 床・壁・照明 | `room.floor: "wood_light"`、`room.lighting: "office"`など（「床はフローリング、照明は夜」のように言葉でも可） | [USDの合成](architecture.md#6-usdの合成) |
 | 合成データ | `agentic-sim-world-gen sdg out/study --frames 24 --coco` → RGB・bbox・セグメンテーション・深度 | [Isaac Sim側](architecture.md#7-isaac-sim側) |
 | 足りなかったアセットを多い順に見る | `agentic-sim-world-gen missing`（この機械で作った全シーンの、代用した物・候補が無かった物・見送った小物・無いので外した物・報告だけの物） | [アセット検索](architecture.md#3-アセット検索) |
 | アセットを足した後に、足りなかった物を探し直す | `agentic-sim-world-gen missing --recheck`（今のアセット源で全部の検索語を探し直し、見つかった物を別の欄に移す） | [アセット検索](architecture.md#3-アセット検索) |
+
+店舗などの例（`examples/`）：`supermarket`・`drugstore`・`bakery`・`bookstore`・`apparel_store`・`electronics_store`・`home_center`・`hundred_yen_shop`・`dispensing_pharmacy`・`restaurant`・`washoku`（小上がりの座敷席）・`factory_line`・`datacenter_aisles`・`konbini_site`（道路と駐車場に囲まれた店舗）。
 
 ## 7. 出力
 
@@ -260,7 +278,7 @@ AGENTIC_SIM_WORLD_GEN_DEPTH_DOWNLOAD=1 agentic-sim-world-gen fit-photos req.json
 <scene>/
   scene.resolved.json   シーンの本体（SceneSpec＋候補＋選択＋計算した位置）。これを編集・再利用する
   candidates.html       候補アセット一覧
-  layout.svg            上面の配置図
+  layout.svg            配置図
   scene.usda            Isaac Sim 用ワールド（アセットは URL 参照。色や画面の画像を変えた物と --localize の物は、このマシンのキャッシュの絶対パス参照。部屋のテクスチャは textures/ を相対パス参照）
   check.json / .png     物理チェックの報告とスクショ（.gif は gif=true のとき）
   check_orbit/NN.jpg    周りから撮った画像（プレビューでドラッグして回す）
@@ -306,8 +324,8 @@ USDのcustomData `agentic_sim_world_gen:origin`）。記録する内容は出ど
 |---|---|
 | `Isaac Sim not found` | `ISAACSIM_PATH`（python.shのあるフォルダ）か`ISAACSIM_PYTHON`（pip版のpython）を設定 |
 | `Isaac Sim EULA not accepted`／止まったまま | `export OMNI_KIT_ACCEPT_EULA=YES` |
-| 初回のcheckがとても遅い | アセットのダウンロードとシェーダーのコンパイル。初回は数分、2回目以降は約35秒 |
-| 検索で候補が出ない（SimReady Central） | 検索は同梱の索引（`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`）で通信なしに行うので、通信の失敗ではない。クエリを英語の一般名詞に変える。索引を差し替えているなら`AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX`を確かめる。USDの取得（合成時）が失敗するときはHugging Faceの制限か一時的な不調なので、少し待って再実行 |
+| 初回のcheckがとても遅い | アセットのダウンロードとシェーダーのコンパイル。初回は数分、2回目以降は約32秒 |
+| 検索で候補が出ない（SimReady Central） | 検索は同梱の索引で通信なしに行うので、通信の失敗ではない。クエリを英語の一般名詞に変える。索引を差し替えているなら`AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX`を確かめる。USDの取得（合成時）が失敗するときは、少し待って再実行（Hugging Faceの制限か一時的な不調） |
 | スクショが真っ黒・暗い | 照明プリセット（`room.lighting`）を変えるか`lighting_scale`を上げる。屋外の空はHDRI。GPU / ドライバーがRTX描画に対応しているか確認 |
 | マテリアルが赤い | MDLの読み込み失敗（HFからの読み込みが時々失敗する）。`compose --localize`で回避 |
 | 物が後ろを向いている | アセットの正面の規約違い。`view_fronts`（CLI `agentic-sim-world-gen fronts <scene>`）で確認し、`front_offset_deg`で直す。手持ちのフォルダならagentic-sim-world-gen.jsonの`front` |
