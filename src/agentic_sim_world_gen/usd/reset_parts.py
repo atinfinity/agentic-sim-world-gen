@@ -576,8 +576,8 @@ def merge_paths(stage) -> list[dict[str, Any]]:
 def merge_report(stage) -> dict[str, list[str]]:
     """Which rigid bodies (paths relative to the default prim) merge_paths merged and why others were dropped:
     {"merged": ..., "overlap": box overlaps another body's by over 2 mm, "shear": non-uniform scale with a
-    rotation, "name": a agentic_sim_world_gen_box prim exists}. Bodies left alone for the plain reasons (one collider, no mass,
-    ...) are in none of them."""
+    rotation, "name": an agentic_sim_world_gen_box prim exists}. Bodies left alone for the plain reasons (one collider,
+    no mass, ...) are in none of them."""
     return _merge_scan(stage)[1]
 
 
@@ -588,8 +588,8 @@ def scan_merge(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
 
 def merge_colliders(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
     """For each merge_paths entry under ref_path: physics:collisionEnabled = false on every collider of the body, and
-    a Cube `agentic_sim_world_gen_box` defined directly under the body (size 1, translate + scale only so it stays axis-aligned
-    in the body's frame, purpose guide, CollisionAPI + PhysxCollisionAPI by name so only pxr is needed, contactOffset
+    a Cube `agentic_sim_world_gen_box` defined directly under the body (size 1, translate + scale only so it stays
+    axis-aligned in the body's frame, purpose guide, CollisionAPI + PhysxCollisionAPI by name so only pxr is needed, contactOffset
     0.002 / restOffset 0, the values the measurements used). The visual mesh is not touched: PhysX's
     boundingCube is an oriented box and tilted a pot 48 deg. Sdf in the edit target like box_colliders (the
     Cube is a def: CreatePrimInLayer makes an over), instances holding one opened, the body's own ancestor too
