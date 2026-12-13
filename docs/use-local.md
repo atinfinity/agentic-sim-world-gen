@@ -6,7 +6,7 @@ Isaac Simの3D画面・プレビュー・ターミナルを同じ画面で見ら
 GPU機が別の場所にあり、手元（Macなど）からsshで入るなら[ssh先で使う](use-ssh.md)。3つの形の違いは[Getting Started「0. どこで動かすか」](getting-started.md#0-どこで動かすか)の表。
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph pc["手元のUbuntu（RTX GPU、画面あり）"]
     term["ターミナル<br/>claude（Claude Code）"]
     subgraph mcp["agentic-sim-world-gen-mcp（claudeの子プロセス）"]

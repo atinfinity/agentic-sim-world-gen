@@ -7,7 +7,7 @@ GPU機の前に座って使うなら[全部手元で使う](use-local.md)。
 3つの形の違いは[Getting Started「0. どこで動かすか」](getting-started.md#0-どこで動かすか)の表。
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph local["手元のPC（Macなど）"]
     term["ターミナル<br/>（sshクライアント）"]
     browser["ブラウザ"]

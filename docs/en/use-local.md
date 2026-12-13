@@ -6,7 +6,7 @@ You can see the Isaac Sim 3D view, the preview and the terminal on the same scre
 If the GPU machine is somewhere else and you reach it over ssh from your own computer (a Mac or similar), see [Over ssh](use-ssh.md). The table in [Getting Started "0. Where to run it"](getting-started.md#0-where-to-run-it) compares the three setups.
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph pc["Local Ubuntu (RTX GPU, with display)"]
     term["Terminal<br/>claude (Claude Code)"]
     subgraph mcp["agentic-sim-world-gen-mcp (child process of claude)"]

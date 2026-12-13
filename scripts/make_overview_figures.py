@@ -2,8 +2,8 @@
 
     .venv/bin/python scripts/make_overview_figures.py [out_dir]   # default docs/images; writes English and _ja
 
-- overview_storyboard{,_ja}.jpg: "from the instruction to the world" as five frames, built from the Getting
-  Started example (a 10 m² study): gs_candidates.jpg, gs_layout.png and gs_check.jpg (needs Pillow).
+- overview_storyboard{,_ja}.jpg: "from the instruction to the world" as five frames (2 x 2, then the output
+  files full width), built from the Getting Started example (a 10 m² study): gs_candidates.jpg, gs_layout.png and gs_check.jpg (needs Pillow).
 - check_results{,_ja}.svg: one side-view card per result key of scripts/isaac/check_core.py (unstable, sunk,
   no_collider, static, and exploded / blew_up), before and after the physics settle. Light / dark via CSS.
 
@@ -84,52 +84,72 @@ def storyboard(out: Path, lang: str) -> None:
 
     t_ = TEXT[lang]
 
-    W, M, GAP = 1600, 24, 36
-    TW = (W - 2 * M - 4 * GAP) // 5
+    # Phone-first: the page shrinks the image to ~390 px, so every text must be >= MIN_PX = 9 * W / 390.
+    W, COLS, M, GAP = 1000, 2, 24, 48
+    MIN_PX = 24  # 24 * 390 / 1000 = 9.4 px on a 390 px screen
+    TW = (W - 2 * M - (COLS - 1) * GAP) // COLS
     TH = round(TW * 503 / 620)
-    TOP = 66
-    H = TOP + TH + 96
     ink, sub, line, accent = (31, 35, 40), (87, 96, 106), (208, 215, 222), (47, 111, 208)
+    # the subtitle goes under the title; a long one wraps at a space (or anywhere, for Japanese)
+    sub_lines, cur = [], ""
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    for ch in t_["subtitle"]:
+        if probe.textlength(cur + ch, font=font("regular", MIN_PX)) > W - 2 * M:
+            cut = cur.rfind(" ") + 1 if " " in cur else len(cur)
+            sub_lines.append(cur[:cut].rstrip())
+            cur = cur[cut:]
+        cur += ch
+    sub_lines.append(cur)
+    TOP = 66 + 34 * len(sub_lines) + 20
+    CAP = 104  # caption block under a frame
+    ROW = TH + CAP + 24
+    ROWS = (len(SOURCES) - 1 + COLS - 1) // COLS  # the last frame (output files) goes full width below
+    FILES_H = 68 + 46 * len(OUTPUT_FILES)
+    H = TOP + ROWS * ROW + FILES_H + 100
     im = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(im)
-    d.text((M, 18), t_["title"], font=font("bold", 24), fill=ink)
-    d.text((M + d.textlength(t_["title"], font=font("bold", 24)) + 20, 25), t_["subtitle"], font=font("regular", 16), fill=sub)
+    d.text((M, 16), t_["title"], font=font("bold", 36), fill=ink)
+    for i, t in enumerate(sub_lines):
+        d.text((M, 66 + 34 * i), t, font=font("regular", MIN_PX), fill=sub)
     for k, (src, box, (cap, subcap)) in enumerate(zip(SOURCES, CROPS, t_["captions"])):
-        x = M + k * (TW + GAP)
+        last = k == len(SOURCES) - 1
+        x = M + (k % COLS) * (TW + GAP)
+        y0 = TOP + (k // COLS) * ROW
+        fw, fh = (W - 2 * M, FILES_H) if last else (TW, TH)
         if src:
-            im.paste(cover(Image.open(IMAGES / src).convert("RGB"), box, (TW, TH)), (x, TOP))
-        elif k == 0:
-            d.rounded_rectangle((x, TOP, x + TW, TOP + TH), 10, fill=(246, 248, 250))
-            d.text((x + 16, TOP + 18), t_["you"], font=font("regular", 14), fill=sub)
-            f = font("bold", 21)
-            bw = max(d.textlength(t, font=f) for t in t_["instruction"]) + 32
-            bx0, by0 = x + TW - 14 - bw, TOP + 52
-            by1 = by0 + 24 + 34 * len(t_["instruction"])
-            d.rounded_rectangle((bx0, by0, x + TW - 14, by1), 16, fill=accent)
-            d.polygon([(x + TW - 40, by1), (x + TW - 22, by1), (x + TW - 18, by1 + 16)], fill=accent)
+            im.paste(cover(Image.open(IMAGES / src).convert("RGB"), box, (TW, TH)), (x, y0))
+        elif not last:
+            d.rounded_rectangle((x, y0, x + TW, y0 + TH), 10, fill=(246, 248, 250))
+            d.text((x + 16, y0 + 16), t_["you"], font=font("regular", MIN_PX), fill=sub)
+            f = font("bold", 30)
+            bw = max(d.textlength(t, font=f) for t in t_["instruction"]) + 36
+            bx0, by0 = x + TW - 16 - bw, y0 + 64
+            by1 = by0 + 28 + 44 * len(t_["instruction"])
+            d.rounded_rectangle((bx0, by0, x + TW - 16, by1), 18, fill=accent)
+            d.polygon([(x + TW - 46, by1), (x + TW - 24, by1), (x + TW - 20, by1 + 18)], fill=accent)
             for i, t in enumerate(t_["instruction"]):
-                d.text((bx0 + 16, by0 + 12 + 34 * i), t, font=f, fill="white")
+                d.text((bx0 + 18, by0 + 14 + 44 * i), t, font=f, fill="white")
             for i, t in enumerate(t_["defaults"]):
-                d.text((x + 16, by1 + 34 + 22 * i), t, font=font("regular", 14), fill=sub)
+                d.text((x + 16, by1 + 34 + 32 * i), t, font=font("regular", MIN_PX), fill=sub)
         else:
-            d.rounded_rectangle((x, TOP, x + TW, TOP + TH), 10, fill=(22, 27, 34))
-            d.text((x + 16, TOP + 16), f"scenes/{SCENE}/", font=font("mono", 16), fill=(139, 148, 158))
+            d.rounded_rectangle((x, y0, x + fw, y0 + fh), 10, fill=(22, 27, 34))
+            d.text((x + 20, y0 + 14), f"scenes/{SCENE}/", font=font("mono", MIN_PX), fill=(139, 148, 158))
             for i, ((name, main), what) in enumerate(zip(OUTPUT_FILES, t_["files"])):
-                y = TOP + 50 + i * 44
-                d.text((x + 24, y), name, font=font("mono", 17 if main else 14),
+                y = y0 + 58 + i * 46
+                d.text((x + 28, y), name, font=font("mono", 28 if main else MIN_PX),
                        fill=(121, 192, 255) if main else (139, 148, 158))
-                d.text((x + 24, y + (21 if main else 18)), what, font=font("regular", 13), fill=(201, 209, 217))
-        d.rectangle((x, TOP, x + TW - 1, TOP + TH - 1), outline=line)
+                d.text((x + 380, y), what, font=font("regular", MIN_PX), fill=(201, 209, 217))
+        d.rectangle((x, y0, x + fw - 1, y0 + fh - 1), outline=line)
         # caption: number in a circle, title, sub
-        cy = TOP + TH + 30
-        d.ellipse((x, cy - 15, x + 30, cy + 15), fill=accent)
+        cy = y0 + fh + 30
+        d.ellipse((x, cy - 18, x + 36, cy + 18), fill=accent)
         num = str(k + 1)
-        fn = font("bold", 18)
-        d.text((x + 15 - d.textlength(num, font=fn) / 2, cy - 12), num, font=fn, fill="white")
-        d.text((x + 40, cy - 13), cap, font=font("bold", 19), fill=ink)
-        d.text((x + 40, cy + 15), subcap, font=font("regular", 15), fill=sub)
-        if k < 4:  # arrow to the next frame
-            ax, ay = x + TW + 8, TOP + TH // 2
+        fn = font("bold", MIN_PX)
+        d.text((x + 18 - d.textlength(num, font=fn) / 2, cy - 15), num, font=fn, fill="white")
+        d.text((x + 48, cy - 16), cap, font=font("bold", 30), fill=ink)
+        d.text((x + 48, cy + 22), subcap, font=font("regular", MIN_PX), fill=sub)
+        if k % COLS < COLS - 1 and not last:  # arrow to the next frame in the row
+            ax, ay = x + TW + 8, y0 + TH // 2
             d.polygon([(ax, ay - 14), (ax + GAP - 16, ay), (ax, ay + 14)], fill=(140, 149, 159))
     im.save(out, quality=85, optimize=True, progressive=True)
 

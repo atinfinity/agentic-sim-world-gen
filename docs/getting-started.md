@@ -7,7 +7,7 @@ cloneしてからIsaac Simで最初のワールドを開くまで（目安15分�
 Isaac Sim・Claude Code・agentic-sim-world-genは、どの形でもGPU機（Ubuntu＋RTX）に入れる。違うのは、GPU機の画面とキーボードで直接操作するか、別のPCからsshで使うか、クラウドに借りるか。
 
 ```mermaid
-flowchart LR
+flowchart TD
   q1{"Ubuntu＋RTXの<br/>GPU機がある？"} -- "ない" --> q0{"クラウドの<br/>GPUを借りる？"}
   q0 -- "はい" --> cloud["3. クラウド<br/>手元はsshとブラウザ"]
   q0 -- "いいえ" --> nogpu["検索・プレビュー・USDまで<br/>（チェックは無し）"]
@@ -118,7 +118,7 @@ cd ~/agentic-sim-world-gen-ws && claude
 
 > 6畳の書斎を作って。机と椅子、壁際に本棚
 
-Claudeは次の順に進める（2–3分、API料金は1回 $1前後）。手順1では質問せず既定値で進む。質問が来るのは叩き台を見せた後（`check_in_isaac`の`draft`、手順5）。例外は次の3つ（先に聞く）：頼んだ内容が選んだアセットと両立しない（`conflicts`。部屋に入らないなど）とき、場所など`ask_now`に出た項目、先に聞くよう頼んだとき（`ask_first`）。
+Claudeは次の順に進める（2–3分、API料金は1回 $1前後）。質問が来るのは叩き台を見せた後（`check_in_isaac`の`draft`、手順5）。例外は次の3つ（先に聞く）：頼んだ内容が選んだアセットと両立しない（`conflicts`。部屋に入らないなど）とき、場所など`ask_now`に出た項目、先に聞くよう頼んだとき（`ask_first`）。
 大きく分けると、`create_scene`が手順1〜5（USDの出力と叩き台の描画まで）を1回で進めて叩き台を見せ、あなたが「これでいい」と言ったら`finish`が手順6〜7を1回で進める。`finish`は、scene.usdaが今のシーンより古いときだけUSDを出力し直す：
 
 ```mermaid
@@ -138,7 +138,7 @@ flowchart TD
   fin --> done(["scene.usda・LICENSES.md"])
 ```
 
-1. 指示に無いこと（広さ・床・照明など）は既定で決め、先には聞かない（`plan_questions`）。聞くのは叩き台を見せた後（例外は先に聞く3つの場合）
+1. 指示に無いこと（広さ・床・照明など）は既定で決め、先には聞かない（`plan_questions`）。質問は叩き台を見せた後（例外は上の3つ）
 2. 部屋と家具をSceneSpecにし、英語のクエリ＋類義語でアセットを検索（`create_scene`）。プレビューもここでブラウザに開く
 3. 候補のサムネイルを見て選ぶ（`view_candidates`）。合うものが無ければ近いもので代用し、そう報告する
 4. 関係で配置（壁際・机の前など）。重なり・はみ出しを検査
@@ -193,7 +193,7 @@ ssh先でのプレビューの開き方（`ssh -L`）は[use-ssh.md](use-ssh.md#
 Claude Codeを使わず、SceneSpec（JSON）を自分で書いても同じ処理を呼べる。コマンドと、できるファイル：
 
 ```mermaid
-flowchart LR
+flowchart TD
   spec["SceneSpec<br/>examples/*.json"] -- "resolve" --> r["scene.resolved.json<br/>candidates.html<br/>layout.svg"]
   r -- "compose" --> u["scene.usda"]
   u -- "check" --> c["check.json・check.png<br/>check_orbit/"]

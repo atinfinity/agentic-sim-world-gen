@@ -7,7 +7,7 @@ From `git clone` to opening your first world in Isaac Sim (about 15 minutes, not
 In all three setups, Isaac Sim, Claude Code and agentic-sim-world-gen are installed on the GPU machine (Ubuntu + RTX). The difference is whether you work on the GPU machine's own screen and keyboard, over ssh from another PC, or on a GPU instance you rent in the cloud.
 
 ```mermaid
-flowchart LR
+flowchart TD
   q1{"An Ubuntu + RTX<br/>GPU machine?"} -- "No" --> q0{"Rent a<br/>cloud GPU?"}
   q0 -- "Yes" --> cloud["3. In the cloud<br/>ssh and a browser locally"]
   q0 -- "No" --> nogpu["Search, preview, USD only<br/>(no check)"]
@@ -120,7 +120,7 @@ On first start, approve the `agentic-sim-world-gen` MCP server in `.mcp.json` (t
 
 Japanese works too, e.g. 「6畳の書斎を作って。机と椅子、壁際に本棚」 (the same request).
 
-Claude goes through these steps (2–3 minutes, about $1 in API cost per run). In step 1 it does not ask questions and goes with defaults. Questions come after it shows the draft (`draft` of `check_in_isaac`, step 5). There are three exceptions, where it asks first: the request does not fit the chosen assets (`conflicts`, for example it will not fit in the room), an item listed in `ask_now` such as the location, and when you asked it to ask first (`ask_first`).
+Claude goes through these steps (2–3 minutes, about $1 in API cost per run). Questions come after it shows the draft (`draft` of `check_in_isaac`, step 5). There are three exceptions, where it asks first: the request does not fit the chosen assets (`conflicts`, for example it will not fit in the room), an item listed in `ask_now` such as the location, and when you asked it to ask first (`ask_first`).
 In short: `create_scene` runs steps 1–5 (writing the USD and rendering the draft) in one call and shows the draft. Once you say it is fine, `finish` runs steps 6–7 in one call. `finish` writes the USD again only if scene.usda is older than the current scene:
 
 ```mermaid
@@ -140,7 +140,7 @@ flowchart TD
   fin --> done(["scene.usda, LICENSES.md"])
 ```
 
-1. It fills in anything not in the request (size, floor, lighting, etc.) with defaults and does not ask first (`plan_questions`). It asks after showing the draft (the three exceptions above ask first)
+1. It fills in anything not in the request (size, floor, lighting, etc.) with defaults and does not ask first (`plan_questions`). It asks after showing the draft (the exceptions are the three above)
 2. Turns the room and furniture into a SceneSpec and searches assets with English queries plus synonyms (`create_scene`). The preview opens in the browser here
 3. Looks at the candidate thumbnails and picks one (`view_candidates`). If nothing fits, it substitutes something close and tells you
 4. Places objects by relation (against the wall, in front of the desk, etc.). Checks for overlaps and objects outside the room
@@ -206,7 +206,7 @@ How to open the preview over ssh (`ssh -L`) is in [use-ssh.md](use-ssh.md#3-your
 You can call the same processing without Claude Code by writing the SceneSpec (JSON) yourself. The commands and the files they write:
 
 ```mermaid
-flowchart LR
+flowchart TD
   spec["SceneSpec<br/>examples/*.json"] -- "resolve" --> r["scene.resolved.json<br/>candidates.html<br/>layout.svg"]
   r -- "compose" --> u["scene.usda"]
   u -- "check" --> c["check.json, check.png<br/>check_orbit/"]

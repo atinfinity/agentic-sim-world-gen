@@ -6,7 +6,7 @@ The shape is the same as [Over ssh](use-ssh.md); the differences are preparing t
 If you sit at the GPU machine, see [Everything on one machine](use-local.md).
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph local["Your computer"]
     term["Terminal<br/>(ssh client)"]
     browser["Browser"]
