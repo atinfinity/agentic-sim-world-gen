@@ -30,6 +30,7 @@ body:
     id: version
     attributes:
       label: agentic-sim-world-gen version or commit
+      description: Output of `agentic-sim-world-gen --version`, or the commit hash.
     validations:
       required: true
   - type: input

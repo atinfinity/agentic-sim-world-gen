@@ -75,11 +75,11 @@ Below, replace `<gpu-host>` with the host you ssh to the GPU machine with (`user
    cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen workspace ~/agentic-sim-world-gen-ws
    ```
 
-4. Check it over ssh from your computer. `resolve` prints nothing until it finishes (for the time, see [Getting Started "5. The same from the CLI"](getting-started.md#5-the-same-from-the-cli)).
+4. Check it over ssh from your computer. `resolve` shows progress as [1/3] to [3/3] (for the time, see [Getting Started "5. The same from the CLI"](getting-started.md#5-the-same-from-the-cli)).
    If `out/study/check.png` is created, both headless rendering and the environment variables in non-interactive shells work.
 
    ```bash
-   ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study \
+   ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen resolve examples/study_room.json -o out/study \
      && .venv/bin/agentic-sim-world-gen compose out/study/scene.resolved.json && .venv/bin/agentic-sim-world-gen check out/study'
    ```
 

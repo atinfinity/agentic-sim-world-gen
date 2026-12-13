@@ -122,7 +122,7 @@ source .venv/bin/activate
 3. 動かす：
 
 ```bash
-agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # 検索 → candidates.html・layout.svg
+agentic-sim-world-gen resolve examples/study_room.json -o out/study   # 検索 → candidates.html・layout.svg
 agentic-sim-world-gen compose out/study/scene.resolved.json              # -> out/study/scene.usda
 agentic-sim-world-gen check out/study                                    # Isaac Sim で物理チェック＋スクショ（Ubuntu）
 ```
@@ -254,6 +254,7 @@ python_serverは任意のコードを実行するので、127.0.0.1以外で待�
 | | [docs/use-local.md](docs/use-local.md) | 全部手元：画面のあるUbuntu＋RTXの1台で使う（ライブモードも） |
 | | [docs/use-ssh.md](docs/use-ssh.md) | ssh先：GPU機はLANのUbuntu、手元のMacなどからsshとブラウザで使う |
 | | [docs/use-cloud.md](docs/use-cloud.md) | クラウド：画面のないGPUインスタンスに、手元からsshとブラウザで使う |
+| | [docs/cli.md](docs/cli.md) | CLIリファレンス：全サブコマンドと引数（parserから自動生成） |
 | 仕組みを知りたい人 | [docs/architecture.md](docs/architecture.md) | 全体の流れ・データの形・検索・レイアウト・検証・USD・Isaac Sim・対話・写真からの推定を図で |
 | 開発する人 | [docs/contributing.md](docs/contributing.md) | 開発に参加する：セットアップ・テスト・どこに何があるか・プルリクエスト・プロジェクトページ・GitHub Actions |
 | | [CLAUDE.md](CLAUDE.md) | このリポジトリで開発するエージェント向けの前提・規約・環境変数 |

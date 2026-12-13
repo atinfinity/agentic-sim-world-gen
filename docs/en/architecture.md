@@ -432,24 +432,24 @@ Related files
 
 ## 6. Composing the USD
 
-```mermaid
-flowchart TD
-    world["/World<br/>defaultPrim, Z-up, metersPerUnit=1"] --> phys["PhysicsScene"]
-    world --> lights["Lights"]
-    world --> room["Room"]
-    world --> objects["Objects"]
-    world --> cams["Cameras/id<br/>same viewpoint as photos"]
-    room --> floor["Floor, ZoneFloors/id"]
-    room --> walls["Wall_S / Wall_N / Wall_W / Wall_E<br/>Part_NN if there are openings"]
-    room --> ceil["Ceiling"]
-    room --> doors["Doors/id<br/>automatic doors"]
-    room --> parts["Columns, Levels, Stairs, Railings<br/>FloorAreas, CeilingFeatures"]
-    room --> looks["Looks<br/>Floor, Wall, Ceiling, SDG"]
-    objects --> obj["Objects/id<br/>Xform: placement xformOps + customData"]
-    obj --> asset["Asset<br/>asset reference + variant PhysX=Enabled"]
-    obj --> col["Collider<br/>only for assets without physics"]
-    objects --> grp["Objects/id<br/>array / fill group"]
-    grp --> unit["id_r0c0 etc.<br/>each with an Asset"]
+```text
+/World  defaultPrim, Z-up, metersPerUnit=1
+├─ PhysicsScene
+├─ Lights
+├─ Room
+│  ├─ Floor, ZoneFloors/id
+│  ├─ Wall_S / Wall_N / Wall_W / Wall_E  Part_NN if there are openings
+│  ├─ Ceiling
+│  ├─ Doors/id  automatic doors
+│  ├─ Columns, Levels, Stairs, Railings  FloorAreas, CeilingFeatures
+│  └─ Looks  Floor, Wall, Ceiling, SDG
+├─ Objects
+│  ├─ Objects/id  Xform: placement xformOps + customData
+│  │  ├─ Asset  asset reference + variant PhysX=Enabled
+│  │  └─ Collider  only for assets without physics
+│  └─ Objects/id  array / fill group
+│     └─ id_r0c0 etc.  each with an Asset
+└─ Cameras/id  same viewpoint as photos
 ```
 
 ### Coordinate convention
@@ -645,32 +645,58 @@ Related files
 sequenceDiagram
     actor U as User
     participant C as Claude (skill)
-    participant W as agentic-sim-world-gen MCP
+    participant W as agentic-sim-world-gen<br/>MCP
     participant P as Preview
+
+    U->>C: 6畳の書斎を作って<br/>(make a 10 m² study)
+    C->>W: plan_questions
+    W-->>C: High-impact items and defaults<br/>(ask_now only if<br/>the place is unknown)
+    C->>W: get_preferences
+    C->>W: create_scene (purpose,<br/>windows, preview, draft 3D)
+    W->>P: Write and open preview.html<br/>(updated on every save)
+```
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Claude (skill)
+    participant W as agentic-sim-world-gen<br/>MCP
     participant I as Isaac Sim
 
-    U->>C: 6畳の書斎を作って (make a 10 m² study)
-    C->>W: plan_questions
-    W-->>C: High-impact items and defaults (ask_now only if the place is unknown)
-    C->>W: get_preferences
-    C->>W: create_scene (purpose, windows, preview, draft 3D)
-    W->>P: Write and open preview.html (updated on every save)
-    W->>I: Capture without physics (draft 3D)
-    C->>W: view_candidates (dubious candidates in one sheet) / select_asset
-    C->>W: propose_layouts (when the arrangement is a choice)
-    C->>W: set_assumptions (only guesses not visible in the layout, server records the rest)
-    C->>W: After fixes, finish(draft=true) (recapture the draft)
-    C->>U: Show the draft and guesses, "tell me what is wrong"
-    U->>P: Drag to move, swap candidates, "wrong" on assumptions, notes, mood
-    P->>W: POST api/edit (move / select / feedback / note / mood / choose_layout)
+    W->>I: Capture without physics<br/>(draft 3D)
+    C->>W: view_candidates<br/>(dubious candidates in one sheet)<br/>/ select_asset
+    C->>W: propose_layouts<br/>(when the arrangement is a choice)
+    C->>W: set_assumptions<br/>(only guesses not visible in the layout,<br/>server records the rest)
+    C->>W: After fixes, finish(draft=true)<br/>(recapture the draft)
+    C->>U: Show the draft and guesses,<br/>"tell me what is wrong"
+```
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Claude (skill)
+    participant W as agentic-sim-world-gen<br/>MCP
+    participant P as Preview
+
+    U->>P: Drag to move, swap candidates,<br/>"wrong" on assumptions, notes, mood
+    P->>W: POST api/edit (move / select /<br/>feedback / note / mood /<br/>choose_layout)
     U->>C: Looks good
-    C->>W: get_scene (read preview_edits, assumption_feedback, notes)
+    C->>W: get_scene (read preview_edits,<br/>assumption_feedback, notes)
+```
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Claude (skill)
+    participant W as agentic-sim-world-gen<br/>MCP
+    participant I as Isaac Sim
+
     C->>W: finish
-    W->>I: Write USD, physics settle + capture
-    I-->>W: check.json, check.png, check_orbit
-    W-->>C: check, request match, licenses (stopped if problems)
-    C->>W: If problems, fix and finish again
-    C->>U: Report the request match table, USD and licenses
+    W->>I: Write USD,<br/>physics settle + capture
+    I-->>W: check.json, check.png,<br/>check_orbit
+    W-->>C: check, request match, licenses<br/>(stopped if problems)
+    C->>W: If problems,<br/>fix and finish again
+    C->>U: Report the request match table,<br/>USD and licenses
 ```
 
 The skill (SKILL.md) sets this procedure for Claude.

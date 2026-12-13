@@ -78,12 +78,12 @@ Claudeはスクショ・比較画像・候補のサムネイルをMCPの画像�
 
    ```bash
    source .venv/bin/activate
-   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
+   agentic-sim-world-gen resolve examples/study_room.json -o out/study
    agentic-sim-world-gen compose out/study/scene.resolved.json
    agentic-sim-world-gen check out/study
    ```
 
-   resolveは終わるまで何も表示しない（所要時間の目安は[Getting Started「5. CLIで同じことをする」](getting-started.md#5-cliで同じことをする)）。
+   resolveは進み具合を[1/3]〜[3/3]で表示する（所要時間の目安は[Getting Started「5. CLIで同じことをする」](getting-started.md#5-cliで同じことをする)）。
    初回はアセットのダウンロードとシェーダーのコンパイルで数分かかる。
 
 ## 3. 使う

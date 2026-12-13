@@ -106,5 +106,5 @@
 </g>
 <line x1="40.0" y1="448.40000000000003" x2="160.0" y2="448.40000000000003" stroke="#000" stroke-width="2"/>
 <text x="166.0" y="452.40000000000003">1 m</text>
-<text x="505.6" y="452.40000000000003" text-anchor="end">p0_study_room — 3.64×2.73 m</text>
+<text x="505.6" y="452.40000000000003" text-anchor="end">study_room — 3.64×2.73 m</text>
 </svg>

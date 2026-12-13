@@ -1,7 +1,7 @@
 """Command line entry point (P0). P1 exposes the same functions as MCP tools.
 
   agentic-sim-world-gen search "office chair" [--limit 8] [--max-h 1.0]
-  agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study      # search + previews
+  agentic-sim-world-gen resolve examples/study_room.json -o out/study      # search + previews
   agentic-sim-world-gen preview out/study/scene.resolved.json                 # re-render previews after edits
   agentic-sim-world-gen compose out/study/scene.resolved.json [--localize]    # write scene.usda
   agentic-sim-world-gen check out/study                                       # Isaac Sim headless check (Ubuntu)
@@ -23,7 +23,7 @@ import sys
 import threading
 from pathlib import Path
 
-from agentic_sim_world_gen import service
+from agentic_sim_world_gen import __version__, service
 from agentic_sim_world_gen.scene.spec import SceneSpec
 
 
@@ -123,7 +123,10 @@ def cmd_missing(a: argparse.Namespace) -> int:
 
 def cmd_resolve(a: argparse.Namespace) -> int:
     spec = SceneSpec.load(a.spec)
-    st = service.create_scene(spec, a.out, a.candidates, preferences=not a.no_preferences)
+    from agentic_sim_world_gen import progress
+
+    with progress.enabled():  # to stderr; stdout stays the status below
+        st = service.create_scene(spec, a.out, a.candidates, preferences=not a.no_preferences)
     _print_status(st)
     for p in st.get("preferences_applied") or []:
         print(f"  * preference {p['item']} ({p['target']}{', ' + p['object'] if p.get('object') else ''}): {p['value']}")
@@ -379,8 +382,9 @@ def cmd_workspace(a: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="agentic-sim-world-gen")
+    ap.add_argument("--version", action="version", version=f"agentic-sim-world-gen {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     ws = sub.add_parser("workspace", help="a folder to make worlds in: MCP server + skill, without the repo's CLAUDE.md")
@@ -583,7 +587,11 @@ def main(argv: list[str] | None = None) -> int:
     pl.add_argument("--wall-layers", help='DXF wall layers, comma separated; patterns allowed ("E-B-CORE,E-B-SHEL*")')
     pl.set_defaults(fn=cmd_plan)
 
-    a = ap.parse_args(argv)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = build_parser().parse_args(argv)
     return a.fn(a)
 
 

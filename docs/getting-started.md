@@ -190,7 +190,7 @@ ssh先でのプレビューの開き方（`ssh -L`）は[use-ssh.md](use-ssh.md#
 
 ## 5. CLIで同じことをする
 
-Claude Codeを使わず、SceneSpec（JSON）を自分で書いても同じ処理を呼べる。コマンドと、できるファイル：
+Claude Codeを使わず、SceneSpec（JSON）を自分で書いても同じ処理を呼べる。コマンドと、できるファイル（全サブコマンドと引数は[cli.md](cli.md)）：
 
 ```mermaid
 flowchart TD
@@ -203,7 +203,7 @@ flowchart TD
 
 ```bash
 agentic-sim-world-gen search "office chair" --limit 5                 # 検索だけ
-agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # 終わるまで何も表示しない（同じ例で約50秒）
+agentic-sim-world-gen resolve examples/study_room.json -o out/study   # 進み具合を[1/3]〜[3/3]で表示する（同じ例で約50秒）
 #   out/study/scene.resolved.json  候補付きのシーン（selected・position を編集できる）
 #   out/study/candidates.html      候補一覧
 #   out/study/layout.svg           配置図
@@ -216,7 +216,7 @@ agentic-sim-world-gen licenses out/study                               # -> out/
 agentic-sim-world-gen finish out/study                                 # compose（古ければ）・check・指示との突き合わせ・licensesをまとめて（MCPのfinishと同じ）
 ```
 
-約32秒（check）と約50秒（resolve）は、テスト済みのGPU機で`examples/p0_study_room.json`を使った実測。
+約32秒（check）と約50秒（resolve）は、テスト済みのGPU機で`examples/study_room.json`を使った実測。
 
 対話のセッションを開かずに、一連の流れ全体を流す（新しい機械でMCPの流れが動くかの確認）には、リポジトリで`claude -p`を使う。
 
@@ -338,6 +338,7 @@ USDのcustomData `agentic_sim_world_gen:origin`）。記録する内容は出ど
 使う：
 
 - [use-local.md](use-local.md)・[use-ssh.md](use-ssh.md)・[use-cloud.md](use-cloud.md)：全部手元／ssh先／クラウドでの手順
+- [cli.md](cli.md)：CLIの全サブコマンドと引数（parserから自動生成）
 - [tools.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/tools.md)：全MCPツールと引数
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md)：Claudeの対話手順・家具の標準サイズ・和英クエリ例
 

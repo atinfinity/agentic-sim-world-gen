@@ -79,12 +79,12 @@ Claude receives screenshots, comparison images and candidate thumbnails as MCP i
 
    ```bash
    source .venv/bin/activate
-   agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
+   agentic-sim-world-gen resolve examples/study_room.json -o out/study
    agentic-sim-world-gen compose out/study/scene.resolved.json
    agentic-sim-world-gen check out/study
    ```
 
-   `resolve` prints nothing until it finishes (for the time, see [Getting Started "5. The same from the CLI"](getting-started.md#5-the-same-from-the-cli)).
+   `resolve` shows progress as [1/3] to [3/3] (for the time, see [Getting Started "5. The same from the CLI"](getting-started.md#5-the-same-from-the-cli)).
    The first run takes a few minutes for asset downloads and shader compilation.
 
 ## 3. Using it

@@ -1,0 +1,344 @@
+# CLI reference
+
+Generated file: do not edit it. Change the help strings in `src/agentic_sim_world_gen/cli.py`, then run
+`python scripts/make_cli_reference.py`.
+
+Options of every run:
+
+- `--version` — show program's version number and exit
+
+## agentic-sim-world-gen workspace
+
+a folder to make worlds in: MCP server + skill, without the repo's CLAUDE.md
+
+```
+agentic-sim-world-gen workspace folder [--out OUT] [--env KEY=VALUE] [--copy-skill] [--allow-tools] [--model MODEL] [--force]
+```
+
+- `folder`
+- `--out OUT` — where scenes go (AGENTIC_SIM_WORLD_GEN_OUT; default <folder>/scenes)
+- `--env KEY=VALUE` — more variables for the MCP server
+- `--copy-skill` — copy the skill instead of linking it
+- `--allow-tools` — run the agentic-sim-world-gen tools without permission prompts
+- `--model MODEL` — the model Claude Code uses in this folder (settings.json; e.g. sonnet)
+- `--force` — replace files that differ
+
+## agentic-sim-world-gen reply-language
+
+the reminder of the user's language for the workspace's hook after a compaction
+
+```
+agentic-sim-world-gen reply-language [--out OUT] [--compact]
+```
+
+- `--out OUT` — where the scenes are (default AGENTIC_SIM_WORLD_GEN_OUT)
+- `--compact` — the instruction for the summary instead (PreCompact hook)
+
+## agentic-sim-world-gen search
+
+search SimReady Central
+
+```
+agentic-sim-world-gen search query [--limit LIMIT] [--max-w MAX_W] [--max-d MAX_D] [--max-h MAX_H]
+```
+
+- `query`
+- `--limit LIMIT` (default: `8`)
+- `--max-w MAX_W`
+- `--max-d MAX_D`
+- `--max-h MAX_H`
+
+## agentic-sim-world-gen questions
+
+the 2-3 questions worth asking for a request (per place)
+
+```
+agentic-sim-world-gen questions request [--place PLACE] [--known [KNOWN ...]] [--limit LIMIT] [--ask-first] [--purpose PURPOSE] [--json]
+```
+
+- `request`
+- `--place PLACE`
+- `--known [KNOWN ...]`
+- `--limit LIMIT` (default: `3`)
+- `--ask-first` — ask before building (default: draft first)
+- `--purpose PURPOSE` — the purpose the user answered (asks the robot's size for amr / manipulation)
+- `--json`
+
+## agentic-sim-world-gen kinds
+
+does the catalog have these kinds of object (kind table)
+
+```
+agentic-sim-world-gen kinds queries [queries ...]
+```
+
+- `queries [queries ...]`
+
+## agentic-sim-world-gen missing
+
+what the asset sources did not have, over every scene made here, most wanted first
+
+```
+agentic-sim-world-gen missing [--top TOP] [--why {not_in_catalog,substitute,none,decor,window,removed,noted}] [--recheck] [--json]
+```
+
+- `--top TOP` — only the first N queries
+- `--why {not_in_catalog,substitute,none,decor,window,removed,noted}` — only this kind
+- `--recheck` — search every query again with the sources of now (after adding assets)
+- `--json`
+
+## agentic-sim-world-gen resolve
+
+search assets for a scene spec and write previews
+
+```
+agentic-sim-world-gen resolve spec [-o OUT] [--candidates CANDIDATES] [--no-preferences]
+```
+
+- `spec`
+- `-o, --out OUT`
+- `--candidates CANDIDATES` (default: `6`)
+- `--no-preferences` — do not apply the remembered preferences
+
+## agentic-sim-world-gen prefs
+
+remembered preferences (* = used as a default)
+
+```
+agentic-sim-world-gen prefs [--place PLACE] [--forget ITEM] [--target TARGET]
+```
+
+- `--place PLACE` — only the room items of this place
+- `--forget ITEM` — forget this item (lighting, floor, walls, gap, aisle, ...; all)
+- `--target TARGET` — with --forget: only this target (place:home, chair, office chair)
+
+## agentic-sim-world-gen preview
+
+re-render previews (preview.html, candidates.html, layout.svg)
+
+```
+agentic-sim-world-gen preview resolved [--open] [--serve]
+```
+
+- `resolved`
+- `--open` — serve preview.html on local HTTP and open it in the browser
+- `--serve` — serve it without opening a browser (prints the URL)
+
+## agentic-sim-world-gen compose
+
+write USD from scene.resolved.json
+
+```
+agentic-sim-world-gen compose resolved [-o OUT] [--localize]
+```
+
+- `resolved`
+- `-o, --out OUT`
+- `--localize` — download assets and reference local copies (this machine's cache, absolute paths: not portable to another machine)
+
+## agentic-sim-world-gen check
+
+open scene.usda in Isaac Sim headless and run physics
+
+```
+agentic-sim-world-gen check scene [--steps STEPS] [--gif] [--orbit ORBIT] [--live] [--draft] [--force]
+```
+
+- `scene` — scene directory
+- `--steps STEPS` (default: `240`)
+- `--gif` — also record the settle as check.gif (needs ffmpeg)
+- `--orbit ORBIT` — shoot the settled room from N directions (check_orbit/, drag to rotate on the preview); 0 = skip (default: `24`)
+- `--live` — run in the Isaac Sim already open (python_server on 127.0.0.1:8226, AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE); headless if none
+- `--draft` — no physics: only the pictures of the room as laid out (a first draft)
+- `--force` — open it even when it draws more faces than the budget
+
+## agentic-sim-world-gen fronts
+
+render objects from their assumed front in Isaac Sim (front_views.png; no fill items)
+
+```
+agentic-sim-world-gen fronts scene [--around] [--ids IDS [IDS ...]] [--fill]
+```
+
+- `scene` — scene directory
+- `--around` — 4 sides per object
+- `--ids IDS [IDS ...]` — only these object ids (an array / fill group, or group/item)
+- `--fill` — also the fill items (products on shelves; slow)
+
+## agentic-sim-world-gen photo
+
+render the view of an input photo in Isaac Sim, side by side with it
+
+```
+agentic-sim-world-gen photo scene [--input INPUT]
+```
+
+- `scene` — scene directory
+- `--input INPUT` — input id (default: the first with a camera)
+
+## agentic-sim-world-gen place-photos
+
+put furniture where the photos show it (photo_fit.json's located feet)
+
+```
+agentic-sim-world-gen place-photos scene [objects ...] [--dry-run] [--outlines OUTLINES] [--json]
+```
+
+- `scene` — scene directory (with photo_fit.json from fit-photos --out <scene>)
+- `[objects ...]` — only these object ids
+- `--dry-run` — only report
+- `--outlines OUTLINES` — JSON file: [{object, photo, box: [u0, v0, u1, v1]}], a rectangle around each object in a photo; the pose is then refined in the photos
+- `--json` — print the whole result
+
+## agentic-sim-world-gen variants
+
+variations of a scene (other assets, positions, finishes, sizes) in <scene>/variants/
+
+```
+agentic-sim-world-gen variants scene [-n COUNT] [--seed SEED] [--vary VARY] [--size-jitter SIZE_JITTER] [--no-compose] [--json]
+```
+
+- `scene` — scene directory
+- `-n, --count COUNT` (default: `4`)
+- `--seed SEED` (default: `0`)
+- `--vary VARY` — comma-separated: assets,layout,materials,size (default all)
+- `--size-jitter SIZE_JITTER` — room size ± this fraction (default: `0.1`)
+- `--no-compose` — no scene.usda
+- `--json`
+
+## agentic-sim-world-gen nav-map
+
+navigation map for a robot (Nav2 map.pgm + map.yaml) and where it reaches
+
+```
+agentic-sim-world-gen nav-map scene [--radius RADIUS] [--height HEIGHT] [--min-height MIN_HEIGHT] [--resolution RESOLUTION] [--start START] [--isaac] [--json]
+```
+
+- `scene` — scene directory
+- `--radius RADIUS` — robot radius [m] (default: `0.3`)
+- `--height HEIGHT` — robot height [m] (default: `1.2`)
+- `--min-height MIN_HEIGHT` — ignore objects lower than this [m] (default: `0.05`)
+- `--resolution RESOLUTION` — cell size [m] (default: `0.05`)
+- `--start START` — x,y where the robot starts (default: the doors)
+- `--isaac` — also map the colliders in Isaac Sim
+- `--json` — print the whole result
+
+## agentic-sim-world-gen measure-photo
+
+room and aisle widths as the photo's camera sees them
+
+```
+agentic-sim-world-gen measure-photo scene [--input INPUT] [--pair PAIR] [--known KNOWN] [--count COUNT] [--ref REF] [--aisle-pair AISLE_PAIR]
+```
+
+- `scene` — scene directory
+- `--input INPUT` — input id (default: the first with a camera)
+- `--pair PAIR` — u1,v1,u2,v2[,z]: two floor pixels in the photo (repeatable)
+- `--known KNOWN` — pair:meters[:from], a width counted off the photo for --pair number `pair` (0-based), e.g. 0:2.7:3 shelf units (repeatable)
+- `--count COUNT` — pair:kind:count[:size_m], things of known size counted across --pair number `pair`, e.g. 0:floor_tile:8:0.3 or 0:shelf_unit:2.5 (repeatable)
+- `--ref REF` — kind:u1,v1,u2,v2[:count[:size_m]], a thing of known size in the photo (its two ends on the floor; shelf_unit / door / floor_tile / basket / cart / pallet), e.g. shelf_unit:820,900,1010,900 (repeatable)
+- `--aisle-pair AISLE_PAIR` — the --pair (0-based) that spans an aisle: the layout aims at its width
+
+## agentic-sim-world-gen sdg
+
+synthetic data with Replicator (RGB, boxes, segmentation, depth)
+
+```
+agentic-sim-world-gen sdg scene [--config CONFIG] [--frames FRAMES] [--seed SEED] [--resolution RESOLUTION] [--coco] [--kitti] [--room-colors] [--dry-run]
+```
+
+- `scene` — scene directory
+- `--config CONFIG` — SdgSpec JSON (replaces the saved settings)
+- `--frames FRAMES`
+- `--seed SEED`
+- `--resolution RESOLUTION` — WxH, e.g. 1280x720
+- `--coco` — also write a COCO dataset
+- `--kitti` — also write a KITTI dataset
+- `--room-colors` — randomize floor/wall colors
+- `--dry-run` — only plan the camera poses (no Isaac Sim)
+
+## agentic-sim-world-gen taste
+
+flag chosen assets whose look clashes with the rest (needs the taste extra)
+
+```
+agentic-sim-world-gen taste scene [--json]
+```
+
+- `scene` — scene directory
+- `--json` — print the full report
+
+## agentic-sim-world-gen finish
+
+USD if behind, the Isaac Sim check, the request items again, the licenses
+
+```
+agentic-sim-world-gen finish scene [--draft] [--steps STEPS] [--gif] [--orbit ORBIT] [--force]
+```
+
+- `scene` — scene directory
+- `--draft` — only the USD and pictures without physics
+- `--steps STEPS` (default: `240`)
+- `--gif`
+- `--orbit ORBIT` (default: `24`)
+- `--force` — open a scene over the draw budget anyway
+
+## agentic-sim-world-gen auto-fix
+
+turn the automatic fixes on / off for a scene (on applies them now)
+
+```
+agentic-sim-world-gen auto-fix scene {on,off}
+```
+
+- `scene` — scene directory
+- `{on,off}`
+
+## agentic-sim-world-gen licenses
+
+write LICENSES.md (attribution) for the selected assets
+
+```
+agentic-sim-world-gen licenses scene
+```
+
+- `scene` — scene directory
+
+## agentic-sim-world-gen index
+
+index a folder of third-party USD assets (cached; incremental)
+
+```
+agentic-sim-world-gen index folder [--rebuild] [--list]
+```
+
+- `folder`
+- `--rebuild` — ignore the cache
+- `--list` — print every asset
+
+## agentic-sim-world-gen fit-photos
+
+room size, openings and cameras from landmarks picked in several photos
+
+```
+agentic-sim-world-gen fit-photos file [-o OUT] [--depth] [--apply]
+```
+
+- `file` — request JSON (photos, openings, points, locate; see agentic_sim_world_gen.photo_fit)
+- `-o, --out OUT` — folder for photo_fit.json
+- `--depth` — fill depth at the pixels from <photo stem>.depth.npz (MoGe-2 in AGENTIC_SIM_WORLD_GEN_DEPTH_PYTHON; photos need `image`)
+- `--apply, --no-apply` — write the room and cameras into the scene in --out (default: when --out is a scene folder)
+
+## agentic-sim-world-gen plan
+
+import a floor plan (.json/.dxf/.ifc) and preview it
+
+```
+agentic-sim-world-gen plan file [-o OUT] [--units {m,cm,mm}] [--storey STOREY] [--wall-layers WALL_LAYERS]
+```
+
+- `file`
+- `-o, --out OUT` — output folder for plan.json / plan.svg
+- `--units {m,cm,mm}` — DXF without $INSUNITS
+- `--storey STOREY` — IFC storey name
+- `--wall-layers WALL_LAYERS` — DXF wall layers, comma separated; patterns allowed ("E-B-CORE,E-B-SHEL*")
