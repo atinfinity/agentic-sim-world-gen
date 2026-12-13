@@ -113,7 +113,7 @@ The order is the language, `issues`, `open_hints`, new hints, then the rest (`us
 Of the hints that get read past, windows onto nothing and the photo comparison stop `finish` (`stopped`), and what the report needs (the usability count and kinds, substitutes, skipped small items, windows / curtains with no asset, furniture the photos could not locate) is listed in `finish`'s `report_must_include`.
 
 Related files
-- [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py): operations shared by the CLI and MCP (`create_scene`, `start_scene`, `_save`, `compose_scene`, `check_in_isaac`, `finish`, etc.)
+- [src/agentic_sim_world_gen/service/](https://github.com/atinfinity/agentic-sim-world-gen/tree/main/src/agentic_sim_world_gen/service): operations shared by the CLI and MCP. A package: the shared parts are in `__init__.py` (`_save`, `compose_scene`, etc.), the rest in `mutate.py` (`create_scene`, `start_scene`, `finish`, etc.), `isaac.py` (`check_in_isaac`, etc.), `edits.py`, `fixes.py`, `photos.py` and `read.py`
 - [src/agentic_sim_world_gen/mcp_server.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/mcp_server.py): MCP server (the tools only call service functions)
 - [src/agentic_sim_world_gen/cli.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/cli.py): CLI (`agentic-sim-world-gen ...`)
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md): the procedure Claude follows
@@ -273,7 +273,7 @@ flowchart TD
    All searches in one call (`create_scene`, `add_objects`) are sent up front in parallel (`service._searching`). SimReady Central is read from a shipped index (built from NVIDIA's official SimReady repository, Apache-2.0, pinned to a commit), so it needs no network and no search cache.
    The rows have no face count (`polygons` is null). They have `usd_bytes` instead: the total size of the USD files in the package (the `size` of the HF tree API; no mesh is downloaded). When a row has no `polygons` but has `usd_bytes`, the loader estimates the faces from `usd_bytes` using `BYTES_PER_FACE` and `BYTES_PER_FACE_USDA`, and marks the row with `raw["polygons_from"]="usd_bytes"`.
    The stocking and drawing limits (`_light_stock`, `draw_load`) use this estimate, so they catch heavy scanned assets (a racket of about 2.1 M faces, a football of about 1.5 M). A product written in the spec also starts from a candidate of 100 k faces or fewer. Rows without `usd_bytes` still count as `UNKNOWN_FACES` (5000).
-   See also: the basis of the two rates is in the comment in [simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py). Why moving heavy assets down the list (`heavy_faces`) still uses only measured face counts, and what happens to scenes saved earlier, is in the comment on `heavy_faces` in `service.py`.
+   See also: the basis of the two rates is in the comment in [simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py). Why moving heavy assets down the list (`heavy_faces`) still uses only measured face counts, and what happens to scenes saved earlier, is in the comment on `heavy_faces` in `service/__init__.py`.
 2. **Size**: objects outside `min_size` / `max_size` (footprint long side, short side, height) are dropped (`fits`). This does not depend on the asset's direction.
 
    ![fits: the same desk fits at 0° and at 90°, and fails on height](../images/arch_size_fits.svg)
@@ -310,7 +310,7 @@ Related files
 - [src/agentic_sim_world_gen/assets/rerank.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rerank.py): `rerank`, `score`, `noun_last`
 - [src/agentic_sim_world_gen/assets/cards.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/cards.py): per-asset cards (`of`, `physics_issue`, `brief`). Data is in `src/agentic_sim_world_gen/data/asset_cards.jsonl.gz`; rebuild with `scripts/build_asset_cards.py`
 - [src/agentic_sim_world_gen/assets/domain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/domain.py): `off_place`
-- [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py): `get_provider`, `_find_candidates`, `_wrong_picture`, `research_object`
+- [src/agentic_sim_world_gen/service/__init__.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service/__init__.py): `get_provider`, `_find_candidates`, `_wrong_picture`; [src/agentic_sim_world_gen/service/edits.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service/edits.py): `research_object`
 
 ## 4. Layout
 
@@ -635,7 +635,7 @@ Related files
 - [front_views.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/front_views.py)
 - [nav_map.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/nav_map.py)
 - [worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/worker.py)
-- [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py): `check_in_isaac`, `live_exec`, `summarize_report`, `generate_data`
+- [src/agentic_sim_world_gen/service/isaac.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service/isaac.py): `check_in_isaac`, `live_exec`, `summarize_report`, `generate_data`
 - [src/agentic_sim_world_gen/isaac_worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/isaac_worker.py): `run` (hands jobs to an Isaac Sim that keeps running)
 - [src/agentic_sim_world_gen/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/sdg.py), [scripts/isaac/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/sdg.py)
 

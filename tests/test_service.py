@@ -159,7 +159,7 @@ def test_mcp_tools(fake, tmp_path, monkeypatch):
 
     monkeypatch.setenv("ISAACSIM_PATH", str(tmp_path / "nope"))  # create_scene goes on to a draft look
     monkeypatch.delenv("ISAACSIM_PYTHON", raising=False)
-    monkeypatch.setattr(service, "live_available", lambda timeout_s=0.5: False)
+    monkeypatch.setattr(service.isaac, "live_available", lambda timeout_s=0.5: False)
 
     async def run():
         tools = {t.name: t for t in await mcp.list_tools()}
@@ -571,7 +571,7 @@ def test_reply_starts_over_in_a_new_server_process(fake, tmp_path, monkeypatch):
     r = service.reply(service.move_object(d, "chair", position=[1.2, 1.4]), "chair")
     assert r["open_hints"]["window_view_hint"].startswith("window_view")
     assert len(r["open_hints"]["window_view_hint"]) <= service.REPLY_GIST
-    monkeypatch.setattr(service, "_PROCESS", "another")
+    monkeypatch.setattr(service.read, "_PROCESS", "another")
     r = service.reply(service.move_object(d, "chair", position=[1.3, 1.4]), "chair")
     assert "window_view_hint" in r and "open_hints" not in r
 

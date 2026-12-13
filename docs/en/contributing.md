@@ -44,7 +44,7 @@ If you change an MCP tool's signature or docstring, regenerate the reference:
 | Missing assets | `src/agentic_sim_world_gen/missing.py` |
 | Synthetic data | `src/agentic_sim_world_gen/sdg.py`, `scripts/isaac/sdg.py` |
 | The Isaac Sim check | `scripts/isaac/check_scene.py` |
-| CLI and MCP tools (the same operations) | `src/agentic_sim_world_gen/service.py`, `src/agentic_sim_world_gen/mcp_server.py` |
+| CLI and MCP tools (the same operations) | `src/agentic_sim_world_gen/service/`, `src/agentic_sim_world_gen/mcp_server.py` |
 | Claude's conversation steps | `.claude/skills/world-gen/` |
 
 `agentic-sim-world-gen check` runs `scripts/isaac/check_scene.py` with Isaac Sim's python. To call it directly:

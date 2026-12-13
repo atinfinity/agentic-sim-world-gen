@@ -35,7 +35,7 @@ def _renderer(monkeypatch, changed, box=None, fail=None):
             return type("P", (), {"returncode": 1, "stdout": "", "stderr": "crash"})(), {}
         open(args[args.index("--compare") + 1], "wb").write(b"png")
         return type("P", (), {"returncode": 0})(), {}
-    monkeypatch.setattr(service, "_run_isaac", run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", run)
 
 
 def test_only_changed_rows_come_back(tmp_path, monkeypatch):

@@ -43,7 +43,7 @@ MCPツールの引数やdocstringを変えたら、一覧を作り直す：`uv r
 | 足りなかったアセット | `src/agentic_sim_world_gen/missing.py` |
 | 合成データ | `src/agentic_sim_world_gen/sdg.py`・`scripts/isaac/sdg.py` |
 | Isaac Simのチェック | `scripts/isaac/check_scene.py` |
-| CLIとMCPツール（同じ操作） | `src/agentic_sim_world_gen/service.py`・`src/agentic_sim_world_gen/mcp_server.py` |
+| CLIとMCPツール（同じ操作） | `src/agentic_sim_world_gen/service/`・`src/agentic_sim_world_gen/mcp_server.py` |
 | Claudeの対話の手順 | `.claude/skills/world-gen/` |
 
 `agentic-sim-world-gen check`はIsaac Simのpythonで`scripts/isaac/check_scene.py`を動かしている。直接呼ぶなら：

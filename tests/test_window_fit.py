@@ -6,7 +6,7 @@ import pytest
 from test_layout import CATALOG, fake, objs, rec  # noqa: F401  (fixture: fake asset search)
 
 from agentic_sim_world_gen import service
-from agentic_sim_world_gen.scene.spec import ObjectSpec
+from agentic_sim_world_gen.scene.spec import Layout, ObjectSpec
 
 # windows and curtains: front -Y, width along x, origin at the bottom center (as local window assets)
 CATALOG.update({
@@ -243,7 +243,7 @@ def test_bad_save_leaves_the_scene_as_it_was(tmp_path):
     scene(tmp_path, [{"id": "b", "query": "roller blind", "covers": "win"}])
     before = (d / "scene.resolved.json").read_text()
     s = service.load(d)
-    s.obj("b").layout = service.Layout(against_wall="north")  # set past the validator, as an edit could
+    s.obj("b").layout = Layout(against_wall="north")  # set past the validator, as an edit could
     with pytest.raises(ValueError, match="covers places the object itself"):
         service._save(s, d, "壊す")
     assert (d / "scene.resolved.json").read_text() == before

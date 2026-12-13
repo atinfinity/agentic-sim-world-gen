@@ -114,7 +114,7 @@ flowchart TD
 アセットの無い窓・カーテン、写真で位置の分からない家具）は`finish`の`report_must_include`に挙げます。
 
 関係するファイル
-- [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py)：CLIとMCP共通の操作（`create_scene`・`start_scene`・`_save`・`compose_scene`・`check_in_isaac`・`finish`など）
+- [src/agentic_sim_world_gen/service/](https://github.com/atinfinity/agentic-sim-world-gen/tree/main/src/agentic_sim_world_gen/service)：CLIとMCP共通の操作。パッケージで、共有の部分は`__init__.py`（`_save`・`compose_scene`など）、ほかは`mutate.py`（`create_scene`・`start_scene`・`finish`など）、`isaac.py`（`check_in_isaac`など）、`edits.py`・`fixes.py`・`photos.py`・`read.py`に分かれています
 - [src/agentic_sim_world_gen/mcp_server.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/mcp_server.py)：MCPサーバー（ツールはserviceの関数を呼ぶだけ）
 - [src/agentic_sim_world_gen/cli.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/cli.py)：CLI（`agentic-sim-world-gen ...`）
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md)：Claudeが従う手順
@@ -274,7 +274,7 @@ flowchart TD
    1回の呼び出し（`create_scene`・`add_objects`）で要る検索は先にまとめて並列に投げます（`service._searching`）。SimReady Centralは同梱の索引（NVIDIA公式のSimReadyリポジトリから作った、Apache-2.0、コミット固定）を読むので、通信も検索結果のキャッシュも要りません。
    索引の行には面数が無く（`polygons`はnull）、パッケージ内のUSDの合計バイト`usd_bytes`があります（HFのtree APIの`size`。メッシュはダウンロードしません）。読み込むとき`polygons`がnullなら、`usd_bytes`を`BYTES_PER_FACE`・`BYTES_PER_FACE_USDA`で割って面数の見積もりにし、`raw["polygons_from"]="usd_bytes"`を付けます。
    見積もりは陳列・描画の上限（`_light_stock`・`draw_load`）が使います。スキャンの重い物（ラケット約210万面、フットボール約150万面）にも効き、specに書いた商品も、最初から10万面以下の候補で始まります。`usd_bytes`の無い行は`UNKNOWN_FACES`（5000）のままです。
-   関連：係数の根拠は[simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py)のコメント、重い物の順位下げ（`heavy_faces`）が実測の面数だけを見る理由と保存済みシーンの扱いは`service.py`の`heavy_faces`のコメントにあります。
+   関連：係数の根拠は[simready_central.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/simready_central.py)のコメント、重い物の順位下げ（`heavy_faces`）が実測の面数だけを見る理由と保存済みシーンの扱いは`service/__init__.py`の`heavy_faces`のコメントにあります。
 2. **サイズ**：`min_size` / `max_size`（footprintの長辺・短辺・高さ）から外れる物を落とします（`fits`）。アセットの向きには依りません。
 
    ![fits：同じ机は0°でも90°でも合い、高さで外れる](images/arch_size_fits_ja.svg)
@@ -312,7 +312,7 @@ flowchart TD
 - [src/agentic_sim_world_gen/assets/rerank.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rerank.py)：`rerank`・`score`・`noun_last`
 - [src/agentic_sim_world_gen/assets/cards.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/cards.py)：アセットごとのカード（`of`・`physics_issue`・`brief`）。データは`src/agentic_sim_world_gen/data/asset_cards.jsonl.gz`、作り直しは`scripts/build_asset_cards.py`
 - [src/agentic_sim_world_gen/assets/domain.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/domain.py)：`off_place`
-- [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py)：`get_provider`・`_find_candidates`・`_wrong_picture`・`research_object`
+- [src/agentic_sim_world_gen/service/__init__.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service/__init__.py)：`get_provider`・`_find_candidates`・`_wrong_picture`、[src/agentic_sim_world_gen/service/edits.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service/edits.py)：`research_object`
 
 ## 4. レイアウト
 
@@ -625,7 +625,7 @@ flowchart TD
 - [front_views.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/front_views.py)
 - [nav_map.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/nav_map.py)
 - [worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/worker.py)
-- [src/agentic_sim_world_gen/service.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service.py)：`check_in_isaac`・`live_exec`・`summarize_report`・`generate_data`
+- [src/agentic_sim_world_gen/service/isaac.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/service/isaac.py)：`check_in_isaac`・`live_exec`・`summarize_report`・`generate_data`
 - [src/agentic_sim_world_gen/isaac_worker.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/isaac_worker.py)：`run`（起動したままのIsaac Simに仕事を渡す）
 - [src/agentic_sim_world_gen/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/sdg.py)・[scripts/isaac/sdg.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/scripts/isaac/sdg.py)
 

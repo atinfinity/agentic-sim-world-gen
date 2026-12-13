@@ -147,7 +147,7 @@ def headless(monkeypatch):
             json.dump({"objects": {}, "unstable": []}, f)
         return subprocess.CompletedProcess(args, 0, "", ""), {}
 
-    monkeypatch.setattr(service, "_run_isaac", run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", run)
     return calls
 
 
@@ -197,7 +197,7 @@ def test_check_result_is_short_for_many_bodies(tmp_path, monkeypatch):
                                          "static": static}))
         return subprocess.CompletedProcess(args, 0, "", ""), {}
 
-    monkeypatch.setattr(service, "_run_isaac", run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", run)
     r = service.check_in_isaac(d)
     rep = r["report"]
     assert len(json.dumps(r, ensure_ascii=False)) < 5000
@@ -226,7 +226,7 @@ def test_check_result_drops_hull_paths_and_orbit_cameras(tmp_path, monkeypatch):
                       "azimuth_deg": [15.0 * i for i in range(24)], "cameras": cams}}))
         return subprocess.CompletedProcess(args, 0, "", ""), {}
 
-    monkeypatch.setattr(service, "_run_isaac", run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", run)
     r = service.check_in_isaac(d)
     rep = r["report"]
     assert len(json.dumps(r, ensure_ascii=False)) < 3000
@@ -260,7 +260,7 @@ def test_check_result_names_boxes_that_dropped_onto_a_lower_collider(tmp_path, m
             "objects": objs, "unstable": unstable, "sunk": [], "no_collider": [], "static": []}))
         return subprocess.CompletedProcess(args, 0, "", ""), {}
 
-    monkeypatch.setattr(service, "_run_isaac", run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", run)
     rep = service.check_in_isaac(d)["report"]
     assert rep["dropped"] == {"boxes": {"count": 10, "m": 0.042}}
     assert "collider" in rep["dropped_hint"]
