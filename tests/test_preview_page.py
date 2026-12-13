@@ -134,7 +134,7 @@ def test_running_check_stays_on_the_page(scene, monkeypatch):
         seen.append((scene / page.PAGE).read_text())
         return {"ok": True, "mode": "headless", "report": {"objects": {}}}
 
-    monkeypatch.setattr(service, "_check_in_isaac", fake_check)
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", fake_check)
     service.check_in_isaac(scene)
     assert "Isaac Sim でチェック中" in seen[0] and "LICENSES.md" in seen[0]
     html = (scene / page.PAGE).read_text()
@@ -169,7 +169,7 @@ def test_check_passes_orbit_to_isaac(scene, monkeypatch):
         calls.append(args)
         return None, {"ok": False, "error": "no isaac"}
 
-    monkeypatch.setattr(service, "_run_isaac", fake_run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", fake_run)
     service.check_in_isaac(scene, orbit=12)
     assert calls[0][-4:] == ["--orbit-dir", str((scene / service.ORBIT_DIR).resolve()), "--orbit-frames", "12"]
     assert not (scene / service.ORBIT_DIR).exists()  # stale frames are gone before the run
@@ -189,7 +189,7 @@ def test_draft_check(scene, monkeypatch):
         (scene / "check.png").write_bytes(b"png")
         return type("P", (), {"returncode": 0})(), {}
 
-    monkeypatch.setattr(service, "_run_isaac", fake_run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", fake_run)
     r = service.check_in_isaac(scene, draft=True, gif=True)
     assert calls[0][calls[0].index("--steps") + 1] == "0" and "--gif" not in calls[0]
     assert r["ok"] and "without draft" in r["next"]
@@ -307,7 +307,7 @@ def test_check_result_stands_out(scene, monkeypatch):
         (scene / "check.json").write_text(json.dumps(fake["report"]))
         return fake
 
-    monkeypatch.setattr(service, "_check_in_isaac", run)
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", run)
     service.check_in_isaac(scene)
     h = state(scene)["history"][-1]
     assert h["level"] == "bad" and h["text"] == "チェックで問題 2 件（headless）：物理で動いた 机・chair", h

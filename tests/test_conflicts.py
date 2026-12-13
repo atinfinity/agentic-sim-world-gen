@@ -26,7 +26,7 @@ def fake(tmp_path, monkeypatch):
     service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: CATALOG.get(q, [])})())
     monkeypatch.setenv("ISAACSIM_PATH", str(tmp_path / "nope"))
     monkeypatch.delenv("ISAACSIM_PYTHON", raising=False)
-    monkeypatch.setattr(service, "live_available", lambda timeout_s=0.5: False)
+    monkeypatch.setattr(service.isaac, "live_available", lambda timeout_s=0.5: False)
     yield
     service.set_provider(None)
 

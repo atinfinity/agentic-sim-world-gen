@@ -271,7 +271,7 @@ def test_compare_is_tracked(fake, tmp_path, monkeypatch):  # noqa: F811
         open(args[args.index("--compare") + 1], "wb").write(b"png")
         return type("P", (), {"returncode": 0})(), {}
 
-    monkeypatch.setattr(service, "_run_isaac", fake_run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", fake_run)
     r = service.compare_photo(d)
     assert r["ok"] and r["round"] == 1 and "fix them all" in r["hint"]
     assert service.compare_photo(d)["round"] == 1  # the same scene again is not a new round
@@ -324,7 +324,7 @@ def test_a_scene_named_by_a_relative_path_reaches_isaac_sim_absolute(fake, tmp_p
         open(args[args.index("--compare") + 1], "wb").write(b"png")
         return type("P", (), {"returncode": 0})(), {}
 
-    monkeypatch.setattr(service, "_run_isaac", fake_run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", fake_run)
     monkeypatch.chdir(tmp_path)
     assert service.compare_photo("s")["ok"]
     usd, jobs = Path(seen[0][0]), Path(seen[0][seen[0].index("--jobs") + 1])

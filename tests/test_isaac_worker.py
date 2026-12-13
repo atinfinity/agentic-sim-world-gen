@@ -98,7 +98,7 @@ def test_recycled_after_n_jobs(worker, monkeypatch):
 def test_run_isaac_uses_it(worker, monkeypatch):
     from agentic_sim_world_gen import service
 
-    monkeypatch.setattr(service, "isaac_python", lambda: PY)
+    monkeypatch.setattr(service.isaac, "isaac_python", lambda: PY)
     proc, err = service._run_isaac(CHECK.resolve(), ["a.usda"], 10)
     assert err == {} and proc.returncode == 0 and "check_scene.py a.usda" in proc.stdout
     assert service._isaac_mode()["isaac"]["mode"] == "worker"

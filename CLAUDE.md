@@ -9,7 +9,7 @@
 
 ## 方針
 
-- 形態は MCP サーバー＋スキル（Claude Code 用）。CLI も同じ処理（`service.py`）を呼ぶ。
+- 形態は MCP サーバー＋スキル（Claude Code 用）。CLI も同じ処理（`service/`）を呼ぶ。
 - 用途はロボットシム・デジタルツイン・デモ・合成データ生成。シーンは屋内・倉庫・工場・データセンター・屋外。
 - 入力は自然言語・写真・間取り図（JSON / DXF / IFC / 画像）。
 - 該当アセットが無い → 近いもので代用し、報告する（3D の生成はしない）。
@@ -26,7 +26,7 @@
   → プレビュー(1)(2) → USD 合成(pxr) → 静的チェック → Isaac Sim チェック(物理 settle + スクショ) → 修正ループ
 ```
 
-- `src/agentic_sim_world_gen/service.py`：CLI と MCP 共通の操作（シーン = scene.resolved.json のあるディレクトリ）
+- `src/agentic_sim_world_gen/service/`（パッケージ）：CLI と MCP 共通の操作（シーン = scene.resolved.json のあるディレクトリ）
 - `src/agentic_sim_world_gen/mcp_server.py`：MCP サーバー（mcp SDK 2.x の `MCPServer`。1.x の FastMCP ではない）。`.mcp.json` で登録
 - `src/agentic_sim_world_gen/scene/spec.py`：SceneSpec / ResolvedScene（全入力が収束する中間形式）
 - `src/agentic_sim_world_gen/assets/providers/`：`AssetProvider` プロトコル。`simready_central.py`（同梱の索引 `src/agentic_sim_world_gen/data/simready_central.jsonl.gz` のオフライン検索。公式 SimReady リポジトリから `scripts/build_simready_index.py` で作る。Apache-2.0、コミット固定、メタデータと URL のみ。作り直しは HF_TOKEN 任意、匿名だと約 50 分）、

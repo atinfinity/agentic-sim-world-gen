@@ -44,14 +44,14 @@ def test_check_shows_the_estimate_and_remembers_good_runs(tmp_path, cache, monke
         seen["html"] = (d / "preview.html").read_text()
         return {"ok": True, "mode": "headless", "report": {"objects": {}}}
 
-    monkeypatch.setattr(service, "_check_in_isaac", run)
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", run)
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER", "0")
     service.check_in_isaac(d, draft=True)
     assert "class='muted eta'" in seen["html"] and "data-expect='42'" in seen["html"]
     assert "class='muted eta'" not in (d / "preview.html").read_text()  # done: no clock
     assert len(json.loads((cache / "durations.json").read_text())["check:draft:orbit:headless"]) == 2
 
-    monkeypatch.setattr(service, "_check_in_isaac", lambda *a: {"ok": False, "error": "x"})
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", lambda *a: {"ok": False, "error": "x"})
     service.check_in_isaac(d, draft=True)  # a failed run is not remembered
     assert len(json.loads((cache / "durations.json").read_text())["check:draft:orbit:headless"]) == 2
     assert not service._running and not service._running_eta
@@ -67,8 +67,8 @@ def test_a_live_call_that_ran_headless_is_remembered_as_headless(tmp_path, cache
     d = make(tmp_path, SHELF, openings=DOOR)
     (d / "scene.usda").write_text("#usda 1.0\n")
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER", "0")
-    monkeypatch.setattr(service, "live_available", lambda: True)
-    monkeypatch.setattr(service, "_check_in_isaac",
+    monkeypatch.setattr(service.isaac, "live_available", lambda: True)
+    monkeypatch.setattr(service.isaac, "_check_in_isaac",
                         lambda *a: {"ok": True, "mode": "headless", "report": {"objects": {}}})
     service.check_in_isaac(d, live=True, orbit=0)
     keys = json.loads((cache / "durations.json").read_text())
@@ -92,9 +92,9 @@ def test_an_earlier_worker_run_does_not_count_for_this_one(tmp_path, cache, monk
     d = make(tmp_path, SHELF, openings=DOOR)
     (d / "scene.usda").write_text("#usda 1.0\n")
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER", "0")
-    monkeypatch.setattr(service, "live_available", lambda: True)
+    monkeypatch.setattr(service.isaac, "live_available", lambda: True)
     monkeypatch.setattr(isaac_worker, "last", {"mode": "worker", "start_s": 1e6})
-    monkeypatch.setattr(service, "_check_in_isaac",
+    monkeypatch.setattr(service.isaac, "_check_in_isaac",
                         lambda *a: {"ok": True, "mode": "live", "report": {"objects": {}}})
     service.check_in_isaac(d, live=True, orbit=0)
     assert list(json.loads((cache / "durations.json").read_text())) == ["check:full:live"]
@@ -104,7 +104,7 @@ def test_a_run_after_the_worker_failed_is_not_remembered(tmp_path, cache, monkey
     d = make(tmp_path, SHELF, openings=DOOR)
     (d / "scene.usda").write_text("#usda 1.0\n")
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER", "0")
-    monkeypatch.setattr(service, "_check_in_isaac",
+    monkeypatch.setattr(service.isaac, "_check_in_isaac",
                         lambda *a: {"ok": True, "report": {"objects": {}},
                                     "isaac": {"mode": "one-shot", "why": "check_scene.py took more than 900 s"}})
     service.check_in_isaac(d, orbit=0)

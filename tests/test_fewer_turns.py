@@ -22,7 +22,7 @@ def fake(tmp_path, monkeypatch):
     service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: CATALOG.get(q, [])})())
     monkeypatch.setenv("ISAACSIM_PATH", str(tmp_path / "nope"))
     monkeypatch.delenv("ISAACSIM_PYTHON", raising=False)
-    monkeypatch.setattr(service, "live_available", lambda timeout_s=0.5: False)
+    monkeypatch.setattr(service.isaac, "live_available", lambda timeout_s=0.5: False)
     yield
     service.set_provider(None)
 
@@ -42,8 +42,8 @@ def isaac(monkeypatch, verdicts):
         return {"ok": True, "verdict": "draft" if draft else v, "mode": "headless", "screenshot": str(d / "check.png"),
                 **({"next": "NOT passed: 1 bodies moved"} if v == "needs_fix" else {})}
 
-    monkeypatch.setattr(service, "isaac_python", lambda: "python")
-    monkeypatch.setattr(service, "check_in_isaac", check)
+    monkeypatch.setattr(service.isaac, "isaac_python", lambda: "python")
+    monkeypatch.setattr(service.isaac, "check_in_isaac", check)
     return calls
 
 
@@ -93,7 +93,7 @@ def test_no_draft_while_the_layout_has_issues_and_none_without_isaac(tmp_path):
 def test_windows_are_filled(tmp_path, monkeypatch):
     monkeypatch.setitem(CATALOG, "window", [rec("window_a", "window", 1.6, 0.1, 1.1)])
     seen = {}
-    monkeypatch.setattr(service, "fill_windows", lambda d, *a, **k: seen.setdefault("st", {"added": ["win_w1"]}))
+    monkeypatch.setattr(service.edits, "fill_windows", lambda d, *a, **k: seen.setdefault("st", {"added": ["win_w1"]}))
     spec = {**SPEC, "room": {**SPEC["room"], "openings": [{"id": "w1", "kind": "window", "wall": "south", "offset": 1.0,
                                                            "width": 1.6, "height": 1.1, "sill": 0.9}]}}
     st = service.start_scene(spec, tmp_path / "w", skip=["draft", "preview"])
@@ -178,7 +178,7 @@ def test_candidate_sheets(tmp_path, monkeypatch):
 
     auto = service.candidate_sheets(d)  # nothing named: the doubtful ones
     assert [i["object"] for i, _ in auto] == ["chair"]
-    monkeypatch.setattr(service, "SHEET_OBJECTS", 0)
+    monkeypatch.setattr(service.read, "SHEET_OBJECTS", 0)
     assert service.candidate_sheets(d, limit=0)[0][0]["objects"] == []
     with pytest.raises(KeyError, match="nope"):
         service.candidate_sheets(d, ["nope"])
@@ -260,14 +260,14 @@ def test_finish_does_not_wait_for_a_compare_that_cannot_run(tmp_path, monkeypatc
     d, _p = _photo_scene(tmp_path)
     service.compose_scene(d)
     # the user's Isaac Sim is open (live) but there is no python.sh / pip python: compare_photo cannot render
-    monkeypatch.setattr(service, "live_available", lambda timeout_s=0.5: True)
-    monkeypatch.setattr(service, "check_in_isaac", lambda *a, **k: {"ok": True, "verdict": "passed", "mode": "live"})
+    monkeypatch.setattr(service.isaac, "live_available", lambda timeout_s=0.5: True)
+    monkeypatch.setattr(service.isaac, "check_in_isaac", lambda *a, **k: {"ok": True, "verdict": "passed", "mode": "live"})
     assert service.isaac_python() is None and service.finish(d).get("stopped") != "compare"
-    monkeypatch.setattr(service, "live_available", lambda timeout_s=0.5: False)
+    monkeypatch.setattr(service.isaac, "live_available", lambda timeout_s=0.5: False)
     isaac(monkeypatch, ["passed"])
     assert service.finish(d)["stopped"] == "compare"
     # compare_photo fails (the render did not come out): after COMPARE_FAILURES tries finish goes on
-    monkeypatch.setattr(service, "_run_isaac", lambda *a, **k: (None, {"ok": False, "error": "render failed"}))
+    monkeypatch.setattr(service.isaac, "_run_isaac", lambda *a, **k: (None, {"ok": False, "error": "render failed"}))
     for n in range(service.COMPARE_FAILURES):
         assert service.finish(d)["stopped"] == "compare"
         assert service.compare_photo(d)["ok"] is False
@@ -331,7 +331,7 @@ def _compared(tmp_path, monkeypatch):
         open(args[args.index("--compare") + 1], "wb").write(b"png")
         return type("P", (), {"returncode": 0})(), {}
 
-    monkeypatch.setattr(service, "_run_isaac", fake_run)
+    monkeypatch.setattr(service.isaac, "_run_isaac", fake_run)
     assert service.compare_photo(d)["ok"]
     isaac(monkeypatch, ["passed"])
     return d
@@ -393,7 +393,7 @@ def test_small_moves_are_not_the_next_step_and_labels_are_not_moves(tmp_path, mo
     assert "small_moves" not in st["photo_compare"] and "photo_compare_hint" not in st
     x, y = o["position"]
     service.move_object(d, "chair", position=[x + 0.05, y])
-    monkeypatch.setattr(service, "_run_isaac", lambda *a, **k: (None, {"ok": False}))
+    monkeypatch.setattr(service.isaac, "_run_isaac", lambda *a, **k: (None, {"ok": False}))
     r = service.compose_scene(d)
     assert "compare_photo" not in (r.get("next") or "")
 

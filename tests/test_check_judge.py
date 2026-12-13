@@ -109,7 +109,7 @@ def test_check_verdict_in_status(tmp_path, monkeypatch):
         (d / "check.json").write_text(json.dumps(rep))
         return {"ok": True, "mode": "headless", "report": dict(rep)}
 
-    monkeypatch.setattr(service, "_check_in_isaac", fake_check)
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", fake_check)
     r = service.check_in_isaac(d)
     assert r["ok"] and r["verdict"] == "needs_fix" and "NOT passed" in r["next"]
     assert service.status(d)["last_check"] == {"verdict": "needs_fix", "unstable": 1}
