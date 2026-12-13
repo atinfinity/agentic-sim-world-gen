@@ -13,15 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The video input is removed (code, skill and docs), because it was never verified. Use photos (#75).
 - A zone that is not in the floor plan is rejected with `ValueError` when a scene is created or saved, instead of being ignored (#88).
 - SimReady search reads a shipped index built from the official listing instead of the unofficial search API, so it works offline (#133).
+- The Getting Started example `examples/p0_study_room.json` is renamed to `examples/study_room.json`; the old name is not kept (#171).
 
 ### Added
 
 - Actors step (opt-in): a navmesh volume and seats with Sit effectors, so people can walk and sit in the world (#106).
 - `check_people` reports what goes wrong when people walk and sit, keeps the sideslip ranges and the route for each seat, and can show its result as a plot, a still or a clip. New options `--front-dist` and `--full-track` (#118, #124, #145, #156).
 - Seat checks report a short entry gap and a movable thing in front of a seat; a doorway no longer counts as a wall (#109, #150).
-- `fixed` objects: composed without rigid bodies, shown in the scene status, and left out of `scene.resolved.json` when at their default (#100, #135, #138).
+- `fixed` objects: composed without rigid bodies, shown in the scene status; `fixed`, `seat` and `actors` are left out of `scene.resolved.json` when at their default (#100, #135, #138).
 - CLI: `--version`, a generated CLI reference, and progress output while resolving (#171).
-- Example scenes: a small restaurant that works with the default asset sources, stores, restaurants, a factory line, a data center and a study room (#122, #162, #171).
+- Example scenes: a small restaurant that works with the default asset sources, stores, restaurants, a factory line and a data center, and a convenience store floor plan in IFC (`examples/plans/konbini_bim.ifc`) for `plan` (#122, #162).
 - 925 asset cards for the bundled indexes (#146).
 - Store kind `dispensing_pharmacy` (#86).
 - Materials: MaterialX `standard_surface` materials can be tinted; tinted Hugging Face assets are fetched at compose and unpainted tints are reported; the main color is picked by real surface area and every copy of the material is painted; vMaterials "Painted White" brick and steel are painted white (#36, #37, #43, #56).
@@ -45,7 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Orientation: ForgeCAD assets face -Y, and a thin thing hung on a wall with no recorded front faces out along its thin side (#45, #62).
 - Solver: a chair is tucked in front of a desk under it as far as the measured knee space allows (#63).
 - `missing` searches again after assets are added and keeps removed and reported objects; a blind hung on its window is static and an edit can no longer break the scene file (#55, #58).
-- Agent-facing output is shorter so the conversation is compacted less often: shorter tool results, `compare_photo` returns only the rows whose render changed, and `finish` does not call for another comparison after small moves (#52, #54, #64, #65).
+- Agent-facing output is shorter so the conversation is compacted less often: shorter tool results, `compare_photo` returns only the rows whose render changed, and `finish` does not call for another comparison after small moves. Repeated hints are named once in `open_hints` (#52, #54, #64, #65).
+- `finish` stops while windows look onto nothing or the photo comparison has not been run (while rounds are left and Isaac Sim's Python is available), and lists what the report must include (#52).
+- Screenshots are taken again until two shots match, instead of after a fixed wait (#40).
 - Skill instructions are tighter and ask to list the wall, floor, window and ceiling things shown in photos (#26, #50, #51).
 - Workspace: the Isaac Sim worker is on by default and stopped before the depth model runs (#66).
 - Heavy scanned products no longer run Isaac Sim out of memory; shop fixtures stay fixed and stocked products stay in place in the check; scene textures are portable (#164, #165, #166).
@@ -62,12 +65,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The photo fit scale report keeps the priors used when nothing is measured, and its warnings are in the original order again (#78).
 - Hung `check_people` child processes are stopped, and the seat and furniture figures are fixed (#148).
 - The SimReady root USD rule is widened, the index scripts are guarded and the misses are recorded (#149).
 - `write_sparse` keeps its file sparse on macOS (#167).
 - A fixed copy's bodies are opened when the same asset is also loose (#154).
 - Docstrings that said the search API changes between calls, and a hint, a docstring and a test that did not use the package's environment variable names (#74, #144).
-- Tests and guards: a scene without actors composes as before, `compose_scene` returns the fixed warnings, a fixed http asset already in the cache gives no warning, and `sit_start` at the last frame and past the end of the track (#136, #137, #139, #141, #143, #147).
+- Tests and guards: a scene without actors composes as before, `compose_scene` returns the fixed warnings, a fixed http asset already in the cache gives no warning, and `sit_start` at the last frame and past the end of the track; the `reset_parts` cache key is shared between the code and its test, and the cache path test says what to update when `VERSION` is raised (#136, #137, #139, #141, #143, #147).
 
 ## [0.1.0] - 2026-11-12
 
