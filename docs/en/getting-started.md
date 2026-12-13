@@ -4,11 +4,13 @@ From `git clone` to opening your first world in Isaac Sim (about 15 minutes, not
 
 ## 0. Where to run it
 
-In both setups, Isaac Sim, Claude Code and agentic-sim-world-gen are installed on the GPU machine (Ubuntu + RTX). The difference is whether you work on the GPU machine's own screen and keyboard or over ssh from another PC.
+In all three setups, Isaac Sim, Claude Code and agentic-sim-world-gen are installed on the GPU machine (Ubuntu + RTX). The difference is whether you work on the GPU machine's own screen and keyboard, over ssh from another PC, or on a GPU instance you rent in the cloud.
 
 ```mermaid
 flowchart LR
-  q1{"An Ubuntu + RTX<br/>GPU machine?"} -- "No" --> nogpu["Search, preview, USD only<br/>(no check)"]
+  q1{"An Ubuntu + RTX<br/>GPU machine?"} -- "No" --> q0{"Rent a<br/>cloud GPU?"}
+  q0 -- "Yes" --> cloud["3. In the cloud<br/>ssh and a browser locally"]
+  q0 -- "No" --> nogpu["Search, preview, USD only<br/>(no check)"]
   q1 -- "Yes" --> q2{"Where do you<br/>work from?"}
   q2 -- "its own screen<br/>and keyboard" --> local["1. All local<br/>live check too"]
   q2 -- "another PC<br/>over ssh" --> ssh["2. Over ssh<br/>ssh and a browser locally"]
@@ -18,9 +20,9 @@ flowchart LR
 |---|---|---|---|---|
 | 1. All local | Your own Ubuntu + RTX machine (with a display) | The Isaac Sim window, the preview, the terminal | Available | [use-local.md](use-local.md) |
 | 2. Over ssh | An Ubuntu + RTX machine on the LAN, etc. (no display needed) | The ssh terminal and the preview in a browser (`ssh -L`) | Not available (headless) | [use-ssh.md](use-ssh.md) |
-| 3. In the cloud | A cloud GPU instance (no display needed) | The same as over ssh | Not available (headless) | [use-cloud.md](use-cloud.md) |
+| 3. In the cloud | A cloud GPU instance (no display) | Same as 2 | Not available (headless) | [use-cloud.md](use-cloud.md) |
 
-The sections below apply to all setups (install, environment variables, workflow, output).
+The sections below apply to all three setups (install, environment variables, workflow, output).
 
 ## 1. Requirements
 
@@ -57,13 +59,15 @@ Isaac Sim ships its own pxr, and mixing the two breaks it.
 | `OMNI_KIT_ACCEPT_EULA` | none | `YES` accepts the NVIDIA Omniverse EULA (required to run Isaac Sim non-interactively) |
 | `AGENTIC_SIM_WORLD_GEN_OUT` | `~/agentic_sim_world_gen_scenes` | Where scenes made through MCP (Claude Code) are saved |
 | `AGENTIC_SIM_WORLD_GEN_EXAMPLES` | `examples/` in the repository | Folder of SceneSpecs shown in the example gallery (`show_gallery`) |
-| `AGENTIC_SIM_WORLD_GEN_SOURCES` | `simready-central,isaac,polyhaven` | Asset sources. `+local:/data/usd` adds your own folder to the defaults (a list without `+` replaces the defaults; `default` means the 3 defaults). `polyhaven` (Poly Haven CC0 models) is fetched only when used |
+| `AGENTIC_SIM_WORLD_GEN_SOURCES` | `simready-central,isaac,polyhaven` | Asset sources. `+local:/data/usd` adds your own folder to the defaults (a list without `+` replaces them; `default` means the 3 defaults). `polyhaven` (CC0 models) is fetched only when used |
 | `AGENTIC_SIM_WORLD_GEN_POLYHAVEN_INDEX` | bundled index | Replacement for the Poly Haven model index (rebuild with `scripts/build_polyhaven_models_index.py`) |
-| `AGENTIC_SIM_WORLD_GEN_MDL` | `1` | `0` stops using Isaac Sim's bundled MDL for floor, wall and ceiling materials (CC0 PBR or plain colors only). Use it together with removing `isaac` from `AGENTIC_SIM_WORLD_GEN_SOURCES` when rendering images that must not show bundled assets |
+| `AGENTIC_SIM_WORLD_GEN_MDL` | `1` | `0` stops using Isaac Sim's bundled MDL for floor, wall and ceiling materials (CC0 PBR or plain colors only). Use it with `isaac` removed from the sources when images must not show bundled assets |
 | `ISAAC_ASSETS_ROOT` | public S3 | Root of the Isaac Sim bundled assets if you keep them locally or on Nucleus (the parent of `Isaac/`) |
 | `AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE` | `127.0.0.1:8226` | Address for live check ([use-local.md "Live mode"](use-local.md#live-mode-this-setup-only)) |
-| `AGENTIC_SIM_WORLD_GEN_PREVIEW` | `127.0.0.1:8765` | HTTP server for the preview. If the port is in use, it takes the port the same output folder used last time, and if that is in use too, the next free one (remembered in `~/.cache/agentic-sim-world-gen/preview_ports.json`, so an ssh tunnel does not have to be set up again) |
+| `AGENTIC_SIM_WORLD_GEN_PREVIEW` | `127.0.0.1:8765` | HTTP server for the preview (about the port, see below the table) |
 | `AGENTIC_SIM_WORLD_GEN_BROWSER` | `xdg-open` / `open` | Command that opens the preview (e.g. `chromium --app={url}`). In a shell without a display it does not open anything and returns the URL |
+
+Note on `AGENTIC_SIM_WORLD_GEN_PREVIEW`: if the port is in use, the server takes the port the same output folder used last time, and if that is in use too, the next free one. It remembers the port in `~/.cache/agentic-sim-world-gen/preview_ports.json`, so you do not have to set up the ssh tunnel again.
 
 Example (pip version):
 
@@ -81,9 +85,20 @@ agentic-sim-world-gen workspace ~/agentic-sim-world-gen-ws
 cd ~/agentic-sim-world-gen-ws && claude
 ```
 
-`workspace` creates these in the folder: `.mcp.json` (the agentic-sim-world-gen MCP server), the world-gen skill (a link into the repository),
-a short CLAUDE.md, a hook that keeps the reply language after the conversation is compacted, and hooks that check the notes and the final report were written in the user's language. Scenes go to `~/agentic-sim-world-gen-ws/scenes`.
-`.mcp.json` sets `AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=1`: Isaac Sim stays up, so check and compare_photo are faster from the second call on (compare_photo about 90 → 70 s). While waiting it holds several GB of GPU memory (it is stopped by itself before MoGe's monocular depth runs). To turn it off: `--env AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=0` (the value in `.mcp.json` wins, so a shell variable does not turn it off).
+`workspace` creates these in the folder:
+
+- `.mcp.json` (the agentic-sim-world-gen MCP server)
+- the world-gen skill (a link into the repository)
+- a short CLAUDE.md
+- a hook that keeps the reply language after the conversation is compacted
+- a hook that checks that the progress notes and the final report were written in the user's language
+
+Scenes go to `~/agentic-sim-world-gen-ws/scenes`.
+
+`.mcp.json` sets `AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=1`. Isaac Sim stays up, so check and compare_photo are faster from the second call on (compare_photo about 90 → 70 s).
+
+- While it waits, it holds several GB of GPU memory (it stops by itself before MoGe's monocular depth runs).
+- To turn it off, use `--env AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER=0`. The value in `.mcp.json` wins, so a shell variable does not turn it off.
 
 Create the workspace **outside the repository** (creating it inside is an error). Starting `claude` inside the repository also works,
 but then it reads the development CLAUDE.md on every turn: that costs more and the conversation gets compacted sooner.
@@ -105,34 +120,33 @@ On first start, approve the `agentic-sim-world-gen` MCP server in `.mcp.json` (t
 
 Japanese works too, e.g. 「6畳の書斎を作って。机と椅子、壁際に本棚」 (the same request).
 
-Claude goes through these steps (answer its questions if it asks; 2–3 minutes, about $1 in API cost per run).
-In short: `create_scene` builds the draft (steps 1–5 below) in one call and shows it, and once you say it is fine, `finish` does the finishing (steps 5–7) in one call:
+Claude goes through these steps (2–3 minutes, about $1 in API cost per run). In step 1 it does not ask questions and goes with defaults. Questions come after it shows the draft (`draft` of `check_in_isaac`, step 5). There are three exceptions, where it asks first: the request does not fit the chosen assets (`conflicts`, for example it will not fit in the room), an item listed in `ask_now` such as the location, and when you asked it to ask first (`ask_first`).
+In short: `create_scene` runs steps 1–5 (writing the USD and rendering the draft) in one call and shows the draft. Once you say it is fine, `finish` runs steps 6–7 in one call. `finish` writes the USD again only if scene.usda is older than the current scene:
 
 ```mermaid
 flowchart TD
   ask(["Ask"]) --> cs
   subgraph cs["create_scene (1-5)"]
     direction LR
-    a1["Fill in defaults"] --> a2["Search assets"] --> a3["Lay out, check"] --> a4["Render a draft"]
+    a1["Fill in defaults"] --> a2["Search assets"] --> a3["Lay out, check"] --> a4["Write the USD<br/>Render a draft"]
   end
   cs --> look{"Anything<br/>to change?"}
   look -- "Yes: ask in words or move things in the preview" --> cs
   look -- "Looks good" --> fin
-  subgraph fin["finish (5-7)"]
+  subgraph fin["finish (6-7)"]
     direction LR
-    f1["Write the USD"] --> f2["Physics check in Isaac Sim<br/>(fix what fell, check again)"] --> f3["Check against the request<br/>licenses"]
+    f1["Physics check in Isaac Sim<br/>(fix what fell, re-check)"] --> f2["Check against the request<br/>licenses"]
   end
   fin --> done(["scene.usda, LICENSES.md"])
 ```
 
-
-1. Anything not in the request (size, floor, lighting, etc.) gets a default; it does not ask up front (`plan_questions`)
-2. Turns the room and furniture into a SceneSpec and searches assets with English queries plus synonyms (`create_scene`). The preview also opens in the browser here
-3. Looks at candidate thumbnails and picks (`view_candidates`). If nothing fits, it substitutes something close and says so
-4. Places objects by relation (against the wall, in front of the desk, etc.). Checks overlaps and out-of-bounds
-5. Writes the USD (`compose_scene`), shows a draft rendered without physics, and asks what is wrong (`draft` of `check_in_isaac`).
-   Say "go all the way to the end" and it does not stop
-6. Physics check and screenshots in Isaac Sim (`check_in_isaac`). If anything fell over or sank, it fixes it and checks again
+1. It fills in anything not in the request (size, floor, lighting, etc.) with defaults and does not ask first (`plan_questions`). It asks after showing the draft (the three exceptions above ask first)
+2. Turns the room and furniture into a SceneSpec and searches assets with English queries plus synonyms (`create_scene`). The preview opens in the browser here
+3. Looks at the candidate thumbnails and picks one (`view_candidates`). If nothing fits, it substitutes something close and tells you
+4. Places objects by relation (against the wall, in front of the desk, etc.). Checks for overlaps and objects outside the room
+5. Writes the USD (`compose_scene`), shows a draft rendered without physics, and asks here what to change (`draft` of `check_in_isaac`).
+   Say "go all the way to the end" and it does not stop (`create_scene` ends here)
+6. (`finish` starts here) Physics check and screenshots in Isaac Sim (`check_in_isaac`). If anything fell over or sank, it fixes it and re-checks
 7. Verifies each item of the request (`check_request`) and collects the licenses of the assets used (`license_report` → LICENSES.md)
 
 You can keep refining with requests like "move the bookshelf to the wall opposite the window" or "swap the chair for a black one".
@@ -155,14 +169,23 @@ The preview UI is in Japanese; the Japanese labels are given in parentheses.
 
 | Part of the page | What it shows |
 |---|---|
-| Asset candidates | One row per object: selected thumbnail, asset name, license badge, badges for substitutions and placement problems. Only the object being worked on is expanded. "Needs review only" (要確認のみ) filters to objects with a substitution, unknown license, non-commercial license or placement problem |
-| Change history (変更履歴) | The operations done on this scene (newest first, up to 200). "Undo" (取り消す) in the header goes back one version, and "Return here" (ここに戻す) on a row goes back to that version (up to the last 30 versions). Each operation notes what changed and how (asset, position and orientation, room size, floor/wall/lighting, number of placement problems) in Japanese. Objects that moved along because of a relation (such as the chair in front of the desk) are listed too. The changes from the latest operation also appear at the top of the page |
-| Top-down layout and 3D draft | Drag objects to move them, pick candidates. Double-click to leave Claude a note about that spot (such as "put a trash can here") |
-| check result | An "OK" (green) / "Needs fix" (要修正, red) badge |
+| Asset candidates | One row per object: thumbnail, asset name, license badge, and badges for substitutions and placement problems. Only the object being worked on is open. "Needs review only" (要確認のみ) is explained below |
+| History (変更履歴) | The operations done on this scene (newest first, up to 200). See the list below the table |
+| Layout plan and 3D draft | Drag objects to move them, pick candidates. Double-click to leave Claude a note about that spot (such as "put a trash can here") |
+| Check result | An "OK" (green) / "Needs fix" (要修正, red) badge |
 
-The same folder also gets the candidate list and the top-down layout as standalone files:
+About the history:
 
-| candidates.html (candidate list; green frame = selected) | layout.svg (top-down layout; arrows show the front) |
+- "Undo" (取り消す) in the header goes back one version. "Restore this" (ここに戻す) on a row goes back to that version (up to the last 30 versions).
+- Each operation notes, in Japanese, what changed and how: asset, position and orientation, room size, floor, walls and lighting, and the number of placement problems.
+- Objects that moved along because of a relation (such as the chair in front of the desk) are listed too.
+- The changes from the latest operation also appear at the top of the page.
+
+"Needs review only" in the asset candidates shows objects with a substitution, an unknown license, a non-commercial license or a placement problem.
+
+The same folder also gets the candidate list and the layout plan as standalone files:
+
+| candidates.html (candidate list; green frame = selected) | layout.svg (layout plan; arrows show the front) |
 |---|---|
 | ![candidates](../images/gs_candidates.jpg) | ![layout](../images/gs_layout.png) |
 
@@ -193,18 +216,20 @@ flowchart LR
 
 ```bash
 agentic-sim-world-gen search "office chair" --limit 5                 # search only
-agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study
+agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study   # prints nothing until it finishes (about 50 s on the same example)
 #   out/study/scene.resolved.json  scene with candidates (selected and position are editable)
 #   out/study/candidates.html      candidate list
-#   out/study/layout.svg           layout drawing
+#   out/study/layout.svg           layout plan
 agentic-sim-world-gen preview out/study/scene.resolved.json            # rebuild the preview after editing
 agentic-sim-world-gen preview out/study --open                         # open preview.html in the browser; auto-updates on every change (--serve gives only the URL, no browser)
 agentic-sim-world-gen compose out/study/scene.resolved.json            # -> out/study/scene.usda
 agentic-sim-world-gen compose out/study/scene.resolved.json --localize -o out/study/scene_local.usda   # download assets into this machine's cache and reference them by absolute path (nothing is copied next to the USD)
-agentic-sim-world-gen check out/study                                  # physics + screenshots in headless Isaac Sim (about 35 seconds)
+agentic-sim-world-gen check out/study                                  # physics + screenshots in headless Isaac Sim (about 32 s)
 agentic-sim-world-gen licenses out/study                               # -> out/study/LICENSES.md
 agentic-sim-world-gen finish out/study                                 # compose (if stale), check, match against the request and licenses in one go (same as MCP finish)
 ```
+
+The about 32 s (check) and about 50 s (resolve) were measured on a tested GPU machine with `examples/p0_study_room.json`.
 
 To run the whole conversation without a terminal session (a quick check that the MCP flow works on a new machine), use `claude -p` from the repository:
 
@@ -221,25 +246,10 @@ Besides text, you can build from floor plans and photos.
 
 | Input | Example | Details |
 |---|---|---|
-| Floor plan (JSON / DXF / IFC) | `agentic-sim-world-gen plan examples/plans/1ldk.json -o out/1ldk_plan` into plan.json, then set it as `room.plan_file`. To Claude: "Use the floor plan in examples/plans/1ldk.json, with a sofa in the LDK and a low table in the Japanese-style room" (the Japanese-style room gets a tatami floor, the washroom a tile floor) | [Data](architecture.md#2-data), `src/agentic_sim_world_gen/scene/plan.py` |
+| Floor plan (JSON / DXF / IFC) | `agentic-sim-world-gen plan examples/plans/1ldk.json -o out/1ldk_plan` into plan.json, then set it as `room.plan_file`. Or ask Claude: "Use examples/plans/1ldk.json, with a sofa in the LDK" | [Data](architecture.md#2-data), `src/agentic_sim_world_gen/scene/plan.py` |
 | Floor plan (image / PDF) | Give Claude the image; it traces it into JSON (units in px, plus the image as an underlay) | [plans.md in the skill](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/plans.md) |
-| Photos | "Make the room in examples/photos/living_room.jpg". The source is in the neighboring `<stem>.source.json`. `agentic-sim-world-gen photo <scene>` shows it side by side with a render from the same viewpoint | [photos.md in the skill](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/photos.md) |
+| Photos | "Make the room in examples/photos/living_room.jpg". The source is in the neighboring `<stem>.source.json`. `agentic-sim-world-gen photo <scene>` shows it next to a render from the same viewpoint | [photos.md in the skill](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/photos.md) |
 | Depth for photos | Create the venv from "Monocular depth" below, then run `agentic-sim-world-gen fit-photos req.json --depth` (photos in `image`). Room dimensions are easier to pin down | [Monocular depth](#monocular-depth-optional) below |
-
-### Other features
-
-| Feature | Example | Details |
-|---|---|---|
-| Repeated placement | `agentic-sim-world-gen resolve examples/warehouse_racks.json -o out/racks` (rows of racks + aisles) | [Layout](architecture.md#4-layout) (`set_array`) |
-| Outdoor | `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/yard` (road, sidewalk, buildings, sky) | [Data](architecture.md#2-data) |
-| People walking and sitting | `agentic-sim-world-gen resolve examples/small_restaurant.json -o out/restaurant` (a small restaurant with 4 tables and 10 chairs; `actors: true`) | [Composing the USD](architecture.md#6-composing-the-usd), "People walking and sitting" |
-| Shops and other places | `agentic-sim-world-gen resolve examples/konbini.json -o out/konbini`; also `supermarket`, `drugstore`, `bakery`, `bookstore`, `apparel_store`, `electronics_store`, `home_center`, `hundred_yen_shop`, `dispensing_pharmacy`, `restaurant`, `washoku` (raised tatami seating), `factory_line`, `datacenter_aisles` and `konbini_site` (a shop with the road and parking around it), all in `examples/` | [Data](architecture.md#2-data) |
-| Floor plan from BIM (IFC) | `agentic-sim-world-gen plan examples/plans/konbini_bim.ifc -o out/konbini_plan` (a convenience store with 15 pieces of furniture; `examples/plans/make_konbini_ifc.py` writes it) | `src/agentic_sim_world_gen/scene/plan.py` |
-| See missing assets, most frequent first | `agentic-sim-world-gen missing` (substitutions, objects with no candidates, skipped small items, objects removed for want of an asset and assets only reported, across all scenes made on this machine) | [Asset search](architecture.md#3-asset-search) |
-| Search the missing ones again after adding assets | `agentic-sim-world-gen missing --recheck` (searches every query with the sources of now and moves what it finds to a separate list) | [Asset search](architecture.md#3-asset-search) |
-| Your own USD folder | `AGENTIC_SIM_WORLD_GEN_SOURCES=+local:/data/usd`; list its contents with `agentic-sim-world-gen index /data/usd --list` | [Asset search](architecture.md#3-asset-search) |
-| Floor, walls, lighting | `room.floor: "wood_light"`, `room.lighting: "office"`, etc. (plain words such as "wood flooring, night lighting" work too) | [Composing the USD](architecture.md#6-composing-the-usd) |
-| Synthetic data | `agentic-sim-world-gen sdg out/study --frames 24 --coco` → RGB, bbox, segmentation, depth | [The Isaac Sim side](architecture.md#7-the-isaac-sim-side) |
 
 ### Monocular depth (optional)
 
@@ -258,13 +268,30 @@ AGENTIC_SIM_WORLD_GEN_DEPTH_DOWNLOAD=1 agentic-sim-world-gen fit-photos req.json
 The same steps are at the top of `scripts/depth/moge_depth.py`. Depth is saved next to each photo as `<stem>.depth.npz`, so the model does not run again on later runs.
 `AGENTIC_SIM_WORLD_GEN_DEPTH_MODEL` selects a different MoGe-2 model.
 
+### Other features
+
+| Feature | Example | Details |
+|---|---|---|
+| Repeated placement | `agentic-sim-world-gen resolve examples/warehouse_racks.json -o out/racks` (rows of racks + aisles) | [Layout](architecture.md#4-layout) (`set_array`) |
+| Outdoor | `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/yard` (road, sidewalk, buildings, sky) | [Data](architecture.md#2-data) |
+| People walking and sitting | `agentic-sim-world-gen resolve examples/small_restaurant.json -o out/restaurant` (a small restaurant with 4 tables and 10 chairs; `actors: true`) | [Composing the USD](architecture.md#6-composing-the-usd), "People walking and sitting" |
+| Shops and other places | `agentic-sim-world-gen resolve examples/konbini.json -o out/konbini`. More examples are listed below the table | [Data](architecture.md#2-data) |
+| Floor plan from BIM (IFC) | `agentic-sim-world-gen plan examples/plans/konbini_bim.ifc -o out/konbini_plan` (a convenience store with 15 pieces of furniture; `examples/plans/make_konbini_ifc.py` writes it) | `src/agentic_sim_world_gen/scene/plan.py` |
+| See missing assets, most frequent first | `agentic-sim-world-gen missing` (substitutions, objects with no candidates, skipped small items, objects dropped because no asset was found, and assets only reported, across all scenes made on this machine) | [Asset search](architecture.md#3-asset-search) |
+| Search for the missing ones again after adding assets | `agentic-sim-world-gen missing --recheck` (searches every query again with the current sources and moves what it finds to a separate list) | [Asset search](architecture.md#3-asset-search) |
+| Your own USD folder | `AGENTIC_SIM_WORLD_GEN_SOURCES=+local:/data/usd`; list its contents with `agentic-sim-world-gen index /data/usd --list` | [Asset search](architecture.md#3-asset-search) |
+| Floor, walls, lighting | `room.floor: "wood_light"`, `room.lighting: "office"`, etc. (plain words such as "wood flooring, night lighting" work too) | [Composing the USD](architecture.md#6-composing-the-usd) |
+| Synthetic data | `agentic-sim-world-gen sdg out/study --frames 24 --coco` → RGB, bbox, segmentation, depth | [The Isaac Sim side](architecture.md#7-the-isaac-sim-side) |
+
+More example scenes in `examples/`: `supermarket`, `drugstore`, `bakery`, `bookstore`, `apparel_store`, `electronics_store`, `home_center`, `hundred_yen_shop`, `dispensing_pharmacy`, `restaurant`, `washoku` (raised tatami seating), `factory_line`, `datacenter_aisles` and `konbini_site` (a shop with the road and parking around it).
+
 ## 7. Output
 
 ```
 <scene>/
   scene.resolved.json   the scene itself (SceneSpec + candidates + selections + computed positions). Edit and reuse this
   candidates.html       candidate asset list
-  layout.svg            top-down layout drawing
+  layout.svg            layout plan
   scene.usda            world for Isaac Sim (assets referenced by URL; recolored or screen-image assets and --localize ones reference this machine's cache by absolute path; room textures reference textures/ by relative path)
   check.json / .png     physics check report and screenshot (.gif when gif=true)
   check_orbit/NN.jpg    images taken around the room (drag to rotate in the preview)
@@ -310,14 +337,14 @@ For unknown licenses, check the license of the original folder or switch to a di
 |---|---|
 | `Isaac Sim not found` | Set `ISAACSIM_PATH` (the folder with python.sh) or `ISAACSIM_PYTHON` (the pip version's python) |
 | `Isaac Sim EULA not accepted` / hangs | `export OMNI_KIT_ACCEPT_EULA=YES` |
-| The first check is very slow | Asset downloads and shader compilation. A few minutes the first time, about 35 seconds after that |
-| No candidates found (SimReady Central) | The search runs on the shipped index (`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`) without network, so it is not a connection failure. Change the query to a plain English noun. If you replaced the index, check `AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX`. If fetching the USD (at compose time) fails, it is a Hugging Face rate limit or a temporary problem: wait and retry |
+| The first check is very slow | Asset downloads and shader compilation. A few minutes the first time, about 32 s after that |
+| No candidates found (SimReady Central) | The search uses the shipped index, not the network. Use a plain English noun. If you replaced the index, check `AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX`. If a USD fetch fails, retry |
 | Screenshot is black or dark | Change the lighting preset (`room.lighting`) or raise `lighting_scale`. Outdoor skies are HDRIs. Check that your GPU / driver supports RTX rendering |
 | Materials are red | MDL failed to load (loading from HF sometimes fails). Work around it with `compose --localize` |
-| An object faces backwards | The asset uses a different front convention. Check with `view_fronts` (CLI `agentic-sim-world-gen fronts <scene>`) and fix with `front_offset_deg`. For your own folder, use `front` in agentic-sim-world-gen.json |
+| An object faces backwards | The asset uses a different front convention. Check with `view_fronts` (CLI `agentic-sim-world-gen fronts <scene>`), fix with `front_offset_deg`. Your own folder: `front` in agentic-sim-world-gen.json |
 | Objects fly off or fall over (unstable) | Overlaps (check `issues`), long thin or top-heavy shapes, placed on top of something small, etc. Move it, add `gap`, or use a different asset |
 | Live check ran headless | The reason is in `live_fallback` in the report. Check that Isaac Sim was started with `--enable isaacsim.code_editor.python_server` and that objects do not overlap |
-| check says "physics did not run" | Objects touching or interpenetrating blew apart and GPU physics stopped (CUDA error). The same scene fails the same way every time. Move the `blew_up` objects a few cm apart (e.g. chairs with casters lined up with no gap). In live mode, restart Isaac Sim too |
+| check says "physics did not run" | Overlapping objects blew apart and GPU physics stopped (CUDA error). The same scene fails every time. Move the `blew_up` objects a few cm apart. In live mode, restart Isaac Sim too |
 
 ## What to read next
 

@@ -56,7 +56,7 @@ flowchart LR
 
 The only inbound traffic the instance needs is ssh (:22). In the security group or firewall, open 22 only; do not open 8765. Everything else is outbound HTTPS from the instance.
 
-Put input photos and drawings on the instance too (`scp` in "3. Using it"). When building a room from photos, Claude crops the photo and reads pixel positions, so the photo must be on the same machine as Claude.
+Put input photos and drawings on the instance too (see [Over ssh "4. Passing inputs and fetching results"](use-ssh.md#4-passing-inputs-and-fetching-results)).
 
 ## 1. What works with no display
 
@@ -73,18 +73,9 @@ Claude receives screenshots, comparison images and candidate thumbnails as MCP i
 ## 2. Preparing the instance
 
 1. Get Ubuntu with an RTX-generation GPU (one that meets Isaac Sim 6.1's requirements) and the NVIDIA driver.
-2. Install Isaac Sim 6.1 (pip or standalone) and agentic-sim-world-gen (same as steps 1 and 2 of [Everything on one machine "2. Install"](use-local.md#2-install)).
-3. Install Claude Code and tmux, and log in to Claude Code.
-4. Set environment variables in `~/.profile`, or at the **top** of `~/.bashrc` (before the `case $- in` line that exits for non-interactive shells).
-   If you put them at the end, they do not apply to non-interactive shells such as `ssh <instance> 'command'`.
-
-   ```bash
-   export ISAACSIM_PYTHON=~/isaacsim_venv/bin/python   # python of the pip version's venv. Standalone version somewhere other than ~/isaacsim: ISAACSIM_PATH=<that folder>
-   export OMNI_KIT_ACCEPT_EULA=YES                       # needed to run Isaac Sim non-interactively
-   ```
-
-5. Create a workspace (outside the repository): `cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen workspace ~/agentic-sim-world-gen-ws`
-6. Check it. Run these in the repository; if `out/study/check.png` is created, headless rendering works.
+2. Install Claude Code and tmux, and log in to Claude Code.
+3. Installing Isaac Sim and agentic-sim-world-gen, the environment variables (in `~/.profile` or at the top of `~/.bashrc`) and the workspace `~/agentic-sim-world-gen-ws` are the same as in [Over ssh "2. Preparing the GPU machine"](use-ssh.md#2-preparing-the-gpu-machine) (read "GPU machine" as "instance").
+4. Check it. Run these in the repository; if `out/study/check.png` is created, headless rendering works.
 
    ```bash
    source .venv/bin/activate
@@ -93,20 +84,13 @@ Claude receives screenshots, comparison images and candidate thumbnails as MCP i
    agentic-sim-world-gen check out/study
    ```
 
+   `resolve` prints nothing until it finishes (for the time, see [Getting Started "5. The same from the CLI"](getting-started.md#5-the-same-from-the-cli)).
    The first run takes a few minutes for asset downloads and shader compilation.
 
 ## 3. Using it
 
-From your computer, connect with the preview port forwarded:
-
-```bash
-ssh -L 8765:127.0.0.1:8765 <instance>
-tmux new -s agentic-sim-world-gen          # so Claude keeps working if the connection drops
-cd ~/agentic-sim-world-gen-ws && claude
-```
-
-On the first run, approve the `agentic-sim-world-gen` MCP server from `.mcp.json`, then just ask (for example, "Make a 10 m² study. A desk and a chair, and a bookshelf against the wall.").
-A headless check takes 40 to 50 seconds (a few minutes the first time, while assets are fetched). Rotate through the results under "Isaac Sim check" in the preview.
+Connecting from your computer with the preview port forwarded, and starting Claude Code inside tmux, are the same as steps 1 and 2 of [Over ssh "3. Your first world"](use-ssh.md#3-your-first-world) (read `<gpu-host>` as `<instance>`).
+A headless check takes about 32 s per run ([conditions](getting-started.md#5-the-same-from-the-cli); a few minutes the first time, while assets are fetched). Rotate through the results under "Isaac Sim check" in the preview.
 
 ### Preview
 
@@ -120,38 +104,25 @@ A headless check takes 40 to 50 seconds (a few minutes the first time, while ass
   - Layout problems
   - The layout plan from above (with the photo's camera too). Drag objects to move them
   - Isaac Sim check: images of the room taken from around it after physics. Drag or use the ← → keys to rotate
-  - History: "Undo" goes back one version, and "Restore this" on a row goes back to that version
+  - History (for how to use "Undo" and "Restore this", see [Getting Started "What the preview shows"](getting-started.md#what-the-preview-shows))
   - Asset candidates: one row per object, with only the objects being worked on open. "Needs review only" narrows it to substitutes, licenses to confirm, non-commercial assets and objects with layout problems
   - Licenses and sources: a table by license, sources and versions (the version of each asset, a warning for uncommitted changes)
 
   ![The preview (from the top: progress, layout problems, the layout plan and Isaac Sim check, history, asset candidates)](../images/gs_preview.jpg)
 
-- The preview server runs inside the Claude Code session. It stops when you quit `claude`, so to look again after restarting, ask Claude to "open the preview" (you do not need to ask while working).
-- If ssh drops, the preview goes away too. Claude inside tmux keeps running, so reconnect with `ssh -L …` and run `tmux attach -t agentic-sim-world-gen`.
+- If the port is not 8765, if ssh drops, or after you quit `claude`, it is the same as [Over ssh "5. Limitations and notes"](use-ssh.md#5-limitations-and-notes).
 
 ### Passing inputs and fetching results
 
-```bash
-# Photos and drawings to the instance
-scp -r ~/photos/living <instance>:~/agentic_sim_world_gen_inputs/living
-# The finished scene to your computer (the whole folder, with scene.resolved.json and textures/)
-rsync -av <instance>:~/agentic-sim-world-gen-ws/scenes/study ./
-# Rebuild scene.usda on your computer (install agentic-sim-world-gen there too)
-agentic-sim-world-gen compose ./study/scene.resolved.json
-```
+Same as [Over ssh "4. Passing inputs and fetching results"](use-ssh.md#4-passing-inputs-and-fetching-results) (read `<gpu-host>` as `<instance>`).
 
-A `scene.usda` built on the instance does not open as is on your computer if it has recolored or screen-image assets or was composed with `--localize`. Those reference the instance's Hugging Face cache by absolute path on the instance (`--localize` only downloads into that machine's cache; it does not copy anything next to the USD). The room's textures (`textures/`) are relative to `scene.usda`, so they stay intact when you take the whole folder. Running `agentic-sim-world-gen compose` again on your computer switches the cache paths to local ones.
-On your computer, assets referenced by URL (not recolored, no screen image) open over the network, while recolored or screen-image assets are fetched into the local cache (`huggingface_hub` is required).
-
-## 4. Limitations, notes and troubleshooting
+## 4. Billing and troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| The port in the preview URL is not 8765 | If 8765 is in use (by another session or workspace), the server uses the number this folder used last time (`~/.cache/agentic-sim-world-gen/preview_ports.json`), or the next free one. Redo `ssh -L` with the number in the reply, or fix a number per folder with `agentic-sim-world-gen workspace … --env AGENTIC_SIM_WORLD_GEN_PREVIEW=127.0.0.1:8766` |
 | Billing continues after you are done | A GPU instance is billed until you stop it. Quit Claude in tmux, then stop the instance (if you keep the disk, you can resume next time without installing again) |
-| You ask for "live mode" but it runs headless | Expected on an instance with no display. The result is the same; it is slower only because Isaac Sim starts every time (40 to 50 seconds per check) |
-| `Isaac Sim not found` / stuck | Are `ISAACSIM_PYTHON` (or `ISAACSIM_PATH`) and `OMNI_KIT_ACCEPT_EULA=YES` set in the shell that started `claude`? |
-| Screenshots are all black | Does the GPU and driver support RTX rendering? Does `nvidia-smi` see the GPU? |
+
+For live mode, see [Over ssh "5. Limitations and notes"](use-ssh.md#5-limitations-and-notes). For `Isaac Sim not found`, all-black screenshots and the like, see [Over ssh "6. Troubleshooting"](use-ssh.md#6-troubleshooting).
 
 To see Isaac Sim's 3D view on your computer, you can start Isaac Sim on the instance for streaming and connect with a WebRTC client
 (not tried here).

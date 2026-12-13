@@ -3,7 +3,7 @@
 Thanks for your interest. Issues and pull requests are welcome in English or Japanese (日本語でも大丈夫です).
 This is a personal project maintained in spare time: there is no promise of a reply, a review or a release date.
 
-To only use the tool, [Getting started](getting-started.md) is enough. This page is for changing the code.
+To only use the tool, [Getting Started](getting-started.md) is enough. This page is for changing the code.
 
 ## 1. Setup and tests
 

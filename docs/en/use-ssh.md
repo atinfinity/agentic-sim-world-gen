@@ -4,7 +4,7 @@ Isaac Sim, Claude Code and agentic-sim-world-gen run on a GPU machine you reach 
 On your own computer (a Mac or similar; no GPU needed) you only talk to Claude in an ssh terminal and view the preview in a browser. Nothing is installed on your computer (only ssh and a browser).
 
 If you sit at the GPU machine, see [Everything on one machine](use-local.md).
-The table in [Getting Started "0. Where to run it"](getting-started.md#0-where-to-run-it) compares the two setups.
+The table in [Getting Started "0. Where to run it"](getting-started.md#0-where-to-run-it) compares the three setups.
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ Below, replace `<gpu-host>` with the host you ssh to the GPU machine with (`user
 
    ```bash
    export ISAACSIM_PYTHON=~/isaacsim_venv/bin/python   # python of the pip version's venv. Standalone version somewhere other than ~/isaacsim: ISAACSIM_PATH=<that folder>
-   export OMNI_KIT_ACCEPT_EULA=YES
+   export OMNI_KIT_ACCEPT_EULA=YES                      # needed to run Isaac Sim non-interactively
    ```
 
 3. Create a workspace (outside the repository):
@@ -75,7 +75,8 @@ Below, replace `<gpu-host>` with the host you ssh to the GPU machine with (`user
    cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen workspace ~/agentic-sim-world-gen-ws
    ```
 
-4. Check it over ssh from your computer. If `out/study/check.png` is created, both headless rendering and the environment variables in non-interactive shells work.
+4. Check it over ssh from your computer. `resolve` prints nothing until it finishes (for the time, see [Getting Started "5. The same from the CLI"](getting-started.md#5-the-same-from-the-cli)).
+   If `out/study/check.png` is created, both headless rendering and the environment variables in non-interactive shells work.
 
    ```bash
    ssh <gpu-host> 'cd agentic-sim-world-gen && .venv/bin/agentic-sim-world-gen resolve examples/p0_study_room.json -o out/study \
@@ -102,7 +103,7 @@ Below, replace `<gpu-host>` with the host you ssh to the GPU machine with (`user
 3. **Preview**: the GPU machine cannot open a browser, so Claude's reply shows the URL (`http://127.0.0.1:8765/<name>/preview.html`) and the `ssh -L` steps.
    Open that URL in your local browser. The page checks for updates once a second and changes every time a tool is called.
    If the port in the URL is not 8765 (see "5. Limitations and notes" below), redo `ssh -L` with that number (or add `ssh -N -L 8766:127.0.0.1:8766 <gpu-host>` in another terminal).
-4. **check**: Isaac Sim runs headless on the GPU machine (35–50 seconds per run). The results appear under "Isaac Sim check" in the preview.
+4. **check**: Isaac Sim runs headless on the GPU machine (about 32 s per run; see the [conditions](getting-started.md#5-the-same-from-the-cli)). The results appear under "Isaac Sim check" in the preview.
    Once physics settles, 24 shots are taken from around the scene; drag or use the ← → keys to rotate them. This stands in for a 3D view.
 
    ![The check's orbit images (drag to rotate in the preview)](../images/check_orbit.gif)
@@ -122,7 +123,7 @@ rsync -av <gpu-host>:~/agentic-sim-world-gen-ws/scenes/study ./
 agentic-sim-world-gen compose ./study/scene.resolved.json
 ```
 
-A `scene.usda` built on the GPU machine does not open as is on your computer if it has recolored or screen-image assets or was composed with `--localize`. Those reference the GPU machine's Hugging Face cache by absolute path on that machine (`--localize` only downloads into that machine's cache; it does not copy anything next to the USD). The room's textures (`textures/`) are relative to `scene.usda`, so they stay intact when you take the whole folder. Running `agentic-sim-world-gen compose` again on your computer switches the cache paths to local ones.
+A `scene.usda` built on the GPU machine does not open directly on your computer if it has recolored or screen-image assets or was composed with `--localize`. Those reference the GPU machine's Hugging Face cache by absolute path on that machine (`--localize` only downloads into that machine's cache; it does not copy anything next to the USD). The room's textures (`textures/`) are relative to `scene.usda`, so they stay intact when you take the whole folder. Running `agentic-sim-world-gen compose` again on your computer switches the cache paths to local ones.
 On your computer, assets referenced by URL (not recolored, no screen image) open over the network, while recolored or screen-image assets are fetched into the local cache (`huggingface_hub` is required).
 
 ## 5. Limitations and notes
