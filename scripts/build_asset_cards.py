@@ -1,14 +1,14 @@
 """Build the asset cards (src/agentic_sim_world_gen/data/asset_cards.jsonl.gz; read by agentic_sim_world_gen.assets.cards).
 
     PYTHONPATH=src python scripts/build_asset_cards.py todo  --out W [--match rack] [--limit 50]
-        [--scene S.resolved.json ...] [--spec examples/X.json ...] [--queries QUERIES.json]
+        [--scene S.resolved.json ...] [--spec examples/X.json ...] [--queries scripts/search_eval/data/queries.json]
     PYTHONPATH=src python scripts/build_asset_cards.py drop  --out W [--batch 12]     # Isaac Sim (Ubuntu)
     PYTHONPATH=src python scripts/build_asset_cards.py sheet --out W [--per 12]       # thumbnails to look at
     PYTHONPATH=src python scripts/build_asset_cards.py merge --out W [--cards FILE]   # W/drop.jsonl + W/look.jsonl
 
 todo   lists the assets without a card into W/todo.jsonl: the Isaac index, or what the agent would see: the
        first --top candidates of scenes (--scene), of the objects of scene specs searched like create_scene
-       (--spec), of query files (--queries); all of them together, whatever source they came from.
+       (--spec), of search_eval queries (--queries); all of them together, whatever source they came from.
 drop   puts the assets of todo.jsonl on the floor of an empty room, --batch at a time, 3 m apart, and runs the
        same check as check_in_isaac (scripts/isaac/check_scene.py, 240 steps). W/drop.jsonl gets, per asset,
        {key, physics: {stable, moved_m, sink_m, bodies, colliders, exploded?, resolved}}. An asset alone that moves,
@@ -67,7 +67,7 @@ def gathered(a) -> list[dict]:
     for f in a.spec or []:
         spec = SceneSpec.model_validate_json(Path(f).read_text())
         recs += searched(spec.objects, a.top, spec.room.place, spec.room.height)
-    for f in a.queries or []:  # [{id, q, alt}]
+    for f in a.queries or []:  # scripts/search_eval/data/queries.json: [{id, q, alt}]
         objs = [ObjectSpec(id=q["id"], query=q["q"], alt_queries=q.get("alt") or []) for q in json.loads(Path(f).read_text())]
         recs += searched(objs, a.top)
     if a.scene or a.spec or a.queries:
@@ -242,7 +242,7 @@ def main() -> None:
             p.add_argument("--scene", action="append", help="the candidates of this scene.resolved.json (repeatable)")
             p.add_argument("--spec", action="append", help="search the objects of this scene spec, e.g. examples/*.json "
                            "(repeatable; network)")
-            p.add_argument("--queries", action="append", help="search these queries: a JSON list of {id, q, alt}")
+            p.add_argument("--queries", action="append", help="search these queries: a JSON list of {id, q, alt}, e.g. scripts/search_eval/data/queries.json")
             p.add_argument("--top", type=int, default=5, help="candidates per object / query / scene placement (default 5)")
             p.add_argument("--match", help="only assets with all these words in name / class / caption / uri")
             p.add_argument("--limit", type=int)
