@@ -246,10 +246,12 @@ Besides text, you can build from floor plans and photos.
 
 | Input | Example | Details |
 |---|---|---|
-| Floor plan (JSON / DXF / IFC) | `agentic-sim-world-gen plan examples/plans/1ldk.json -o out/1ldk_plan` into plan.json, then set it as `room.plan_file`. Or ask Claude: "Use examples/plans/1ldk.json, with a sofa in the LDK" | [Data](architecture.md#2-data), `src/agentic_sim_world_gen/scene/plan.py` |
+| Floor plan (JSON / DXF / IFC) | `agentic-sim-world-gen plan examples/plans/1ldk.json -o out/1ldk_plan`, then set it as `room.plan_file`. Or ask: "Use 1ldk.json, with a sofa in the LDK and a low table in the Japanese-style room" | [Data](architecture.md#2-data), `src/agentic_sim_world_gen/scene/plan.py` |
 | Floor plan (image / PDF) | Give Claude the image; it traces it into JSON (units in px, plus the image as an underlay) | [plans.md in the skill](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/plans.md) |
 | Photos | "Make the room in examples/photos/living_room.jpg". The source is in the neighboring `<stem>.source.json`. `agentic-sim-world-gen photo <scene>` shows it next to a render from the same viewpoint | [photos.md in the skill](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/photos.md) |
 | Depth for photos | Create the venv from "Monocular depth" below, then run `agentic-sim-world-gen fit-photos req.json --depth` (photos in `image`). Room dimensions are easier to pin down | [Monocular depth](#monocular-depth-optional) below |
+
+With a floor plan, each room gets the floor of its type: tatami in the Japanese-style room, tiles in the washroom.
 
 ### Monocular depth (optional)
 
@@ -277,11 +279,11 @@ The same steps are at the top of `scripts/depth/moge_depth.py`. Depth is saved n
 | People walking and sitting | `agentic-sim-world-gen resolve examples/small_restaurant.json -o out/restaurant` (a small restaurant with 4 tables and 10 chairs; `actors: true`) | [Composing the USD](architecture.md#6-composing-the-usd), "People walking and sitting" |
 | Shops and other places | `agentic-sim-world-gen resolve examples/konbini.json -o out/konbini`. More examples are listed below the table | [Data](architecture.md#2-data) |
 | Floor plan from BIM (IFC) | `agentic-sim-world-gen plan examples/plans/konbini_bim.ifc -o out/konbini_plan` (a convenience store with 15 pieces of furniture; `examples/plans/make_konbini_ifc.py` writes it) | `src/agentic_sim_world_gen/scene/plan.py` |
-| See missing assets, most frequent first | `agentic-sim-world-gen missing` (substitutions, objects with no candidates, skipped small items, objects dropped because no asset was found, and assets only reported, across all scenes made on this machine) | [Asset search](architecture.md#3-asset-search) |
-| Search for the missing ones again after adding assets | `agentic-sim-world-gen missing --recheck` (searches every query again with the current sources and moves what it finds to a separate list) | [Asset search](architecture.md#3-asset-search) |
 | Your own USD folder | `AGENTIC_SIM_WORLD_GEN_SOURCES=+local:/data/usd`; list its contents with `agentic-sim-world-gen index /data/usd --list` | [Asset search](architecture.md#3-asset-search) |
 | Floor, walls, lighting | `room.floor: "wood_light"`, `room.lighting: "office"`, etc. (plain words such as "wood flooring, night lighting" work too) | [Composing the USD](architecture.md#6-composing-the-usd) |
 | Synthetic data | `agentic-sim-world-gen sdg out/study --frames 24 --coco` → RGB, bbox, segmentation, depth | [The Isaac Sim side](architecture.md#7-the-isaac-sim-side) |
+| See missing assets, most frequent first | `agentic-sim-world-gen missing` (across all scenes made on this machine: substitutions, no candidates, skipped small items, dropped objects, assets only reported) | [Asset search](architecture.md#3-asset-search) |
+| Search for the missing ones again after adding assets | `agentic-sim-world-gen missing --recheck` (searches every query again with the current sources and moves what it finds to a separate list) | [Asset search](architecture.md#3-asset-search) |
 
 More example scenes in `examples/`: `supermarket`, `drugstore`, `bakery`, `bookstore`, `apparel_store`, `electronics_store`, `home_center`, `hundred_yen_shop`, `dispensing_pharmacy`, `restaurant`, `washoku` (raised tatami seating), `factory_line`, `datacenter_aisles` and `konbini_site` (a shop with the road and parking around it).
 
@@ -338,13 +340,15 @@ For unknown licenses, check the license of the original folder or switch to a di
 | `Isaac Sim not found` | Set `ISAACSIM_PATH` (the folder with python.sh) or `ISAACSIM_PYTHON` (the pip version's python) |
 | `Isaac Sim EULA not accepted` / hangs | `export OMNI_KIT_ACCEPT_EULA=YES` |
 | The first check is very slow | Asset downloads and shader compilation. A few minutes the first time, about 32 s after that |
-| No candidates found (SimReady Central) | The search uses the shipped index, not the network. Use a plain English noun. If you replaced the index, check `AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX`. If a USD fetch fails, retry |
+| No candidates found (SimReady Central) | Search uses the shipped index, so this is not a network failure. Use a plain English noun. If you replaced the index, check `AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX` |
+| Fetching a USD fails while composing | Wait a little and run it again (a Hugging Face rate limit or a temporary outage) |
 | Screenshot is black or dark | Change the lighting preset (`room.lighting`) or raise `lighting_scale`. Outdoor skies are HDRIs. Check that your GPU / driver supports RTX rendering |
 | Materials are red | MDL failed to load (loading from HF sometimes fails). Work around it with `compose --localize` |
 | An object faces backwards | The asset uses a different front convention. Check with `view_fronts` (CLI `agentic-sim-world-gen fronts <scene>`), fix with `front_offset_deg`. Your own folder: `front` in agentic-sim-world-gen.json |
 | Objects fly off or fall over (unstable) | Overlaps (check `issues`), long thin or top-heavy shapes, placed on top of something small, etc. Move it, add `gap`, or use a different asset |
 | Live check ran headless | The reason is in `live_fallback` in the report. Check that Isaac Sim was started with `--enable isaacsim.code_editor.python_server` and that objects do not overlap |
-| check says "physics did not run" | Overlapping objects blew apart and GPU physics stopped (CUDA error). The same scene fails every time. Move the `blew_up` objects a few cm apart. In live mode, restart Isaac Sim too |
+| check says "physics did not run" | Touching or overlapping objects blew apart and GPU physics stopped (CUDA error); the same scene fails every time. Move the `blew_up` objects a few cm apart, e.g. caster chairs placed with no gap |
+| "physics did not run" in live mode | Also restart Isaac Sim |
 
 ## What to read next
 
