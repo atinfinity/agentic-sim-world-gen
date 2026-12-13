@@ -108,5 +108,6 @@ actionの更新では同じプルリクエストで`actions.lock`も直す。
 `uv.lock`のバージョンを上げ、`feat`・`fix`・`perf`・`docs`・`deps`の題から`CHANGELOG.md`に次の節を足す
 リリース用のプルリクエストを開いておく。それをマージするとタグとGitHubのリリースができる。`feat`でマイナー、`fix`で
 パッチのバージョンが上がる（0.xのあいだは、互換性が壊れる変更でもマイナーが上がる）。`perf`・`docs`・`deps`・`revert`だけでもパッチのリリースになり、
-`test`・`ci`・`refactor`・`chore`ではリリースにならない。リリース用のプルリクエストは、CIが走るようにGitHub App
-（リポジトリの変数`RELEASE_APP_CLIENT_ID`・secretの`RELEASE_APP_PRIVATE_KEY`）が開く。
+`test`・`ci`・`refactor`・`chore`ではリリースにならない。リポジトリの変数`RELEASE_APP_CLIENT_ID`とsecretの
+`RELEASE_APP_PRIVATE_KEY`があれば、リリース用のプルリクエストはGitHub Appが開き、CIが走る。無ければ`GITHUB_TOKEN`で開かれ、
+CIは手で動かす。
