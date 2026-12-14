@@ -30,6 +30,10 @@ Files in this repository under other terms or from other sources:
   records in "license" (scripts/build_simready_index.py).
 - src/agentic_sim_world_gen/data/kinds.json.gz, asset_cards.jsonl.gz: tables derived from the indexes above
   (scripts/build_kind_table.py, scripts/build_asset_cards.py).
+- src/agentic_sim_world_gen/data/ros2/nav2_params.jazzy.yaml: derived from params/nav2_params.yaml of nav2_bringup
+  1.3.14 (https://github.com/ros-navigation/navigation2, branch jazzy), Copyright the Nav2 contributors, licensed
+  under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Values were replaced by tokens
+  and use_sim_time and the amcl initial pose were added; the changes are listed at the top of the file.
 - examples/photos/: photos from Wikimedia Commons, released under CC0 (sources in examples/photos/SOURCES.md).
 - Rendered images and videos (docs/images, docs/videos, src/agentic_sim_world_gen/data/moods, src/agentic_sim_world_gen/data/gallery)
   show third-party assets; those assets keep their own licenses.

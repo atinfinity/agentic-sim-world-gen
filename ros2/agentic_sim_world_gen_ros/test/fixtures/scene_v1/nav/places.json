@@ -1,0 +1,36 @@
+{
+ "format_version": 1,
+ "frame": "map",
+ "places": [
+  {
+   "name": "start_door",
+   "id": "door",
+   "kind": "start",
+   "of": null,
+   "label": "door",
+   "x": 2.005,
+   "y": 0.305,
+   "yaw_deg": 112.9
+  },
+  {
+   "name": "room",
+   "id": "room",
+   "kind": "zone",
+   "of": "room",
+   "label": "room",
+   "x": 1.755,
+   "y": 1.205,
+   "yaw_deg": 105.5
+  },
+  {
+   "name": "dock_shelf",
+   "id": "dock:shelf",
+   "kind": "object",
+   "of": "shelf",
+   "label": "shelf",
+   "x": 1.5,
+   "y": 2.13,
+   "yaw_deg": 90.0
+  }
+ ]
+}

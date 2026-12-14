@@ -1,0 +1,7 @@
+{
+ "format_version": 1,
+ "scene_dir": "/path/to/scenes/world_fixture",
+ "made_from": "8037a33903ed3831",
+ "model": "turtlebot3_burger",
+ "name": "world_fixture"
+}

@@ -20,6 +20,7 @@ from agentic_sim_world_gen import isaac_worker
 from agentic_sim_world_gen import service as core
 from agentic_sim_world_gen.scene.spec import Assumption, InputRef, ResolvedScene, SdgSpec
 from agentic_sim_world_gen.service import photos as _photos
+from agentic_sim_world_gen.service import read as _read
 
 # --- Isaac Sim --------------------------------------------------------------
 
@@ -400,7 +401,7 @@ def _purpose_probe(scene: str | Path) -> tuple[Path | None, str | None]:
         s = core.load(scene)
         pu = s.spec.purpose
         prev = _nav_args(d / NAV_DIR)
-        radius = (pu.robot_radius if pu else None) or prev.get("robot_radius") or 0.3
+        radius = (pu.robot_radius if pu else None) or prev.get("robot_radius") or _read.DEFAULT_ROBOT_RADIUS
         if pu is not None and P.get(pu.name).robot:
             goals, res = d / NAV_DIR / "goals.json", core._resolved_path(scene)
             try:
@@ -986,17 +987,19 @@ def _compare_state(s: ResolvedScene, d: Path) -> dict[str, Any]:
 NAV_DIR = "nav"
 
 
-def nav_map(scene: str | Path, robot_radius: float = 0.3, robot_height: float = 1.2, min_height: float = 0.05,
+def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: float = 1.2, min_height: float = 0.05,
             resolution: float = 0.05, start: tuple[float, float] | None = None, isaac: bool = False,
             step: float = 0.02, timeout_s: int = 900) -> dict[str, Any]:
     """A navigation map for a robot: <scene>/nav/map.{pgm,yaml,png} + nav.json from the objects' bounding
     boxes, and with isaac=true also map_isaac.* + nav_isaac.json from Isaac Sim's Occupancy Map (rays against the
-    colliders; needs scene.usda). Reports where a robot of that size reaches from the doors (or start)."""
+    colliders; needs scene.usda). Reports where a robot of that size reaches from the doors (or start).
+    robot_radius: explicit value, else spec.purpose.robot_radius, else DEFAULT_ROBOT_RADIUS."""
     from agentic_sim_world_gen import nav, nav_goals
     from agentic_sim_world_gen.preview.page import scene_hash
 
     d = core._resolved_path(scene).parent
     s = core.load(scene)
+    robot_radius = robot_radius or (s.spec.purpose.robot_radius if s.spec.purpose else None) or _read.DEFAULT_ROBOT_RADIUS
     robot = nav.Robot(radius=robot_radius, height=robot_height, min_height=min_height, step=step)
     if robot.min_height >= robot.height:
         return {"ok": False, "error": f"min_height {min_height} must be below robot_height {robot_height}"}
@@ -1012,6 +1015,7 @@ def nav_map(scene: str | Path, robot_radius: float = 0.3, robot_height: float = 
         rep["start_arg"] = [float(start[0]), float(start[1])]
     files = nav.write(g, rep, out)
     result: dict[str, Any] = {"ok": True, "summary": nav.summary(rep), "files": files,
+                              "robot_radius": robot_radius,
                               **{k: v for k, v in rep.items()
                                  if not k.startswith("_") and k not in ("made_from", "start_arg", "resolution_arg")}}
     # start / goal poses, paths and the Nav2 template, on the bbox map (also with isaac=true)

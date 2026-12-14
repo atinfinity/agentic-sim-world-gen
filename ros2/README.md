@@ -1,0 +1,116 @@
+# ros2/
+
+ROS 2 side of agentic-sim-world-gen. `agentic_sim_world_gen_ros` (ament_python) reads what agentic-sim-world-gen writes (`scene.resolved.json` and the
+`nav/` files from `nav_map`) and exposes it through a small MCP server (read tools, plus tools that start and stop a generated package). It does not import agentic_sim_world_gen
+itself; it only reads the JSON files, so it can run on a machine without Isaac Sim.
+
+Generated ROS 2 packages (`agentic-sim-world-gen ros2-pkg`) are described in `docs/en/use-ros2.md`; the tools below start them. Nav2 evaluation (`nav2_eval`) is described in the same file.
+
+## Requirements
+
+- ROS 2 Jazzy (Ubuntu 24.04)
+- Python 3.12 and the `mcp` package (`mcp>=2.3,<3`)
+
+## Setup
+
+```bash
+source /opt/ros/jazzy/setup.bash
+python3 -m venv --system-site-packages ~/.venvs/agentic-sim-world-gen-ros
+~/.venvs/agentic-sim-world-gen-ros/bin/pip install 'mcp>=2.3,<3'
+export PYTHONPATH=~/.venvs/agentic-sim-world-gen-ros/lib/python3.12/site-packages:$PYTHONPATH
+colcon build --base-paths ros2
+source install/setup.bash
+```
+
+`--system-site-packages` keeps the ROS Python packages visible inside the venv. `colcon build` puts the
+`agentic-sim-world-gen-ros-mcp` executable where `ros2 run` finds it (not on `PATH`).
+
+Run the server from the colcon install (the venv's `mcp` is found through `PYTHONPATH`):
+
+```bash
+ros2 run agentic_sim_world_gen_ros agentic-sim-world-gen-ros-mcp
+```
+
+## Register with an MCP client
+
+Add the server to your own client config (for example `.mcp.json` in the project that uses it):
+
+```json
+{
+  "mcpServers": {
+    "agentic-sim-world-gen-ros": {
+      "command": "bash",
+      "args": ["-c", "source /opt/ros/jazzy/setup.bash && source <repo>/install/setup.bash && exec ros2 run agentic_sim_world_gen_ros agentic-sim-world-gen-ros-mcp"],
+      "env": {
+        "PYTHONPATH": "<venv>/lib/python3.12/site-packages",
+        "AGENTIC_SIM_WORLD_GEN_OUT": "<scenes dir>"
+      }
+    }
+  }
+}
+```
+
+Replace `<repo>`, `<venv>` and `<scenes dir>`. The `.mcp.json` at the repository root is left unchanged: it
+starts `agentic-sim-world-gen-mcp`, which needs no ROS environment, and this server needs ROS sourced first.
+
+`AGENTIC_SIM_WORLD_GEN_OUT` is the folder that holds the scene folders (default `~/agentic_sim_world_gen_scenes`, same as agentic-sim-world-gen).
+
+## Tools
+
+The first three only read files. The next four start, watch and stop a generated package; `nav2_eval` drives Nav2 to the places.
+
+| Tool | What it returns |
+|---|---|
+| `list_scenes(root=None)` | Scene folders under the root that contain `scene.resolved.json`: name, path, format_version, nav (bool), supported (bool) |
+| `check_scene(scene)` | `files` (file, format_version, ok, problem), `ready`, `hint`, `robot`. Looks at the format_version of each JSON, missing files and the pgm that `map.yaml` points to. `robot` describes `ros/robot.json` from `agentic-sim-world-gen add-robot` (`present`, `ok`, `format_version`, `problem`, `hint`, `model`, `pose`, `topics`); a missing file says to run `add-robot` first, a newer format_version is an error. It does not change `ready` |
+| `nav_inputs(scene)` | `frame`, `places`, `robot` and the absolute path of `map.yaml`. Fails with the fix when `check_scene` is not ready |
+| `bringup_start(scene, sim=True, nav2=True, rviz=False, seconds=0, isaac_python=None)` | Starts `ros2 launch <name> bringup.launch.py` for `<scene>/ros2_pkg/<name>` in the background. It does not build: colcon build the package and source `install/setup.bash` before starting this server (otherwise an error says so). With `sim=True` it starts Isaac Sim itself and needs `isaac_python` (the pip Isaac Sim's `<venv>/bin/python`; `ros:jazzy` has no `python`); a `warnings` entry says when `scene.usda` was composed from an earlier version of the scene (an edit after the last `compose_scene`, by the scene hash compose records in `preview.json`); it does not see agentic-sim-world-gen's `sim_start`, so do not run both. Returns at once; poll `bringup_status`. One at a time: the same scene again returns `already_running`, another scene is an error |
+| `bringup_status()` | `state` (`running`, `exited`, `none`), pid, scene, log path and the last 20 log lines |
+| `bringup_stop()` | SIGINT, SIGTERM after 20 s, SIGKILL after 5 s more, to the whole process group. Not an error when nothing runs. When the launch already ended, what is left of its group (Isaac's python, Nav2, rviz2) gets SIGTERM, then SIGKILL after 5 s (`stopped_leftovers`) |
+| `check_topics(scene, timeout_s=5.0)` | Subscribes to the topics in `ros/robot.json` (clock, tf, scan, odom) and reports per topic the publisher count and whether a message arrived. A topic with no publisher is `received: false`, not an error. Uses this server's `ROS_DOMAIN_ID` |
+| `nav2_eval(scene, places=None, plan_only=False, max_goals=5, budget_s=240)` | Sends the scene's places (default: all but the start place) to the running Nav2 as goals, one by one, and writes `<scene>/nav2_eval/eval.json`. Waits up to 60 s for Nav2 to accept a plan (`nav2: not_ready` means rerun with the same arguments). Per goal: `status` (`reached`, `off_goal`, `stuck`, `timeout`, `nav_failed`, `plan_failed`, `planned`), distance to goal, AMCL error, nearby objects on failure (`suspect: localization` instead when AMCL was off by more than 0.5 m at the end). Time limits are sim time; `budget_s` is wall time. Needs `bringup_start` first |
+
+`scene` is a folder name under the root or an absolute path.
+
+## Supported format_version
+
+| File | Supported |
+|---|---|
+| `scene.resolved.json` | 1 (a missing value counts as 1) |
+| `nav/*.json` | 1 (a missing value is an error: rerun `nav_map`) |
+
+A newer version is an error ("upgrade agentic_sim_world_gen_ros"). When agentic-sim-world-gen raises its constants, the check in
+`tests/test_ros2_fixture.py` fails so this package gets updated with it.
+
+## Fixture
+
+`ros2/agentic_sim_world_gen_ros/test/fixtures/scene_v1/` is a small scene (`scene.resolved.json` and
+`nav/{nav.json,places.json,robot.json,map.yaml,map.pgm}`). To rebuild it, make a scene with the offline
+test helpers (a fake search provider, no Isaac Sim): `service.create_scene` for a 3 m x 3 m room with a door
+and one shelf, then `service.nav_map(dir, robot_radius=0.25)`. Copy only the files above. `map.png` is left out
+(about 32 KB), although `nav.json` points to it.
+
+## Generated package fixture
+
+`ros2/test_fixtures/world_fixture/` is a package written by `agentic-sim-world-gen ros2-pkg` (`package.xml`, `CMakeLists.txt`,
+`launch/bringup.launch.py`, `maps/`, `params/nav2_params.yaml`, `rviz/world.rviz`, `isaac/ros_run.py`,
+`agentic_sim_world_gen.json`). `tests/test_ros2_pkg_fixture.py` checks that it matches what the generator writes now. To
+regenerate it after changing the generator or its data:
+
+```bash
+uv run python tests/test_ros2_pkg_fixture.py
+```
+
+`ros2/ci.sh` builds it with `colcon build` and launches it with a stub `isaac_python` to check the arguments,
+the environment and the map to odom transform.
+
+## CI
+
+```bash
+docker run --rm -v "$PWD":/src:ro ros:jazzy bash /src/ros2/ci.sh
+```
+
+`ros2/ci.sh` installs dependencies with rosdep, creates the venv, runs `colcon build` and `colcon test`, and
+starts `agentic-sim-world-gen-ros-mcp` once to list its tools. It sets `AGENTIC_SIM_WORLD_GEN_ROS_REQUIRE_MCP=1`, so a missing `mcp`
+package fails the tests instead of skipping them. The GitHub Actions CI does not run it: run it locally when you
+change `ros2/`.

@@ -1,0 +1,122 @@
+"""scripts/isaac/ros_run.py: the pure helpers and a bare import, without Isaac Sim or rclpy."""
+
+import importlib.util
+import json
+import math
+import sys
+from pathlib import Path
+
+import pytest
+
+PATH = Path(__file__).resolve().parent.parent / "scripts" / "isaac" / "ros_run.py"
+ROBOT = Path(__file__).resolve().parent.parent / "ros2" / "agentic_sim_world_gen_ros" / "test" / "fixtures" / "scene_v1" / "ros" / "robot.json"
+
+
+@pytest.fixture(scope="module")
+def rr():
+    spec = importlib.util.spec_from_file_location("ros_run", PATH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_import_needs_no_isaac(rr):
+    assert "isaacsim" not in sys.modules and "rclpy" not in sys.modules
+    assert callable(rr.main)
+
+
+def test_wheel_targets(rr):
+    assert rr.wheel_targets(0.1, 0.0, 0.033, 0.16) == pytest.approx((0.1 / 0.033, 0.1 / 0.033))
+    left, right = rr.wheel_targets(0.0, 1.0, 0.033, 0.16)
+    assert left == pytest.approx(-right) and right == pytest.approx(0.08 / 0.033)
+
+
+def test_rel_pose_starts_at_origin(rr):
+    p0 = (2.0, 1.0, math.pi / 2)
+    assert rr.rel_pose(p0, (2.0, 1.0), math.pi / 2) == pytest.approx((0, 0, 0), abs=1e-12)
+    x, y, a = rr.rel_pose(p0, (2.0, 2.0), math.pi / 2 + 0.3)  # 1 m ahead of a robot facing +Y
+    assert (x, y, a) == pytest.approx((1.0, 0.0, 0.3))
+
+
+def test_rel_pose_wraps_yaw(rr):
+    assert rr.rel_pose((0, 0, math.pi - 0.1), (0, 0), -math.pi + 0.1)[2] == pytest.approx(0.2)
+
+
+def test_stamp(rr):
+    assert rr.stamp(1.5) == (1, 500_000_000)
+    assert rr.stamp(0.0) == (0, 0)
+    sec, nsec = rr.stamp(2.9999999999)  # rounds up: carry into sec
+    assert (sec, nsec) == (3, 0)
+
+
+def test_every(rr):
+    assert rr.every(60, 10) == 6
+    assert rr.every(60, 30) == 2
+    assert rr.every(60, 120) == 1
+
+
+def test_ray_dirs(rr):
+    d = rr.ray_dirs(360)
+    assert d.shape == (360, 3)
+    assert d[0] == pytest.approx((1, 0, 0)) and d[90] == pytest.approx((0, 1, 0))
+    assert (abs((d**2).sum(1) - 1) < 1e-12).all()
+
+
+def test_clip_ranges(rr):
+    r = rr.clip_ranges([0.05, 0.12, 1.0, 3.5, 3.6, math.inf], 0.12, 3.5)
+    assert list(r) == [math.inf, 0.12, 1.0, 3.5, math.inf, math.inf]
+
+
+def test_scan_intensities(rr):
+    r = rr.scan_intensities([0.05, 0.16, 1.0, 8.0, 8.1, math.inf], 0.16, 8.0, 200.0)
+    assert list(r) == [0.0, 200.0, 200.0, 200.0, 0.0, 0.0]
+
+
+def test_lidar_is_lds02(rr):
+    lid = json.loads(ROBOT.read_text())["lidar"]
+    assert lid == {"rays": 360, "range_min": 0.16, "range_max": 8.0, "hz": 5, "intensity": 200.0}
+
+
+def test_load_robot(rr, tmp_path):
+    (tmp_path / "robot.json").write_text(ROBOT.read_text())
+    robot = rr.load_robot(tmp_path / "robot.usda")
+    assert robot["drive"]["left_joint"] and robot["lidar"]["rays"] == 360
+
+
+def test_load_robot_missing_keys(rr, tmp_path):
+    data = json.loads(ROBOT.read_text())
+    del data["lidar"]["rays"], data["lidar"]["intensity"], data["odom_hz"]
+    del data["drive"]
+    (tmp_path / "robot.json").write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="lidar.rays") as e:
+        rr.load_robot(tmp_path / "robot.usda")
+    assert "add-robot" in str(e.value) and "lidar.rays" in str(e.value) and "lidar.intensity" in str(e.value) and "odom_hz" in str(e.value)
+
+
+def test_load_robot_no_file(rr, tmp_path):
+    with pytest.raises(ValueError, match="add-robot"):
+        rr.load_robot(tmp_path / "robot.usda")
+
+
+def test_is_self_hit_ignores_siblings_with_the_same_prefix(rr):
+    assert rr.is_self_hit("/World/Robot", "/World/Robot")
+    assert rr.is_self_hit("/World/Robot/base_link", "/World/Robot")
+    assert not rr.is_self_hit("/World/Robot2", "/World/Robot")
+    assert not rr.is_self_hit("/World/Robot2/base_link", "/World/Robot")
+    assert not rr.is_self_hit("/World/Table", "/World/Robot")
+
+
+def test_odom_twist_forward_projection(rr):
+    v, w = rr.odom_twist((0.0, 0.0, math.pi / 2), (0.0, 0.2, math.pi / 2), 0.1)  # facing +Y, moved 0.2 m along +Y
+    assert (v, w) == pytest.approx((2.0, 0.0))
+    v, _ = rr.odom_twist((0.0, 0.0, math.pi / 2), (0.2, 0.0, math.pi / 2), 0.1)  # sideways: no forward speed
+    assert v == pytest.approx(0.0, abs=1e-12)
+    v, _ = rr.odom_twist((0.0, 0.0, 0.0), (-0.1, 0.0, 0.0), 0.1)
+    assert v == pytest.approx(-1.0)
+
+
+def test_odom_twist_yaw_wraps(rr):
+    _, w = rr.odom_twist((0.0, 0.0, math.pi - 0.05), (0.0, 0.0, -math.pi + 0.05), 0.1)
+    assert w == pytest.approx(1.0)
+    _, w = rr.odom_twist((0.0, 0.0, -math.pi + 0.05), (0.0, 0.0, math.pi - 0.05), 0.1)
+    assert w == pytest.approx(-1.0)

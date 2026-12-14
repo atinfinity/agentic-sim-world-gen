@@ -1,0 +1,149 @@
+# Use with ROS 2
+
+Preview (experimental)
+
+Put a robot (TurtleBot3 Burger) into a finished scene, write a ROS 2 Jazzy package for it (launch, map, Nav2
+parameters, rviz config) and drive it in Isaac Sim with Nav2. A second MCP server on the ROS 2 side starts the
+package, checks its topics and sends the scene's places to Nav2 as goals.
+
+What you need:
+
+- A scene made with agentic-sim-world-gen and composed (`scene.usda`)
+- Isaac Sim 6.1 installed with pip (it bundles the ROS 2 Jazzy bridge libraries)
+- ROS 2 Jazzy (Ubuntu 24.04) with `nav2_bringup` and `rviz2`, on the same machine or in a container
+
+## 1. Robot and package
+
+These steps only write files; Isaac Sim and ROS 2 are not needed.
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene>            # nav/map.pgm, map.yaml, places.json, robot.json
+uv run agentic-sim-world-gen add-robot <scene>          # ros/robot.usda, ros/robot.json
+uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
+```
+
+- `nav-map` uses the purpose's `robot_radius` when the scene has one, else 0.3 m (`--radius` to set it).
+- `add-robot` writes the robot as a separate layer over `scene.usda` (the scene itself is not changed). It starts
+  at the first start place in `nav/places.json`; `--place NAME` or `--pose=x,y,yaw_deg` picks another. Running
+  it again overwrites the layer.
+- `ros2-pkg` writes `<scene>/ros2_pkg/<name>/` (replaced whole on every run). `--name` defaults to the scene
+  folder's name, made a valid ROS 2 package name. `--maintainer "Name <email>"` sets `package.xml`'s maintainer
+  (the default is a placeholder). It warns when `nav/` or `scene.usda` was made from an earlier version of the
+  scene (for example `scene.usda` after an edit that was not composed again: run `compose`, then `nav-map` and
+  `ros2-pkg`).
+
+The package:
+
+| File | What |
+|---|---|
+| `package.xml`, `CMakeLists.txt` | ament_cmake, data only |
+| `launch/bringup.launch.py` | Isaac Sim, Nav2 and rviz2 (arguments below) |
+| `maps/map.pgm`, `maps/map.yaml` | the map from `nav/` |
+| `params/nav2_params.yaml` | Nav2 parameters of nav2_bringup (Jazzy) with the robot's radius, frames, scan topic and start pose |
+| `rviz/world.rviz` | map, TF, LaserScan, odometry, the Nav2 plan and the current goal |
+| `isaac/ros_run.py` | the Isaac Sim side (a copy of `scripts/isaac/ros_run.py`) |
+| `agentic_sim_world_gen.json` | where the package was made from |
+
+The same steps are MCP tools of `agentic-sim-world-gen-mcp`: `nav_map`, `add_robot`, `ros2_package`.
+
+## 2. Build and launch
+
+```bash
+source /opt/ros/jazzy/setup.bash
+colcon build --base-paths <scene>/ros2_pkg
+source install/setup.bash
+ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:=true
+```
+
+| Argument | Default | What |
+|---|---|---|
+| `sim` | `true` | start Isaac Sim (`isaac/ros_run.py` on `<scene_dir>/ros/robot.usda`) |
+| `nav2` | `true` | Nav2 with AMCL; `false` publishes a static `map` to `odom` at the start pose instead |
+| `rviz` | `false` | start rviz2 |
+| `isaac_python` | none | the python of the venv with the pip package `isaacsim`. Needed by `sim:=true`; without it the launch ends with the reason |
+| `scene_dir` | the scene's path when the package was made | the scene folder |
+| `seconds` | `0` | how long Isaac Sim runs (0: until stopped). When Isaac Sim ends (time is up, or it fails), the whole launch ends |
+
+With `sim:=true` Isaac Sim gets a clean environment: no `ROS_DISTRO`, `AMENT_PREFIX_PATH` or `PYTHONPATH`,
+`LD_LIBRARY_PATH` set to the bundled Jazzy libraries, `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` and
+`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`. `ROS_DOMAIN_ID` is passed on. Set `FASTDDS_BUILTIN_TRANSPORTS=UDPv4` on the
+ROS 2 side too, and pick a `ROS_DOMAIN_ID` no other ROS 2 on the network uses.
+
+The first start compiles shaders and takes several minutes before the topics appear.
+
+Topics:
+
+| Topic | What |
+|---|---|
+| `/clock` | simulation time |
+| `/odom`, `/tf` | 30 Hz, `odom` to `base_link` |
+| `/tf_static` | `base_link` to `base_scan` |
+| `/scan` | 5 Hz, 360 rays, 0.16 to 8.0 m (like the LDS-02). Raycasts against the colliders |
+| `/cmd_vel` | input (Twist). The last command is kept until a new one arrives |
+
+To run Isaac Sim without the launch file (for example on the host while ROS 2 runs in a container), start
+`ros_run.py` with the same environment and launch with `sim:=false`:
+
+```bash
+J=<isaac venv>/lib/python3.12/site-packages/isaacsim/exts/isaacsim.ros2.core/jazzy/lib
+env OMNI_KIT_ACCEPT_EULA=YES RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH=$J \
+    ROS_DOMAIN_ID=45 FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
+    <isaac venv>/bin/python scripts/isaac/ros_run.py <scene>/ros/robot.usda --seconds 0
+```
+
+The MCP tools `sim_start`, `sim_status` and `sim_stop` of `agentic-sim-world-gen-mcp` do the same in the
+background. Do not run them together with `sim:=true`: that starts a second Isaac Sim.
+
+### In a container
+
+`sim:=true` inside a container needs Vulkan: `--gpus all`, `NVIDIA_DRIVER_CAPABILITIES` with `graphics` (or
+`all`) and the NVIDIA Vulkan ICD in the image (check with `vulkaninfo`). Mount the Isaac Sim venv and the scene at
+the same paths as on the host (for example `-v $HOME:$HOME -e HOME=$HOME`), run as the host user, and use
+`--net host`.
+
+## 3. The ROS 2 side MCP server
+
+`ros2/agentic_sim_world_gen_ros` is an MCP server that runs with ROS 2. It reads the scene's files (it does not
+import agentic-sim-world-gen) and drives the generated package.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+python3 -m venv --system-site-packages ~/.venvs/agentic-sim-world-gen-ros
+~/.venvs/agentic-sim-world-gen-ros/bin/pip install 'mcp>=2.3,<3'
+export PYTHONPATH=~/.venvs/agentic-sim-world-gen-ros/lib/python3.12/site-packages:$PYTHONPATH
+colcon build --base-paths ros2 <scene>/ros2_pkg
+source install/setup.bash
+ros2 run agentic_sim_world_gen_ros agentic-sim-world-gen-ros-mcp
+```
+
+Register it in your MCP client's config; replace `<repo>`, `<venv>` and `<scenes dir>`:
+
+```json
+{
+  "mcpServers": {
+    "agentic-sim-world-gen-ros": {
+      "command": "bash",
+      "args": ["-c", "source /opt/ros/jazzy/setup.bash && source <repo>/install/setup.bash && exec ros2 run agentic_sim_world_gen_ros agentic-sim-world-gen-ros-mcp"],
+      "env": {
+        "PYTHONPATH": "<venv>/lib/python3.12/site-packages",
+        "AGENTIC_SIM_WORLD_GEN_OUT": "<scenes dir>"
+      }
+    }
+  }
+}
+```
+
+| Tool | What |
+|---|---|
+| `list_scenes`, `check_scene`, `nav_inputs` | find scenes, check their files and format versions, return the places, the robot and the map |
+| `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time. `sim=true` needs `isaac_python`, and `bringup_start` warns when `scene.usda` is older than the scene. `bringup_stop` also stops what is left of an ended launch (Isaac Sim, Nav2, rviz2) |
+| `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` have a publisher and a message arrived |
+| `nav2_eval` | send the scene's places to the running Nav2 as goals, one by one, and write `<scene>/nav2_eval/eval.json` |
+
+The usual order is `bringup_start` (`sim=true`, `nav2=true`), `check_topics` until it is ok, then `nav2_eval`.
+`nav2_eval` waits for Nav2 to accept goals; when it returns `nav2: "not_ready"`, call it again. Per place it
+reports a `status` (`reached`, `off_goal`, `stuck`, `timeout`, `nav_failed`, `plan_failed`) and, when the robot
+did not get there, the objects near where it stopped. Move them (`move_object`), run `compose_scene` (edits
+do not rewrite `scene.usda`, and the robot layer uses it), `nav_map` and `ros2_package` again, restart with `bringup_stop` and `bringup_start`, and run `nav2_eval` again.
+
+More on the server and its tests: [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md).

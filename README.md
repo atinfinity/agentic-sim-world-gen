@@ -279,6 +279,7 @@ To use it:
 | [Everything on one machine](docs/en/use-local.md) | Ubuntu with an RTX GPU and a screen (live mode too) |
 | [Over ssh](docs/en/use-ssh.md) | the GPU machine is an Ubuntu box on the LAN; you use ssh and a browser from a Mac or similar |
 | [In the cloud](docs/en/use-cloud.md) | a cloud GPU instance with no display; you use ssh and a browser from your own computer |
+| [Use with ROS 2](docs/en/use-ros2.md) | preview: put a TurtleBot3 into a scene, write a ROS 2 Jazzy package and run Nav2 in Isaac Sim |
 | [CLI reference](docs/en/cli.md) | every subcommand and its arguments (generated from the parser) |
 
 To change the code:

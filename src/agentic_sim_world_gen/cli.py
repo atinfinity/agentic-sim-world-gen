@@ -215,6 +215,40 @@ def cmd_nav_map(a: argparse.Namespace) -> int:
     return 0 if r["ok"] else 1
 
 
+def _pose_arg(text: str) -> tuple[float, float, float]:
+    try:
+        x, y, yaw = (float(v) for v in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r}: expected x,y,yaw_deg (three numbers, e.g. --pose=-1,2,90)") from None
+    return x, y, yaw
+
+
+def cmd_add_robot(a: argparse.Namespace) -> int:
+    r = service.add_robot(a.scene, a.model, a.place, a.pose)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(r.get("summary") or r.get("error"))
+        for w in r.get("warnings", []):
+            print("!", w)
+        for k, v in (r.get("files") or {}).items():
+            print(f"  {k}: {v}")
+    return 0 if r["ok"] else 1
+
+
+def cmd_ros2_pkg(a: argparse.Namespace) -> int:
+    r = service.ros2_package(a.scene, a.name, a.maintainer)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(r.get("summary") or r.get("error"))
+        for w in r.get("warnings", []):
+            print("!", w)
+        for f in r.get("files", []):
+            print(f"  {f}")
+    return 0 if r["ok"] else 1
+
+
 def cmd_place_photos(a: argparse.Namespace) -> int:
     outlines = json.loads(Path(a.outlines).read_text()) if a.outlines else None
     r = service.place_from_photos(a.scene, a.objects or None, not a.dry_run, outlines)
@@ -513,7 +547,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     nm = sub.add_parser("nav-map", help="navigation map for a robot (Nav2 map.pgm + map.yaml) and where it reaches")
     nm.add_argument("scene", help="scene directory")
-    nm.add_argument("--radius", type=float, default=0.3, help="robot radius [m]")
+    nm.add_argument("--radius", type=float, default=None, help="robot radius [m] (default: the purpose's robot_radius, else 0.3)")
     nm.add_argument("--height", type=float, default=1.2, help="robot height [m]")
     nm.add_argument("--min-height", type=float, default=0.05, help="ignore objects lower than this [m]")
     nm.add_argument("--resolution", type=float, default=0.05, help="cell size [m]")
@@ -521,6 +555,23 @@ def build_parser() -> argparse.ArgumentParser:
     nm.add_argument("--isaac", action="store_true", help="also map the colliders in Isaac Sim")
     nm.add_argument("--json", action="store_true", help="print the whole result")
     nm.set_defaults(fn=cmd_nav_map)
+
+    ar = sub.add_parser("add-robot", help="a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)")
+    ar.add_argument("scene", help="scene directory")
+    ar.add_argument("--model", default="turtlebot3_burger", help="robot model (default turtlebot3_burger)")
+    arg = ar.add_mutually_exclusive_group()
+    arg.add_argument("--place", help="name in nav/places.json (default: the first start)")
+    arg.add_argument("--pose", type=_pose_arg, metavar="X,Y,YAW_DEG",
+                     help="x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative")
+    ar.add_argument("--json", action="store_true", help="print the whole result")
+    ar.set_defaults(fn=cmd_add_robot)
+
+    rp = sub.add_parser("ros2-pkg", help="a ROS 2 package for the scene with a robot (<scene>/ros2_pkg/<name>/: bringup, Nav2, map)")
+    rp.add_argument("scene", help="scene directory")
+    rp.add_argument("--name", help="package name (default: the scene folder's name; made [a-z][a-z0-9_]*)")
+    rp.add_argument("--maintainer", help="package.xml maintainer, 'Name <email>' (default: agentic-sim-world-gen <maintainer@example.com>, a placeholder)")
+    rp.add_argument("--json", action="store_true", help="print the whole result")
+    rp.set_defaults(fn=cmd_ros2_pkg)
 
     mp = sub.add_parser("measure-photo", help="room and aisle widths as the photo's camera sees them")
     mp.add_argument("scene", help="scene directory")

@@ -59,3 +59,15 @@ def test_set_fill_loose_fields_and_remove_rows():
     a = fix_arguments("set_assumptions", {"assumptions": [], "remove": [{"item": "register"},
                                                                          {"item": "position", "object": "desk"}, "size"]})
     assert a["remove"] == ["register", "desk:position", "size"]
+
+
+def test_ros_tools_listed_and_sim_idle(tmp_path, monkeypatch):
+    """add_robot / ros2_package / sim_* are registered; sim_status and sim_stop work with nothing started."""
+    monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_CACHE", str(tmp_path))
+    names = {t.name for t in anyio.run(mcp_server.mcp.list_tools)}
+    assert {"add_robot", "ros2_package", "sim_start", "sim_status", "sim_stop"} <= names
+    for tool, state in (("sim_status", "none"), ("sim_stop", "none")):
+        out = call(tool, {})
+        assert out.structured_content["state"] == state
+    r = call("add_robot", {"scene_dir": str(tmp_path / "none"), "pose": [1, 2, 90]}).structured_content
+    assert r["ok"] is False and r["error"]

@@ -1,0 +1,133 @@
+# ROS 2 で使う
+
+プレビュー(試験的)
+
+できあがったシーンにロボット(TurtleBot3 Burger)を置き、ROS 2 Jazzy のパッケージ(launch・地図・Nav2 のパラメータ・rviz の設定)を書き出して、Isaac Sim の中で Nav2 で走らせる。
+ROS 2 側の MCP サーバーが、そのパッケージの起動、トピックの確認、シーンの場所を目的地にした Nav2 の評価を行う。
+
+必要なもの:
+
+- agentic-sim-world-gen で作り、compose 済みのシーン(`scene.usda`)
+- pip で入れた Isaac Sim 6.1(ROS 2 Jazzy のブリッジのライブラリが同梱されている)
+- `nav2_bringup`と`rviz2`の入った ROS 2 Jazzy(Ubuntu 24.04)。同じマシンでもコンテナでもよい
+
+## 1. ロボットとパッケージ
+
+ここまではファイルを書くだけで、Isaac Sim も ROS 2 も要らない。
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene>            # nav/map.pgm, map.yaml, places.json, robot.json
+uv run agentic-sim-world-gen add-robot <scene>          # ros/robot.usda, ros/robot.json
+uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
+```
+
+- `nav-map`のロボットの半径は、シーンの用途に`robot_radius`があればそれ、無ければ 0.3 m(`--radius`で指定できる)。
+- `add-robot`はロボットを`scene.usda`の上の別レイヤーに書く(シーン本体は変えない)。置く場所は`nav/places.json`の最初の出発点。`--place NAME`か`--pose=x,y,yaw_deg`で変えられる。もう一度実行すると上書きする。
+- `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。
+
+パッケージの中身:
+
+| ファイル | 内容 |
+|---|---|
+| `package.xml`、`CMakeLists.txt` | ament_cmake。データだけ |
+| `launch/bringup.launch.py` | Isaac Sim・Nav2・rviz2 の起動(引数は下) |
+| `maps/map.pgm`、`maps/map.yaml` | `nav/`の地図 |
+| `params/nav2_params.yaml` | nav2_bringup(Jazzy)のパラメータに、ロボットの半径・フレーム・scan のトピック・初期位置を入れたもの |
+| `rviz/world.rviz` | 地図・TF・LaserScan・オドメトリ・Nav2 の経路・いまの目的地 |
+| `isaac/ros_run.py` | Isaac Sim 側(`scripts/isaac/ros_run.py`のコピー) |
+| `agentic_sim_world_gen.json` | パッケージの元になったシーン |
+
+同じことは`agentic-sim-world-gen-mcp`の MCP ツール`nav_map`・`add_robot`・`ros2_package`でもできる。
+
+## 2. ビルドと起動
+
+```bash
+source /opt/ros/jazzy/setup.bash
+colcon build --base-paths <scene>/ros2_pkg
+source install/setup.bash
+ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:=true
+```
+
+| 引数 | 既定 | 内容 |
+|---|---|---|
+| `sim` | `true` | Isaac Sim を起動する(`<scene_dir>/ros/robot.usda`を`isaac/ros_run.py`で開く) |
+| `nav2` | `true` | Nav2 と AMCL。`false`なら出発点で`map`→`odom`の static TF を出す |
+| `rviz` | `false` | rviz2 を起動する |
+| `isaac_python` | なし | pip パッケージ`isaacsim`の入った venv の python。`sim:=true`では必須で、省くと理由を出して launch を終える |
+| `scene_dir` | パッケージを作ったときのシーンのパス | シーンのフォルダ |
+| `seconds` | `0` | Isaac Sim を動かす秒数(0 は止めるまで)。Isaac Sim が終わると(時間切れでも、落ちても)launch ごと終わる |
+
+`sim:=true`では、Isaac Sim を環境を作り直して起動する。`ROS_DISTRO`・`AMENT_PREFIX_PATH`・`PYTHONPATH`は渡さず、`LD_LIBRARY_PATH`は同梱の Jazzy のライブラリ、`RMW_IMPLEMENTATION=rmw_fastrtps_cpp`、`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`にする。`ROS_DOMAIN_ID`は引き継ぐ。
+ROS 2 側にも`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`を付け、`ROS_DOMAIN_ID`はネットワーク上のほかの ROS 2 と重ならない番号にする。
+
+初回はシェーダーのコンパイルがあり、トピックが出るまで数分かかる。
+
+トピック:
+
+| トピック | 内容 |
+|---|---|
+| `/clock` | シミュレーションの時刻 |
+| `/odom`、`/tf` | 30 Hz。`odom`→`base_link` |
+| `/tf_static` | `base_link`→`base_scan` |
+| `/scan` | 5 Hz、360 本、0.16〜8.0 m(LDS-02 相当)。コリジョンへのレイキャスト |
+| `/cmd_vel` | 入力(Twist)。次の指令が来るまで最後の指令を続ける |
+
+launch を使わずに Isaac Sim を動かすとき(例: Isaac はホスト、ROS 2 はコンテナ)は、同じ環境で`ros_run.py`を起動し、launch は`sim:=false`にする。
+
+```bash
+J=<isaac venv>/lib/python3.12/site-packages/isaacsim/exts/isaacsim.ros2.core/jazzy/lib
+env OMNI_KIT_ACCEPT_EULA=YES RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH=$J \
+    ROS_DOMAIN_ID=45 FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
+    <isaac venv>/bin/python scripts/isaac/ros_run.py <scene>/ros/robot.usda --seconds 0
+```
+
+`agentic-sim-world-gen-mcp`の MCP ツール`sim_start`・`sim_status`・`sim_stop`も、同じことを裏で行う。`sim:=true`と同時には使わない(Isaac Sim が 2 つになる)。
+
+### コンテナの中で
+
+コンテナの中で`sim:=true`にするには Vulkan が要る。`--gpus all`、`NVIDIA_DRIVER_CAPABILITIES`に`graphics`(または`all`)、イメージに NVIDIA の Vulkan ICD を置く(`vulkaninfo`で確かめる)。
+Isaac Sim の venv とシーンはホストと同じパスでマウントし(例`-v $HOME:$HOME -e HOME=$HOME`)、ホストと同じユーザーで、`--net host`で動かす。
+
+## 3. ROS 2 側の MCP サーバー
+
+`ros2/agentic_sim_world_gen_ros`は ROS 2 の上で動く MCP サーバー。シーンのファイルを読み(agentic-sim-world-gen は import しない)、生成したパッケージを動かす。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+python3 -m venv --system-site-packages ~/.venvs/agentic-sim-world-gen-ros
+~/.venvs/agentic-sim-world-gen-ros/bin/pip install 'mcp>=2.3,<3'
+export PYTHONPATH=~/.venvs/agentic-sim-world-gen-ros/lib/python3.12/site-packages:$PYTHONPATH
+colcon build --base-paths ros2 <scene>/ros2_pkg
+source install/setup.bash
+ros2 run agentic_sim_world_gen_ros agentic-sim-world-gen-ros-mcp
+```
+
+MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes dir>`は自分の場所に置き換える。
+
+```json
+{
+  "mcpServers": {
+    "agentic-sim-world-gen-ros": {
+      "command": "bash",
+      "args": ["-c", "source /opt/ros/jazzy/setup.bash && source <repo>/install/setup.bash && exec ros2 run agentic_sim_world_gen_ros agentic-sim-world-gen-ros-mcp"],
+      "env": {
+        "PYTHONPATH": "<venv>/lib/python3.12/site-packages",
+        "AGENTIC_SIM_WORLD_GEN_OUT": "<scenes dir>"
+      }
+    }
+  }
+}
+```
+
+| ツール | 内容 |
+|---|---|
+| `list_scenes`、`check_scene`、`nav_inputs` | シーンを探し、ファイルと format_version を確かめ、場所・ロボット・地図を返す |
+| `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ。`sim=true`では`isaac_python`が必須で、`scene.usda`がシーンより古いと`bringup_start`が warning を返す。`bringup_stop`は、先に終わった launch の残り(Isaac Sim・Nav2・rviz2)も止める |
+| `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`に publisher がいて、メッセージが届いたか |
+| `nav2_eval` | 動いている Nav2 にシーンの場所を順に目的地として渡し、`<scene>/nav2_eval/eval.json`に書く |
+
+ふつうは`bringup_start`(`sim=true`、`nav2=true`)→ ok になるまで`check_topics` → `nav2_eval`の順に呼ぶ。
+`nav2_eval`は Nav2 が目的地を受け付けるまで待つ。`nav2: "not_ready"`が返ったら、もう一度呼ぶ。場所ごとに`status`(`reached`・`off_goal`・`stuck`・`timeout`・`nav_failed`・`plan_failed`)を返し、着かなかったときは止まった所の近くの物体を挙げる。
+その物体を動かし(`move_object`)、`compose_scene`(編集では`scene.usda`は書き直されず、ロボットのレイヤーはそれを取り込む)、`nav_map`と`ros2_package`をやり直し、`bringup_stop`と`bringup_start`で起動し直して、もう一度`nav2_eval`を呼ぶ。
+
+サーバーとテストの詳しいことは [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md)(英語)。

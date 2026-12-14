@@ -215,12 +215,39 @@ agentic-sim-world-gen nav-map scene [--radius RADIUS] [--height HEIGHT] [--min-h
 ```
 
 - `scene` — scene directory
-- `--radius RADIUS` — robot radius [m] (default: `0.3`)
+- `--radius RADIUS` — robot radius [m] (default: the purpose's robot_radius, else 0.3)
 - `--height HEIGHT` — robot height [m] (default: `1.2`)
 - `--min-height MIN_HEIGHT` — ignore objects lower than this [m] (default: `0.05`)
 - `--resolution RESOLUTION` — cell size [m] (default: `0.05`)
 - `--start START` — x,y where the robot starts (default: the doors)
 - `--isaac` — also map the colliders in Isaac Sim
+- `--json` — print the whole result
+
+## agentic-sim-world-gen add-robot
+
+a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)
+
+```
+agentic-sim-world-gen add-robot scene [--model MODEL] [--place PLACE] [--pose X,Y,YAW_DEG] [--json]
+```
+
+- `scene` — scene directory
+- `--model MODEL` — robot model (default turtlebot3_burger) (default: `turtlebot3_burger`)
+- `--place PLACE` — name in nav/places.json (default: the first start)
+- `--pose X,Y,YAW_DEG` — x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative
+- `--json` — print the whole result
+
+## agentic-sim-world-gen ros2-pkg
+
+a ROS 2 package for the scene with a robot (<scene>/ros2_pkg/<name>/: bringup, Nav2, map)
+
+```
+agentic-sim-world-gen ros2-pkg scene [--name NAME] [--maintainer MAINTAINER] [--json]
+```
+
+- `scene` — scene directory
+- `--name NAME` — package name (default: the scene folder's name; made [a-z][a-z0-9_]*)
+- `--maintainer MAINTAINER` — package.xml maintainer, 'Name <email>' (default: agentic-sim-world-gen <maintainer@example.com>, a placeholder)
 - `--json` — print the whole result
 
 ## agentic-sim-world-gen measure-photo

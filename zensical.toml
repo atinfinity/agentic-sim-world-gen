@@ -19,6 +19,7 @@ nav = [
     { "手元の1台で使う" = "use-local.md" },
     { "ssh先のGPU機で使う" = "use-ssh.md" },
     { "クラウドのGPU機で使う" = "use-cloud.md" },
+    { "ROS 2 で使う" = "use-ros2.md" },
     { "CLIリファレンス" = "cli.md" },
   ] },
   { "開発者向け" = [
