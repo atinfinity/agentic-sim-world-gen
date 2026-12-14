@@ -29,6 +29,7 @@ ap.add_argument("--move-tol", type=float, default=0.02, help="[m] displacement c
 ap.add_argument("--gif", help="record the settle as a GIF (needs ffmpeg); frames go next to it")
 ap.add_argument("--orbit-dir", help="also shoot the settled room from all around into this folder (NN.jpg)")
 ap.add_argument("--orbit-frames", type=int, default=24, help="number of directions for --orbit-dir")
+ap.add_argument("--probe", help="purpose checks to run after the settle (agentic_sim_world_gen.purpose_check)")
 args = ap.parse_args()
 
 from isaacsim import SimulationApp
@@ -44,7 +45,8 @@ async def step() -> None:
 
 report = check_core.run_sync(check_core.run(
     args.usd, step, steps=args.steps, move_tol=args.move_tol, screenshot=args.screenshot, gif=args.gif,
-    report_path=args.report, orbit_dir=args.orbit_dir, orbit_frames=args.orbit_frames))
+    report_path=args.report, orbit_dir=args.orbit_dir, orbit_frames=args.orbit_frames,
+    probe_path=args.probe))
 print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
 app.close()
 if "error" in report:

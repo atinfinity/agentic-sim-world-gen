@@ -39,6 +39,7 @@ APPROACH = 0.25  # the robot's edge this close to an object's footprint counts a
 POCKET_M2 = 0.5  # smaller free pockets the robot cannot get to are not reported
 WATER = {"water"}
 INF = 1e18
+NAV_FORMAT_VERSION = 1  # format_version of the nav/ files; raised only for a change an old reader would misread
 
 
 @dataclass
@@ -485,7 +486,7 @@ def write(g: Grid, rep: dict[str, Any], out_dir: Path, stem: str = "map") -> dic
     write_yaml(g, yml, pgm.name)
     image(g, rep).save(png)
     js = out_dir / ("nav.json" if stem == "map" else f"nav_{stem.removeprefix('map_')}.json")
-    body = {k: v for k, v in rep.items() if not k.startswith("_")}
+    body = {"format_version": NAV_FORMAT_VERSION, **{k: v for k, v in rep.items() if not k.startswith("_")}}
     body.update(source=g.source, resolution=g.res, origin=[round(g.x0, 4), round(g.y0, 4)], size=[g.nx, g.ny],
                 files={"pgm": pgm.name, "yaml": yml.name, "png": png.name})
     js.write_text(json.dumps(body, ensure_ascii=False, indent=1))

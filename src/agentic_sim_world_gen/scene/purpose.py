@@ -89,12 +89,16 @@ ROBOT_SIZES: tuple[tuple[str, float | None], ...] = (
     ("わからない（幅 0.6 m として進める）", None),
 )
 # Known machines: (words, the longer side of the footprint [m]). The radius is half of it: nav_map's robot is a
-# circle that turns on the spot. Catalog sizes, rounded; a size written in the request wins.
+# circle that turns on the spot. A size written in the request wins. Checked against the makers' specs:
+# TurtleBot3 Burger 138 x 178 / Waffle (Pi) 281 x 306 (ROBOTIS e-Manual), TurtleBot 4 342 x 339 (user manual),
+# Nova Carter 725 x 500 (NVIDIA Isaac docs), Jackal 508 x 430, Husky A200 / A300 990 x 670 / 698 (Clearpath),
+# Spot 1100 x 500 (Boston Dynamics). The first match wins: Burger before TurtleBot3.
 ROBOT_MODELS: tuple[tuple[tuple[str, ...], float], ...] = (
-    (("turtlebot3", "turtlebot 3", "タートルボット3"), 0.31),
-    (("turtlebot4", "turtlebot 4", "タートルボット4"), 0.34),
-    (("nova carter", "novacarter", "ノバカーター"), 0.72),
-    (("jackal",), 0.51),
+    (("turtlebot3 burger", "turtlebot 3 burger", "タートルボット3 バーガー"), 0.178),
+    (("turtlebot3", "turtlebot 3", "タートルボット3"), 0.306),
+    (("turtlebot4", "turtlebot 4", "タートルボット4"), 0.342),
+    (("nova carter", "novacarter", "ノバカーター"), 0.725),
+    (("jackal",), 0.508),
     (("husky",), 0.99),
     (("spot",), 1.1),
 )

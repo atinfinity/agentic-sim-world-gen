@@ -24,7 +24,8 @@ def test_robot_size_is_asked_for_a_robot_purpose():
 
 
 @pytest.mark.parametrize("request_, radius", [
-    ("TurtleBot4 が走行するリビングを作って", 0.17), ("TurtleBot3 のナビゲーション用の部屋", 0.155),
+    ("TurtleBot4 が走行するリビングを作って", 0.171), ("TurtleBot3 のナビゲーション用の部屋", 0.153),
+    ("TurtleBot3 Burger で走らせる部屋", 0.089),
     ("幅45cmのロボットが走行する倉庫", 0.225), ("AMR（機体の直径 0.5 m）の走行テスト用の倉庫", 0.25),
     ("搬送ロボットは半径30cm。倉庫を作って", 0.3)])
 def test_robot_size_in_the_request_is_not_asked(request_, radius):
@@ -80,7 +81,7 @@ def test_plan_or_photo_is_not_asked_when_there_is_one_or_the_place_is_made_up():
 def test_answers_become_a_radius():
     assert pp.robot_radius_of("小型（幅 0.4 m 前後）") == 0.2 and pp.robot_radius_of("大型") == 0.45
     assert pp.robot_radius_of("わからない（幅 0.6 m として進める）") is None
-    assert pp.robot_radius_of("幅 50cm") == 0.25 and pp.robot_radius_of("Jackal です") == 0.255
+    assert pp.robot_radius_of("幅 50cm") == 0.25 and pp.robot_radius_of("Jackal です") == 0.254
     assert pp.robot_radius_of("まだ決めていない") is None
     assert options_for("warehouse", "robot")[0] == "中型（幅 0.6 m 前後）"
 

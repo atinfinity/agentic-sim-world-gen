@@ -317,6 +317,94 @@ def judge(stage, objects: dict, rigid: dict, start: dict, end: dict, move_tol: f
     }
 
 
+def _object_of(path: str, names: list[str]) -> str:
+    """The object (report name) a collider path belongs to, or the path itself (walls, floor)."""
+    rest = path.removeprefix("/World/Objects/")
+    if rest == path:
+        return path
+    return next((n for n in names if rest == n or rest.startswith(n + "/")), rest.split("/")[0])
+
+
+def _mass(stage, bodies: list[str]) -> float | None:
+    """PhysX's mass of the heaviest of the bodies (as the Property panel shows it: authored, or from the
+    colliders' density). Per body: an object stocked with items has one body per item."""
+    try:
+        import omni.usd
+        from omni.physx import get_physx_property_query_interface
+        from omni.physx.bindings._physx import PhysxPropertyQueryMode, PhysxPropertyQueryResult
+        from pxr import PhysicsSchemaTools
+    except ImportError:
+        return None
+    sid = omni.usd.get_context().get_stage_id()
+    heaviest = None
+    for b in bodies:
+        res: dict = {}
+
+        def fn(info, res=res):
+            if info.result == PhysxPropertyQueryResult.VALID:
+                res["m"] = info.mass
+
+        get_physx_property_query_interface().query_prim(
+            stage_id=sid, prim_id=PhysicsSchemaTools.sdfPathToInt(b),
+            query_mode=PhysxPropertyQueryMode.QUERY_RIGID_BODY_WITH_COLLIDERS, rigid_body_fn=fn, timeout_ms=2000)
+        if "m" in res:
+            heaviest = max(heaviest or 0.0, res["m"])
+    return None if heaviest is None else round(heaviest, 4)
+
+
+def probe(stage, spec: dict, objects: dict, rigid: dict) -> dict:
+    """Purpose checks on the settled PhysX scene (agentic_sim_world_gen.purpose_check): sweep the robot along the
+    paths, PhysX's mass of what is to be grasped, rays from the data cameras to their targets."""
+    import carb
+    from omni.physx import get_physx_scene_query_interface
+
+    sq = get_physx_scene_query_interface()
+    names = sorted(objects, key=len, reverse=True)
+    out: dict = {}
+    if sw := spec.get("sweep"):
+        r, (z0, z1) = float(sw["radius"]), sw["z"]
+        half = carb.Float3(0.005, r, (z1 - z0) / 2)  # thin along the way: the swept volume is the 2r wide corridor
+        res = []
+        for s in sw["segments"]:
+            (ax, ay), (bx, by) = s["a"], s["b"]
+            dx, dy = bx - ax, by - ay
+            n = math.hypot(dx, dy)
+            yaw = math.atan2(dy, dx)
+            h = sq.sweep_box_closest(half, carb.Float3(ax, ay, (z0 + z1) / 2),
+                                     carb.Float4(0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2)),
+                                     carb.Float3(dx / n, dy / n, 0.0), n)
+            row = {"goal": s["goal"], "i": s["i"], "hit": None}
+            if h.get("hit"):
+                row.update(hit=_object_of(str(h.get("collision") or h.get("rigidBody") or "?"), names),
+                           at=[round(float(v), 3) for v in h.get("position", (0, 0, 0))],
+                           distance=round(float(h.get("distance", 0.0)), 3))
+            res.append(row)
+        out["sweep"] = res
+        out["unswept"] = sw.get("unswept") or []  # goals without a path: nothing to sweep
+    if (gr := spec.get("grasp")) is not None:
+        out["grasp"] = {n: {"bodies": len(rigid.get(n) or []), "mass_kg": _mass(stage, rigid.get(n) or [])}
+                        for n in gr if n in objects}
+    if vw := spec.get("views"):
+        res = []
+        for v in vw:
+            eye = v["eye"]
+            seen, by = False, None
+            for p in v["points"]:
+                d = [p[i] - eye[i] for i in range(3)]
+                n = math.sqrt(sum(x * x for x in d))
+                if n < 1e-6:
+                    continue
+                h = sq.raycast_closest(carb.Float3(*eye), carb.Float3(*(x / n for x in d)), n + 0.05)
+                hit = str(h.get("collision") or "") if h.get("hit") else ""
+                if not hit or hit == v["path"] or hit.startswith(v["path"] + "/"):
+                    seen = True  # reached it (or nothing in the way and no collider to hit)
+                    break
+                by = by or _object_of(hit, names)
+            res.append({"frame": v["frame"], "target": v["target"], "seen": seen, **({} if seen else {"blocked_by": by})})
+        out["views"] = res
+    return out
+
+
 async def orbit(stage, step: Step, out_dir: str, n: int, settle: int = 8, width: int = 960) -> dict:
     """Shoot the settled room from `n` directions around it (frame 0 = the screenshot's view) into
     out_dir/NN.jpg (PNG when Pillow is missing), for the preview page's drag-to-rotate viewer."""
@@ -383,11 +471,12 @@ def _camera(stage, path: str = "/World/PreviewCamera") -> dict | None:
 
 async def run(usd: str, step: Step, steps: int = 240, move_tol: float = 0.02, screenshot: str | None = None,
               gif: str | None = None, report_path: str | None = None, live: bool = False,
-              orbit_dir: str | None = None, orbit_frames: int = 0) -> dict:
+              orbit_dir: str | None = None, orbit_frames: int = 0, probe_path: str | None = None) -> dict:
     """The whole check. steps=0: no physics, only the pictures (a draft look, report["physics"] = False).
     live=True: always point the viewport at the room (the user is watching) and
     select the objects that failed, so they stand out in the Stage panel. orbit_frames > 0: also shoot the
-    settled room from that many directions into orbit_dir (see orbit())."""
+    settled room from that many directions into orbit_dir (see orbit()). probe_path: the purpose checks to run
+    after the settle (agentic_sim_world_gen.purpose_check), raw results in report["probe"]."""
     import omni.timeline
     from pxr import UsdGeom
     from view import FrameRecorder, capture, dollhouse_camera
@@ -432,6 +521,11 @@ async def run(usd: str, step: Step, steps: int = 240, move_tol: float = 0.02, sc
         end = dict(start)
         report["physics"] = False
     report.update(judge(stage, objects, rigid, start, end, move_tol))
+    if probe_path and steps > 0 and end:
+        try:
+            report["probe"] = probe(stage, json.loads(Path(probe_path).read_text()), objects, rigid)
+        except Exception as e:  # a failed probe must not lose the rest of the check
+            report["probe_error"] = f"{type(e).__name__}: {e}"
     if steps > 0 and start and not end:  # e.g. the GPU narrowphase failed (CUDA error 700) and PhysX stopped
         blown = blown_up(objects, log_at)
         if blown:

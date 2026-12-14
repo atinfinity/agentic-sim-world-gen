@@ -1538,6 +1538,7 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     _nav_view,
     _photo_aisle_view,
     _photo_inputs,
+    _purpose_probe,
     _record_compare,
     _render_diff,
     _round_hint,

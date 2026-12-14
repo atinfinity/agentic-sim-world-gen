@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
+from agentic_sim_world_gen import purpose_check
 from agentic_sim_world_gen.preview import changes
 from agentic_sim_world_gen.scene.spec import Assumption, ResolvedScene, record_from_dict
 
@@ -1093,7 +1094,9 @@ def prim_summary(labels: dict[str, str], names: list[str], limit: int = 12) -> s
 
 
 PHYSICS_KINDS = (("unstable", "物理で動いた"), ("sunk", "床を抜けた"), ("no_collider", "当たり判定なし"),
-                 ("unresolved", "USD を読み込めなかった"))
+                 ("unresolved", "USD を読み込めなかった"), *purpose_check.LABELS.items())  # and the purpose checks
+
+BLOCKS_PATH = "ロボットの経路を塞ぐ"  # an object a robot's path sweep hit (purpose_detail.blocked_by)
 
 
 def with_unresolved(r: dict[str, Any]) -> dict[str, Any]:
@@ -1138,16 +1141,24 @@ def _eta(eta: dict[str, Any] | None) -> str:
 
 def check_marks(st: dict[str, Any]) -> dict[str, list[str]]:
     """Object id -> the problems the last Isaac Sim check found on it, for the top view; only while the
-    check is current and failed."""
+    check is current and failed. Goal ids of blocked paths are no objects: what blocked them (`blocked_by`) is."""
     r = st.get("report")
     if not r or st.get("check") != "ng":
         return {}
     out: dict[str, list[str]] = {}
+
+    def add(n: Any, label: str) -> None:
+        n = str(n or "")
+        if n and not n.startswith("/") and n != "?":  # a full path: a wall, the floor (no object to outline)
+            out.setdefault(n.split("/")[0], []).append(label)
+
     for k, label in PHYSICS_KINDS:
-        for n in r.get(k) or []:
-            n = str(n or "")
-            if n and not n.startswith("/") and n != "?":  # a full path: a wall, the floor (no object to outline)
-                out.setdefault(n.split("/")[0], []).append(label)
+        if k in ("unstable", "sunk", "no_collider", "unresolved", *purpose_check.OBJECT_KEYS):
+            for n in r.get(k) or []:
+                add(n, label)
+    for hits in ((r.get("purpose_detail") or {}).get("blocked_by") or {}).values():
+        for n in hits:
+            add(n, BLOCKS_PATH)
     return {k: list(dict.fromkeys(v)) for k, v in out.items()}
 
 
