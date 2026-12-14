@@ -103,6 +103,29 @@ def test_unknown_scene_is_tool_error(root):
         call("check_scene", scene="nope")
 
 
+def _with_package(root):
+    pkg = root / "s1" / "ros2_pkg" / "s1"
+    pkg.mkdir(parents=True)
+    (pkg / "agentic_sim_world_gen.json").write_text(json.dumps({"name": "s1"}))
+    return str((root / "s1").resolve())
+
+
 def test_bringup_start_sim_needs_isaac_python(root):
+    _with_package(root)
+    with pytest.raises(ToolError, match="isaac_python"):
+        call("bringup_start", scene="s1", sim=True)
+
+
+def test_bringup_start_same_scene_running_is_already_running_without_isaac_python(root, monkeypatch):
+    """A second bringup_start of the running scene answers already_running, isaac_python or not."""
+    from agentic_sim_world_gen_ros import procs
+
+    scene = _with_package(root)
+    running = {"state": "running", "pid": 1234, "scene": scene, "log": None, "log_tail": ""}
+    monkeypatch.setattr(procs, "status", lambda: running)
+    monkeypatch.setattr(procs, "start", lambda sc, name, args: {"ok": True, "already_running": True, **running})
+    out = data(call("bringup_start", scene="s1", sim=True))
+    assert out["ok"] and out["already_running"] and out["pid"] == 1234, out
+    monkeypatch.setattr(procs, "status", lambda: {**running, "scene": "/another"})
     with pytest.raises(ToolError, match="isaac_python"):
         call("bringup_start", scene="s1", sim=True)

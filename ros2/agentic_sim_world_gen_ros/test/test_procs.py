@@ -121,6 +121,21 @@ def test_stop_after_the_launch_exited_stops_its_children(env):
     assert not alive
 
 
+
+@pytest.mark.skipif(sys.platform == "win32", reason="posix only")
+def test_start_after_the_launch_exited_stops_its_children_first(env):
+    """The launch ended without bringup_stop and a child runs on in its group: start ends it before the state that
+    holds the group's number is written over (no second Isaac Sim next to the first)."""
+    pid, child = _orphaned_group()
+    procs.state_dir().mkdir(parents=True, exist_ok=True)
+    procs._write_state({"pid": pid, "pgid": pid, "scene": "/x", "log": None})
+    out = procs.start("/x", "w_pkg", {"sim": "false"})
+    assert out["ok"] and not out["already_running"] and out["pid"] != pid
+    assert out["stopped_leftovers"] == "sigterm"
+    assert not procs.group_alive(pid)
+    with pytest.raises(ProcessLookupError):
+        os.kill(child, 0)
+
 @pytest.mark.skipif(sys.platform == "win32", reason="posix only")
 def test_stop_leaves_our_own_group_and_a_reused_number_alone(env, monkeypatch):
     """A stale state.json: the launch's number is now this server's group, or held by another process."""
