@@ -192,6 +192,48 @@ def _signal_group(pgid: int, sig: int) -> None:
         pass
 
 
+def group_alive(pgid: int) -> bool:
+    """A process of the group is still there (signal 0 to the group)."""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def leftover_group(pgid: int) -> bool:
+    """The group of a launch whose leader (pid == pgid) has exited may be signalled: it is not this server's own
+    group, and no process holds the number pgid. The kernel does not give a number out again while a group of that
+    number has members, so a group found under it is still the launch's; once a process holds the number, the old
+    group is empty and the number may now lead an unrelated session."""
+    if pgid <= 1 or pgid == os.getpgrp():
+        return False
+    try:
+        os.kill(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    return False
+
+
+def _stop_group(pgid: int, seconds: float = 5) -> str | None:
+    """SIGTERM to a group whose leader is gone, then SIGKILL after `seconds`. Which was needed, None if empty or
+    not safe to signal (leftover_group)."""
+    if not leftover_group(pgid) or not group_alive(pgid):
+        return None
+    _signal_group(pgid, signal.SIGTERM)
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not group_alive(pgid):
+            return "sigterm"
+        time.sleep(0.2)
+    _signal_group(pgid, signal.SIGKILL)
+    return "sigkill"
+
+
 def stop() -> dict[str, Any]:
     """SIGINT to the launch (20 s) -> SIGTERM to the group (5 s) -> SIGKILL. Never an error when already stopped."""
     st = read_state()
@@ -199,9 +241,14 @@ def stop() -> dict[str, Any]:
         return {"ok": True, "state": "none"}
     pid, pgid = st["pid"], st.get("pgid") or st["pid"]
     if not is_alive(pid):
+        # the launch ended first, but its children (Isaac's python, Nav2, rviz2) may still run in its group
+        left = _stop_group(pgid)
         _clear_state()
         _popens.pop(pid, None)
-        return {"ok": True, "state": "exited", "log": st.get("log")}
+        out: dict[str, Any] = {"ok": True, "state": "exited", "log": st.get("log")}
+        if left:
+            out["stopped_leftovers"] = left
+        return out
     how = "sigint"
     try:
         os.kill(pid, signal.SIGINT)

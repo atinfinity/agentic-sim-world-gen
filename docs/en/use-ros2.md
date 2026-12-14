@@ -28,7 +28,9 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
   it again overwrites the layer.
 - `ros2-pkg` writes `<scene>/ros2_pkg/<name>/` (replaced whole on every run). `--name` defaults to the scene
   folder's name, made a valid ROS 2 package name. `--maintainer "Name <email>"` sets `package.xml`'s maintainer
-  (the default is a placeholder).
+  (the default is a placeholder). It warns when `nav/` or `scene.usda` was made from an earlier version of the
+  scene (for example `scene.usda` after an edit that was not composed again: run `compose`, then `nav-map` and
+  `ros2-pkg`).
 
 The package:
 
@@ -58,9 +60,9 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `sim` | `true` | start Isaac Sim (`isaac/ros_run.py` on `<scene_dir>/ros/robot.usda`) |
 | `nav2` | `true` | Nav2 with AMCL; `false` publishes a static `map` to `odom` at the start pose instead |
 | `rviz` | `false` | start rviz2 |
-| `isaac_python` | `python` | the python of the venv with the pip package `isaacsim` |
+| `isaac_python` | none | the python of the venv with the pip package `isaacsim`. Needed by `sim:=true`; without it the launch ends with the reason |
 | `scene_dir` | the scene's path when the package was made | the scene folder |
-| `seconds` | `0` | how long Isaac Sim runs (0: until stopped) |
+| `seconds` | `0` | how long Isaac Sim runs (0: until stopped). When Isaac Sim ends (time is up, or it fails), the whole launch ends |
 
 With `sim:=true` Isaac Sim gets a clean environment: no `ROS_DISTRO`, `AMENT_PREFIX_PATH` or `PYTHONPATH`,
 `LD_LIBRARY_PATH` set to the bundled Jazzy libraries, `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` and
@@ -134,14 +136,14 @@ Register it in your MCP client's config; replace `<repo>`, `<venv>` and `<scenes
 | Tool | What |
 |---|---|
 | `list_scenes`, `check_scene`, `nav_inputs` | find scenes, check their files and format versions, return the places, the robot and the map |
-| `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time |
+| `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time. `sim=true` needs `isaac_python`, and `bringup_start` warns when `scene.usda` is older than the scene. `bringup_stop` also stops what is left of an ended launch (Isaac Sim, Nav2, rviz2) |
 | `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` have a publisher and a message arrived |
 | `nav2_eval` | send the scene's places to the running Nav2 as goals, one by one, and write `<scene>/nav2_eval/eval.json` |
 
 The usual order is `bringup_start` (`sim=true`, `nav2=true`), `check_topics` until it is ok, then `nav2_eval`.
 `nav2_eval` waits for Nav2 to accept goals; when it returns `nav2: "not_ready"`, call it again. Per place it
 reports a `status` (`reached`, `off_goal`, `stuck`, `timeout`, `nav_failed`, `plan_failed`) and, when the robot
-did not get there, the objects near where it stopped. Move them (`move_object`), run `nav_map` and
-`ros2_package` again, restart with `bringup_stop` and `bringup_start`, and run `nav2_eval` again.
+did not get there, the objects near where it stopped. Move them (`move_object`), run `compose_scene` (edits
+do not rewrite `scene.usda`, and the robot layer uses it), `nav_map` and `ros2_package` again, restart with `bringup_stop` and `bringup_start`, and run `nav2_eval` again.
 
 More on the server and its tests: [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md).

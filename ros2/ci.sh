@@ -138,6 +138,37 @@ assert env["OMNI_KIT_ACCEPT_EULA"] == "YES"
 assert env["ROS_DOMAIN_ID"] == "42", env.get("ROS_DOMAIN_ID")
 print("bringup isaac stub ok")
 PY
+# Isaac Sim ending (seconds:= ran out) ends the whole launch; sim:=true without isaac_python ends it with the reason.
+cat >"$stub/isaac_exits" <<'STUB'
+#!/bin/bash
+sleep 3
+STUB
+chmod +x "$stub/isaac_exits"
+set +e
+timeout 60 ros2 launch world_fixture bringup.launch.py sim:=true nav2:=false rviz:=false isaac_python:="$stub/isaac_exits" \
+  scene_dir:="$stub/scene" >/tmp/bringup_exit.log 2>&1
+rc=$?
+set -e
+if [ "$rc" = 124 ] || ! grep -q "isaac_sim-1.*process has finished" /tmp/bringup_exit.log; then
+  echo "bringup.launch.py did not end when Isaac Sim exited (rc=$rc); launch log:"
+  cat /tmp/bringup_exit.log
+  exit 1
+fi
+if pgrep -f "static_transform_publisher|$stub/isaac_exits" >/dev/null; then
+  echo "processes left after the launch ended:"; pgrep -af "static_transform_publisher|$stub/isaac_exits"
+  exit 1
+fi
+set +e
+timeout 30 ros2 launch world_fixture bringup.launch.py sim:=true nav2:=false rviz:=false \
+  scene_dir:="$stub/scene" >/tmp/bringup_nopy.log 2>&1
+rc=$?
+set -e
+if [ "$rc" = 124 ] || ! grep -q "sim:=true needs isaac_python" /tmp/bringup_nopy.log; then
+  echo "bringup.launch.py sim:=true without isaac_python did not stop with the reason (rc=$rc); launch log:"
+  cat /tmp/bringup_nopy.log
+  exit 1
+fi
+echo "bringup ends with isaac ok"
 # The MCP tools drive the same bringup: bringup_start -> status -> same scene again -> check_topics -> stop,
 # with the stub isaac_python (Isaac Sim itself is not run here). A /clock publisher stands in for the bridge.
 scene2=/tmp/stub/scene2

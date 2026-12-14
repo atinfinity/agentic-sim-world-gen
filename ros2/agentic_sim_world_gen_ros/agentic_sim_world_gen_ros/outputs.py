@@ -6,6 +6,7 @@ wraps these functions; errors are raised as OutputsError.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -255,6 +256,49 @@ def nav_inputs(scene: str, root: str | None = None) -> dict[str, Any]:
 
 ROS2_PKG_DIR = "ros2_pkg"
 ROS2_PKG_HINT = "run agentic-sim-world-gen ros2-package for this scene first"
+
+
+# agentic_sim_world_gen.preview.page: preview.json keeps made_from.usd, the scene_hash the last compose wrote scene.usda from;
+# scene_hash leaves out the spec fields that never reach the USD (NOT_IN_USD). Copied here (no agentic-sim-world-gen import);
+# tests/test_ros2_usd_fresh.py checks both give the same answer.
+PREVIEW_STATE = "preview.json"
+NOT_IN_USD = ("notes", "assumptions", "requirements", "layout_options", "mood", "contrast", "decor_skipped", "lang")
+
+
+def scene_hash(d: Path) -> str:
+    """agentic_sim_world_gen.preview.page.scene_hash: the scene as the USD sees it."""
+    try:
+        raw = (d / SCENE_FILE).read_bytes()
+    except OSError:
+        return ""
+    try:
+        data = json.loads(raw)
+        spec = data.get("spec", {})
+        if any(k in spec for k in NOT_IN_USD):
+            for k in NOT_IN_USD:
+                spec.pop(k, None)
+            raw = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+    except (ValueError, AttributeError):
+        pass
+    return hashlib.sha1(raw).hexdigest()[:16]
+
+
+def usd_stale(scene_dir: str | Path) -> str | None:
+    """A warning when scene.usda was composed from another version of the scene: an edit (move_object ...) was not
+    composed, and ros/robot.usda, which takes scene.usda as a sublayer, still shows the old layout. Judged by the
+    hash compose_scene records in preview.json (file times are not: compose saves the scene again after the USD).
+    None when it is current, or when there is no scene.usda or no record to judge by."""
+    d = Path(scene_dir)
+    if not (d / "scene.usda").exists():
+        return None
+    try:
+        made = (json.loads((d / PREVIEW_STATE).read_text()).get("made_from") or {}).get("usd")
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not made or made == scene_hash(d):
+        return None
+    return ("scene.usda was composed from an earlier version of the scene: Isaac Sim shows the layout before the "
+            "last edit; run compose_scene (then nav_map, ros2_package) and start again")
 
 
 def ros2_package(scene: str, root: str | None = None) -> dict[str, Any]:

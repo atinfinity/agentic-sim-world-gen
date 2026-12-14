@@ -91,3 +91,48 @@ def test_start_package_not_installed(env, monkeypatch):
     monkeypatch.setattr(procs, "package_installed", lambda name: False)
     with pytest.raises(OutputsError, match="colcon build"):
         procs.start("/x", "w_pkg", {})
+
+
+def _orphaned_group():
+    """A process group whose leader (the launch) has exited while its child (like Isaac's python) still runs."""
+    import subprocess
+
+    leader = subprocess.Popen(["/bin/sh", "-c", "sleep 600 & echo $!"], stdout=subprocess.PIPE, start_new_session=True)
+    child = int(leader.stdout.readline())
+    leader.wait()
+    leader.stdout.close()
+    return leader.pid, child
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="posix only")
+def test_stop_after_the_launch_exited_stops_its_children(env):
+    pid, child = _orphaned_group()
+    procs.state_dir().mkdir(parents=True, exist_ok=True)
+    procs._write_state({"pid": pid, "pgid": pid, "scene": "/x", "log": None})
+    assert not procs.is_alive(pid) and procs.group_alive(pid)
+    res = procs.stop()
+    assert res["state"] == "exited" and res["stopped_leftovers"] == "sigterm"
+    assert not procs.group_alive(pid) and procs.read_state() is None
+    try:
+        os.kill(child, 0)
+        alive = True
+    except ProcessLookupError:
+        alive = False
+    assert not alive
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="posix only")
+def test_stop_leaves_our_own_group_and_a_reused_number_alone(env, monkeypatch):
+    """A stale state.json: the launch's number is now this server's group, or held by another process."""
+    assert not procs.leftover_group(os.getpgrp()) and not procs.leftover_group(os.getpid())
+    pid, _child = _orphaned_group()
+    assert procs.leftover_group(pid)
+    sent = []
+    monkeypatch.setattr(procs, "_signal_group", lambda g, sig: sent.append((g, sig)))
+    procs.state_dir().mkdir(parents=True, exist_ok=True)
+    for pgid in (os.getpgrp(), os.getpid()):
+        procs._write_state({"pid": pid, "pgid": pgid, "scene": "/x", "log": None})
+        res = procs.stop()
+        assert res["state"] == "exited" and "stopped_leftovers" not in res and procs.read_state() is None
+    assert sent == []
+    os.killpg(pid, 9)

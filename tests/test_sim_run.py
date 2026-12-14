@@ -176,3 +176,28 @@ def _state(p: Path) -> str:
         return (p / "stat").read_text().rsplit(")", 1)[1].split()[0]
     except (OSError, IndexError):
         return "?"
+
+
+def test_stop_after_isaac_exited_stops_its_children(env, tmp_path):
+    """Isaac's python is gone, but a child of its group (like Kit's helpers) runs on: sim_stop still ends it."""
+    import subprocess
+
+    leader = subprocess.Popen(["/bin/sh", "-c", "sleep 600 & echo $!"], stdout=subprocess.PIPE, start_new_session=True)
+    child = int(leader.stdout.readline())
+    leader.wait()
+    leader.stdout.close()
+    sim_run._root().mkdir(parents=True, exist_ok=True)
+    sim_run._write_state({"pid": leader.pid, "pgid": leader.pid, "scene": str(tmp_path), "log": str(tmp_path / "x.log"),
+                          "out": str(tmp_path / "out.json"), "started": "now", "domain_id": None})
+    r = sim_run.stop()
+    assert r["stopped"] is False and sim_run._state() is None
+    assert not sim_run._group_alive(leader.pid)
+    with pytest.raises(ProcessLookupError):
+        os.kill(child, 0)
+
+
+def test_leftover_group_is_never_our_own_or_a_number_in_use(tmp_path):
+    """A stale state must not make sim_stop signal this process's group or a group whose number a process holds."""
+    assert not sim_run._leftover_group(os.getpgrp())
+    assert not sim_run._leftover_group(os.getpid())  # a live process holds the number: not Isaac's group any more
+    assert not sim_run._leftover_group(1)

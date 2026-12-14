@@ -11,6 +11,18 @@ from typing import Any
 from agentic_sim_world_gen import ros2_pkg as _pkg
 from agentic_sim_world_gen import service as core
 
+
+def _usd_fresh(d: Path) -> bool:
+    """scene.usda was composed from the scene as it is now, by the hash compose_scene records in preview.json (as
+    the preview page judges it). True when nothing is recorded: nothing to judge by."""
+    from agentic_sim_world_gen.preview.page import STATE, scene_hash
+
+    try:
+        made = (json.loads((d / STATE).read_text()).get("made_from") or {}).get("usd")
+    except (OSError, ValueError, AttributeError):
+        return True
+    return not made or made == scene_hash(d)
+
 PKG_DIR = "ros2_pkg"
 
 
@@ -61,6 +73,10 @@ def ros2_package(scene_dir: str | Path, name: str | None = None, maintainer: str
             warnings.append("nav/nav.json is not a JSON object; run nav_map again")
     if not warnings and nav.get("made_from") != scene_hash(d):
         warnings.append("nav/ was made from another version of the scene; run nav_map and add_robot again")
+    if (d / "scene.usda").exists() and not _usd_fresh(d):
+        # move_object & co. save the scene but not its USD; robot.usda takes scene.usda as a sublayer
+        warnings.append("scene.usda was composed from an earlier version of the scene (an edit was not composed): "
+                        "Isaac Sim would show the layout before it; run compose_scene, then nav_map and ros2_package again")
     nav_r = nav.get("robot", {}).get("radius")
     if nav_r is not None and radius > nav_r:
         warnings.append(f"{robot['model']} has radius {robot['radius']} m, larger than the {nav_r} m nav/ was made for; "

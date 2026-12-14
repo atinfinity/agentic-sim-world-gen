@@ -101,3 +101,8 @@ def test_nav_inputs_not_ready_is_tool_error(root):
 def test_unknown_scene_is_tool_error(root):
     with pytest.raises(ToolError, match="not found"):
         call("check_scene", scene="nope")
+
+
+def test_bringup_start_sim_needs_isaac_python(root):
+    with pytest.raises(ToolError, match="isaac_python"):
+        call("bringup_start", scene="s1", sim=True)

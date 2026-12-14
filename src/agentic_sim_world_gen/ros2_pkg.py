@@ -166,8 +166,17 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, LogInfo, OpaqueFunction
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    IncludeLaunchDescription,
+    LogInfo,
+    OpaqueFunction,
+    RegisterEventHandler,
+    Shutdown,
+)
 from launch.conditions import IfCondition, UnlessCondition
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -193,6 +202,9 @@ def _sim(context):
     if LaunchConfiguration("sim").perform(context).lower() not in ("true", "1"):
         return []
     py = LaunchConfiguration("isaac_python").perform(context)
+    if not py:  # there is no `python` to fall back to on ros:jazzy (Ubuntu 24.04)
+        why = "sim:=true needs isaac_python:=<the pip Isaac Sim venv>/bin/python (or sim:=false to run Isaac Sim elsewhere)"
+        return [LogInfo(msg=why), Shutdown(reason=why)]
     scene = Path(LaunchConfiguration("scene_dir").perform(context))
     usd = scene / "ros" / "robot.usda"
     if not usd.exists():
@@ -204,7 +216,10 @@ def _sim(context):
     if lib:
         env["LD_LIBRARY_PATH"] = lib
     cmd = [py, str(SHARE / "isaac" / "ros_run.py"), str(usd), "--seconds", LaunchConfiguration("seconds").perform(context)]
-    return [ExecuteProcess(cmd=cmd, env=env, output="screen", name="isaac_sim")]
+    isaac = ExecuteProcess(cmd=cmd, env=env, output="screen", name="isaac_sim")
+    # Isaac ended (seconds:= ran out, or it failed): end the launch too, Nav2 and rviz2 have nothing to drive
+    return [isaac, RegisterEventHandler(OnProcessExit(target_action=isaac,
+                                                      on_exit=[Shutdown(reason="Isaac Sim exited")]))]
 
 
 def generate_launch_description():
@@ -213,7 +228,8 @@ def generate_launch_description():
         DeclareLaunchArgument("sim", default_value="true", description="start Isaac Sim (ros_run.py)"),
         DeclareLaunchArgument("nav2", default_value="true", description="Nav2 + AMCL; false: static map->odom"),
         DeclareLaunchArgument("rviz", default_value="false", description="start rviz2"),
-        DeclareLaunchArgument("isaac_python", default_value="python", description="the pip Isaac Sim's python"),
+        DeclareLaunchArgument("isaac_python", default_value="",
+                              description="the pip Isaac Sim's python (<venv>/bin/python); needed by sim:=true"),
         DeclareLaunchArgument("scene_dir", default_value=SCENE_DIR, description="the agentic-sim-world-gen scene folder"),
         DeclareLaunchArgument("seconds", default_value="0", description="Isaac run time in seconds (0: until stopped)"),
         OpaqueFunction(function=_sim),

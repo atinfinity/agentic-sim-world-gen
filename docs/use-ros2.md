@@ -23,7 +23,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 
 - `nav-map`のロボットの半径は、シーンの用途に`robot_radius`があればそれ、無ければ 0.3 m(`--radius`で指定できる)。
 - `add-robot`はロボットを`scene.usda`の上の別レイヤーに書く(シーン本体は変えない)。置く場所は`nav/places.json`の最初の出発点。`--place NAME`か`--pose=x,y,yaw_deg`で変えられる。もう一度実行すると上書きする。
-- `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。
+- `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。
 
 パッケージの中身:
 
@@ -53,9 +53,9 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `sim` | `true` | Isaac Sim を起動する(`<scene_dir>/ros/robot.usda`を`isaac/ros_run.py`で開く) |
 | `nav2` | `true` | Nav2 と AMCL。`false`なら出発点で`map`→`odom`の static TF を出す |
 | `rviz` | `false` | rviz2 を起動する |
-| `isaac_python` | `python` | pip パッケージ`isaacsim`の入った venv の python |
+| `isaac_python` | なし | pip パッケージ`isaacsim`の入った venv の python。`sim:=true`では必須で、省くと理由を出して launch を終える |
 | `scene_dir` | パッケージを作ったときのシーンのパス | シーンのフォルダ |
-| `seconds` | `0` | Isaac Sim を動かす秒数(0 は止めるまで) |
+| `seconds` | `0` | Isaac Sim を動かす秒数(0 は止めるまで)。Isaac Sim が終わると(時間切れでも、落ちても)launch ごと終わる |
 
 `sim:=true`では、Isaac Sim を環境を作り直して起動する。`ROS_DISTRO`・`AMENT_PREFIX_PATH`・`PYTHONPATH`は渡さず、`LD_LIBRARY_PATH`は同梱の Jazzy のライブラリ、`RMW_IMPLEMENTATION=rmw_fastrtps_cpp`、`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`にする。`ROS_DOMAIN_ID`は引き継ぐ。
 ROS 2 側にも`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`を付け、`ROS_DOMAIN_ID`はネットワーク上のほかの ROS 2 と重ならない番号にする。
@@ -122,12 +122,12 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 | ツール | 内容 |
 |---|---|
 | `list_scenes`、`check_scene`、`nav_inputs` | シーンを探し、ファイルと format_version を確かめ、場所・ロボット・地図を返す |
-| `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ |
+| `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ。`sim=true`では`isaac_python`が必須で、`scene.usda`がシーンより古いと`bringup_start`が warning を返す。`bringup_stop`は、先に終わった launch の残り(Isaac Sim・Nav2・rviz2)も止める |
 | `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`に publisher がいて、メッセージが届いたか |
 | `nav2_eval` | 動いている Nav2 にシーンの場所を順に目的地として渡し、`<scene>/nav2_eval/eval.json`に書く |
 
 ふつうは`bringup_start`(`sim=true`、`nav2=true`)→ ok になるまで`check_topics` → `nav2_eval`の順に呼ぶ。
 `nav2_eval`は Nav2 が目的地を受け付けるまで待つ。`nav2: "not_ready"`が返ったら、もう一度呼ぶ。場所ごとに`status`(`reached`・`off_goal`・`stuck`・`timeout`・`nav_failed`・`plan_failed`)を返し、着かなかったときは止まった所の近くの物体を挙げる。
-その物体を動かし(`move_object`)、`nav_map`と`ros2_package`をやり直し、`bringup_stop`と`bringup_start`で起動し直して、もう一度`nav2_eval`を呼ぶ。
+その物体を動かし(`move_object`)、`compose_scene`(編集では`scene.usda`は書き直されず、ロボットのレイヤーはそれを取り込む)、`nav_map`と`ros2_package`をやり直し、`bringup_stop`と`bringup_start`で起動し直して、もう一度`nav2_eval`を呼ぶ。
 
 サーバーとテストの詳しいことは [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md)(英語)。

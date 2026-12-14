@@ -1,6 +1,7 @@
 """ros2_package: <scene>/ros2_pkg/<name>/ from nav/ and ros/robot.json; offline, no Isaac Sim."""
 
 import ast
+import importlib.util
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -101,6 +102,63 @@ def test_launch_py(scene):
     assert declared == {"sim", "nav2", "rviz", "isaac_python", "scene_dir", "seconds"}
     assert str(scene) in src
 
+
+
+def _load_launch(path: Path, monkeypatch, share: Path):
+    """The generated launch file with stand-in launch / launch_ros modules: each action records its arguments."""
+    import sys
+    import types
+
+    class Act:
+        def __init__(self, *a, **kw):
+            self.a, self.kw = a, kw
+
+    class Conf(Act):
+        def perform(self, context):
+            return context[self.a[0]]
+
+    names = {"launch": ["LaunchDescription"],
+             "launch.actions": ["DeclareLaunchArgument", "ExecuteProcess", "IncludeLaunchDescription", "LogInfo",
+                                "OpaqueFunction", "RegisterEventHandler", "Shutdown"],
+             "launch.conditions": ["IfCondition", "UnlessCondition"], "launch.event_handlers": ["OnProcessExit"],
+             "launch.launch_description_sources": ["PythonLaunchDescriptionSource"],
+             "launch.substitutions": ["PathJoinSubstitution"], "launch_ros.actions": ["Node"],
+             "launch_ros.substitutions": ["FindPackageShare"]}
+    for mod, cls in names.items():
+        m = types.ModuleType(mod)
+        for c in cls:
+            setattr(m, c, type(c, (Act,), {}))
+        monkeypatch.setitem(sys.modules, mod, m)
+    sys.modules["launch.substitutions"].LaunchConfiguration = Conf
+    ament = types.ModuleType("ament_index_python.packages")
+    ament.get_package_share_directory = lambda name: str(share)
+    monkeypatch.setitem(sys.modules, "ament_index_python", types.ModuleType("ament_index_python"))
+    monkeypatch.setitem(sys.modules, "ament_index_python.packages", ament)
+    spec = importlib.util.spec_from_file_location("bringup_module", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return vars(mod)
+
+
+def test_launch_shuts_down_without_isaac_python_or_when_isaac_exits(scene, monkeypatch, tmp_path):
+    """sim:=true: no isaac_python ends the launch with the reason; Isaac Sim's exit ends the launch."""
+    service.ros2_package(scene)
+    pkg = scene / "ros2_pkg" / "cafe"
+    (scene / "ros" / "robot.usda").write_text("#usda 1.0\n")
+    ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
+    ctx = {"sim": "true", "isaac_python": "", "scene_dir": str(scene), "seconds": "30"}
+    log, stop = ns["_sim"](ctx)
+    assert type(stop).__name__ == "Shutdown" and "isaac_python" in stop.kw["reason"]
+    assert type(log).__name__ == "LogInfo" and log.kw["msg"] == stop.kw["reason"]
+    isaac, handler = ns["_sim"]({**ctx, "isaac_python": str(tmp_path / "bin" / "python")})
+    assert type(isaac).__name__ == "ExecuteProcess" and isaac.kw["cmd"][0] == str(tmp_path / "bin" / "python")
+    assert type(handler).__name__ == "RegisterEventHandler"
+    on_exit = handler.a[0]
+    assert type(on_exit).__name__ == "OnProcessExit" and on_exit.kw["target_action"] is isaac
+    assert [type(a).__name__ for a in on_exit.kw["on_exit"]] == ["Shutdown"]
+    assert ns["_sim"]({**ctx, "sim": "false"}) == []  # sim:=false: nothing waits for Isaac Sim
+    decl = {a.a[0]: a.kw for a in ns["generate_launch_description"]().a[0] if type(a).__name__ == "DeclareLaunchArgument"}
+    assert decl["isaac_python"]["default_value"] == ""
 
 def test_package_xml(scene):
     service.ros2_package(scene)

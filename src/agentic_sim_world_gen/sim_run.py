@@ -24,6 +24,8 @@ ISAAC_ENV_DROP = ("ROS_DISTRO", "ROS_VERSION", "ROS_PYTHON_VERSION", "AMENT_PREF
 ISAAC_ENV = {"OMNI_KIT_ACCEPT_EULA": "YES", "RMW_IMPLEMENTATION": "rmw_fastrtps_cpp", "FASTDDS_BUILTIN_TRANSPORTS": "UDPv4"}
 SETTLE_S = 2.0  # a start that dies within this is an error
 TERM_WAIT_S = 30.0  # SIGTERM -> SIGKILL (ros_run.py writes its JSON on SIGTERM)
+# Isaac already gone, its group's leftovers (Kit's helpers): nothing to write, so the 5 s of agentic_sim_world_gen_ros bringup_stop
+LEFTOVER_WAIT_S = 5.0
 KEEP_LOGS = 5
 _procs: dict[int, subprocess.Popen] = {}  # children of this process: poll() reaps them
 
@@ -174,6 +176,32 @@ def _wait_dead(pid: int, timeout: float) -> bool:
     return not _alive(pid)
 
 
+def _group_alive(pgid: int) -> bool:
+    """A process of the group is still there (as agentic_sim_world_gen_ros procs.group_alive)."""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _leftover_group(pgid: int) -> bool:
+    """The group of an Isaac whose leader (pid == pgid) has exited may be signalled: not this process's own group,
+    and no process holds the number pgid (the kernel does not reuse it while the group has members; once a process
+    holds it, the old group is empty). As agentic_sim_world_gen_ros procs.leftover_group."""
+    if pgid <= 1 or pgid == os.getpgrp():
+        return False
+    try:
+        os.kill(pgid, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        return False
+    return False
+
+
 def stop() -> dict[str, Any]:
     st = _state()
     if st is None:
@@ -196,6 +224,21 @@ def stop() -> dict[str, Any]:
             os.killpg(st["pgid"], signal.SIGTERM)
         except (ProcessLookupError, PermissionError):
             pass
+    elif st.get("pgid") and _leftover_group(st["pgid"]):  # Isaac's python is gone, Kit's helpers may still run
+        try:
+            os.killpg(st["pgid"], signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+        else:
+            end = time.monotonic() + LEFTOVER_WAIT_S
+            while time.monotonic() < end and _group_alive(st["pgid"]):
+                time.sleep(0.1)
+            if _group_alive(st["pgid"]):
+                killed = True
+                try:
+                    os.killpg(st["pgid"], signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
     r = _view(st, False)
     r["stopped"] = alive  # false: it had exited before
     if killed:

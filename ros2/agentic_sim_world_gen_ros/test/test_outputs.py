@@ -170,3 +170,18 @@ def test_check_robot_no_version(root):
     _edit(root / "s1" / "ros" / "robot.json", lambda d: d.pop("format_version"))
     r = outputs.check_scene("s1", str(root))["robot"]
     assert r["ok"] is False and "missing" in r["problem"]
+
+
+def test_usd_stale(tmp_path):
+    from agentic_sim_world_gen_ros.outputs import PREVIEW_STATE, SCENE_FILE, scene_hash, usd_stale
+
+    (tmp_path / SCENE_FILE).write_text(json.dumps({"spec": {"name": "a"}}, indent=2))
+    assert usd_stale(tmp_path) is None  # no scene.usda: nothing to say
+    (tmp_path / "scene.usda").write_text("#usda 1.0\n")
+    assert usd_stale(tmp_path) is None  # no record of what it was composed from
+    (tmp_path / PREVIEW_STATE).write_text(json.dumps({"made_from": {"usd": scene_hash(tmp_path)}}))
+    assert usd_stale(tmp_path) is None
+    (tmp_path / SCENE_FILE).write_text(json.dumps({"spec": {"name": "a", "notes": ["x"]}}, indent=2))
+    assert usd_stale(tmp_path) is None  # a field the USD never sees
+    (tmp_path / SCENE_FILE).write_text(json.dumps({"spec": {"name": "b"}}, indent=2))
+    assert "compose_scene" in usd_stale(tmp_path)
