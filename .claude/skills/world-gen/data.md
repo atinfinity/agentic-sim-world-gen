@@ -77,6 +77,7 @@ from the doors:
 | `routes` | plans with zones: the narrowest width on the way from the doors to each zone and where; `tight` when under `need_width` |
 | `unreachable_objects` | floor objects it cannot get within 0.25 m of |
 | `pockets` | open floor it fits in but cannot get to (behind furniture) |
+| `goals` | `starts` (a pose per door, facing the middle), `goals` (the most open spot of each zone, and a docking pose in front of each floor object, facing it) with `path_m` from the nearest start; `no_dock`: objects with no room in front |
 
 Defaults: radius 0.3 m, height 1.2 m (objects lower than 0.05 m are ignored); pass the user's robot size when
 they name one. The default map uses the objects' boxes, so under a desk is blocked. `isaac=true` (after
@@ -84,3 +85,8 @@ they name one. The default map uses the objects' boxes, so under a desk is block
 the table top drives under it — and returns both side by side. Tell the user the reachable share and what is
 out of reach that a robot should get to, widen the way (`set_layout` / `move_object`) if they want, and run it
 again. The status keeps the result (`nav`, marked stale after edits) and the preview shows「ロボットの走行」.
+It also writes `nav/goals.json`, `nav/goals.png` (paths and poses) and a Nav2 template in `nav/nav2/`:
+`launch.py` (nav2_bringup with this map, the robot's radius and the first start as AMCL's initial pose) and
+`run_goals.py` (nav2_simple_commander: drives to each goal of `goals.yaml`), plus `nav/places.json` (named
+places) and `nav/robot.json` (the robot's size); every nav/ JSON has an integer `format_version`. Tell the user
+these exist when they will drive a robot in the world; the topics / frames of their robot are theirs to check.

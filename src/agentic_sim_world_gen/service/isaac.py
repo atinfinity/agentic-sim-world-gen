@@ -146,7 +146,8 @@ async def _step():
     await omni.kit.app.get_app().next_update_async()
 
 _r = await check_core.run({usd!r}, _step, steps={steps}, screenshot={shot!r}, gif={gif!r},
-                          report_path={report!r}, live=True, orbit_dir={orbit_dir!r}, orbit_frames={orbit})
+                          report_path={report!r}, live=True, orbit_dir={orbit_dir!r}, orbit_frames={orbit},
+                          probe_path={probe!r})
 print("agentic-sim-world-gen-check:", "error" if "error" in _r else "ok")
 """
 
@@ -179,8 +180,12 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
         steps, gif = 0, False
     text = "Isaac Sim で叩き台の 3D を撮影中（物理なし）…" if draft else "Isaac Sim でチェック中（物理を回してスクショ）…"
     guess = "live" if live and live_available() else "worker" if isaac_worker.enabled() else "headless"
+    d = core._resolved_path(scene).parent
     with core._long_step(scene, _check_key(draft, gif, orbit, guess), text) as step:
-        r = _check_in_isaac(scene, steps, timeout_s, gif, live, max(0, int(orbit)))
+        # no scene.usda: the check fails anyway, so leave the nav outputs alone
+        probe, probe_err = (None, None) if draft or steps <= 0 or not (d / "scene.usda").exists() \
+            else _purpose_probe(scene)
+        r = _check_in_isaac(scene, steps, timeout_s, gif, live, max(0, int(orbit)), probe)
         # remembered under the way it really ran (a live call falls back to headless), without the worker's start;
         # from this run's result: isaac_worker.last stays from an earlier worker run when this one is live
         w = r.get("isaac") or {}
@@ -195,13 +200,21 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
 
         mark(core._resolved_path(scene).parent, "check")
     rep = rep or {}
+    from agentic_sim_world_gen import purpose_check
     from agentic_sim_world_gen.preview.page import prim_summary, with_unresolved
 
+    if rep and probe_err:  # the purpose checks could not be set up: not run is not passed
+        rep["probe_error"] = f"could not prepare the purpose checks: {probe_err}"
+    elif rep and probe is not None and rep.get("probe") is None and not rep.get("probe_error"):
+        rep["probe_error"] = "the purpose checks were asked for but the report has no results"
     had = rep.get("unresolved")
     rep = with_unresolved(rep)  # objects whose USD did not load: a failure even in a draft
-    if (rep.get("unresolved") or []) != (had or []):
+    probed = rep.get("probe") is not None or bool(rep.get("probe_error"))
+    if probed:  # the purpose checks count toward the verdict
+        rep.update(purpose_check.judge(rep))
+    if probed or (rep.get("unresolved") or []) != (had or []):
         try:  # status and the preview page read check.json
-            (core._resolved_path(scene).parent / "check.json").write_text(
+            (d / "check.json").write_text(
                 json.dumps(rep, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
         except (OSError, ValueError):
             pass
@@ -212,7 +225,8 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
         labels = {}
     bad = [(label, rep[k]) for k, label in (("unstable", "物理で動いた"), ("sunk", "床を抜けた"),
                                             ("no_collider", "当たり判定なし"),
-                                            ("unresolved", "USD を読み込めなかった")) if rep.get(k)]
+                                            ("unresolved", "USD を読み込めなかった"), *purpose_check.LABELS.items())
+           if rep.get(k)]
     where = "開いている Isaac Sim" if r.get("mode") == "live" else "headless"
     draft = draft and not rep.get("unresolved")  # a load failure is no draft look
     n = sum(len(v) for _, v in bad)
@@ -229,10 +243,12 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
         text = f"チェックで問題 {n} 件（{where}）：" + "／".join(
             f"{label} " + prim_summary(labels, v) for label, v in bad)
         level = "bad"
-        r["next"] = (f"NOT passed: {n} bodies moved, sank, have no collider or have a USD that did not load "
-                     "(unresolved) (report.problems). Fix them (unresolved: check the uri in report.problems, and "
-                     "if it is right, check again; move apart, collider, another candidate, set_fill to fewer "
-                     "items) and check again before telling the user the scene is done")
+        r["next"] = (f"NOT passed: {n} problems (bodies moved, sank, have no collider or have a USD that did not "
+                     "load (unresolved): report.problems; purpose checks: blocked_paths / grasp_static / grasp_mass "
+                     "/ not_seen, report.purpose_detail). Fix them (unresolved: check the uri in report.problems, "
+                     "and if it is right, check again; move apart, collider, another candidate, set_fill to fewer "
+                     "items, widen the aisle, move what hides the target) and check again before telling the user "
+                     "the scene is done")
     else:
         text, level = f"チェック完了（{where}）：問題なし", "ok"
     core._event(scene, text, level=level)
@@ -246,7 +262,8 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
     return r
 
 
-_REPORT_LISTS = ("unstable", "sunk", "no_collider", "unresolved", "static", "selected")
+_REPORT_LISTS = ("unstable", "sunk", "no_collider", "unresolved", "static", "selected", "blocked_paths",
+                 "grasp_static", "grasp_mass", "not_seen")
 
 
 _LIST_MAX = 20  # longer lists are grouped by object id (fill / array members)
@@ -352,8 +369,58 @@ def _dropped(drops: dict[str, list[float | None]]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _nav_args(nav_dir: Path) -> dict[str, Any]:
+    """The nav_map arguments the map in nav_dir was made with (from nav.json), to make it again the same way.
+    An older nav.json without resolution_arg / start_arg leaves them to nav_map's defaults (its resolution is
+    the cell size used, coarsened for a large room, not the argument)."""
+    try:
+        rep = json.loads((nav_dir / "nav.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    rb = rep.get("robot") or {}
+    out: dict[str, Any] = {arg: v for arg, v in (("robot_radius", rb.get("radius")), ("robot_height", rb.get("height")),
+                                                 ("min_height", rb.get("min_height")), ("step", rb.get("step")),
+                                                 ("resolution", rep.get("resolution_arg")))
+                           if isinstance(v, (int, float))}
+    if isinstance(st := rep.get("start_arg"), list) and len(st) == 2:
+        out["start"] = (float(st[0]), float(st[1]))
+    return out
+
+
+def _purpose_probe(scene: str | Path) -> tuple[Path | None, str | None]:
+    """The purpose checks' probe file (agentic_sim_world_gen.purpose_check) and, when it could not be made, why.
+    A robot purpose first gets (or refreshes) nav/goals.json from nav_map, whose paths are swept; a refresh makes
+    the map again with the arguments the last one was made with (start, robot_height, min_height, resolution),
+    and the robot's radius from the purpose, else that of the last map."""
+    from agentic_sim_world_gen import purpose_check
+    from agentic_sim_world_gen.scene import purpose as P
+
+    d = core._resolved_path(scene).parent.resolve()
+    try:
+        s = core.load(scene)
+        pu = s.spec.purpose
+        prev = _nav_args(d / NAV_DIR)
+        radius = (pu.robot_radius if pu else None) or prev.get("robot_radius") or 0.3
+        if pu is not None and P.get(pu.name).robot:
+            goals, res = d / NAV_DIR / "goals.json", core._resolved_path(scene)
+            try:
+                old = json.loads(goals.read_text())
+                stale = goals.stat().st_mtime < res.stat().st_mtime or old.get("robot_radius") != radius
+            except (OSError, ValueError):
+                stale = True
+            if stale:  # missing, older than the scene, or made for another robot
+                r = nav_map(scene, **{**prev, "robot_radius": radius})
+                if not r.get("ok"):
+                    raise RuntimeError(f"nav_map: {r.get('error')}")
+        return purpose_check.write(s, d, radius), None
+    except Exception as e:  # the plain check still runs, and the verdict says the purpose checks did not
+        why = f"{type(e).__name__}: {e}"
+        core._event(scene, f"用途のチェックを用意できなかった（{why}）", level="bad")
+        return None, why
+
+
 def _check_in_isaac(scene: str | Path, steps: int, timeout_s: int, gif: bool, live: bool,
-                    orbit: int = 0) -> dict[str, Any]:
+                    orbit: int = 0, probe: Path | None = None) -> dict[str, Any]:
     d = core._resolved_path(scene).parent.resolve()  # absolute: the live Isaac Sim has its own cwd
     usd = d / "scene.usda"
     if not usd.exists():
@@ -370,7 +437,7 @@ def _check_in_isaac(scene: str | Path, steps: int, timeout_s: int, gif: bool, li
                                      "physics of the open Isaac Sim (CUDA error 700); ran headless instead")
         elif live_available():
             return _check_live(usd, report, shot, anim if gif else None, steps, timeout_s,
-                               orbit_dir if orbit else None, orbit)
+                               orbit_dir if orbit else None, orbit, probe)
         else:
             note["live_fallback"] = (f"no Isaac Sim python_server on {host}:{port} (start Isaac Sim with "
                                      "--enable isaacsim.code_editor.python_server); ran headless instead")
@@ -379,6 +446,8 @@ def _check_in_isaac(scene: str | Path, steps: int, timeout_s: int, gif: bool, li
         args += ["--gif", str(anim)]
     if orbit:
         args += ["--orbit-dir", str(orbit_dir), "--orbit-frames", str(orbit)]
+    if probe:
+        args += ["--probe", str(probe)]
     proc, err = _run_isaac(CHECK_SCRIPT, args, timeout_s)
     if proc is None:
         return {**err, **note}
@@ -407,10 +476,11 @@ def _live_risk(scene: str | Path) -> str:
 
 
 def _check_live(usd: Path, report: Path, shot: Path, anim: Path | None, steps: int, timeout_s: int,
-                orbit_dir: Path | None = None, orbit: int = 0) -> dict[str, Any]:
+                orbit_dir: Path | None = None, orbit: int = 0, probe: Path | None = None) -> dict[str, Any]:
     code = _LIVE_CHECK.format(scripts=str(CHECK_SCRIPT.parent), usd=str(usd.resolve()), steps=int(steps),
                               shot=str(shot), gif=str(anim) if anim else None, report=str(report),
-                              orbit_dir=str(orbit_dir) if orbit_dir else None, orbit=int(orbit))
+                              orbit_dir=str(orbit_dir) if orbit_dir else None, orbit=int(orbit),
+                              probe=str(probe) if probe else None)
     try:
         reply = live_exec(code, timeout_s)
     except (OSError, ValueError) as e:  # connection dropped / not JSON
@@ -922,7 +992,7 @@ def nav_map(scene: str | Path, robot_radius: float = 0.3, robot_height: float = 
     """A navigation map for a robot: <scene>/nav/map.{pgm,yaml,png} + nav.json from the objects' bounding
     boxes, and with isaac=true also map_isaac.* + nav_isaac.json from Isaac Sim's Occupancy Map (rays against the
     colliders; needs scene.usda). Reports where a robot of that size reaches from the doors (or start)."""
-    from agentic_sim_world_gen import nav
+    from agentic_sim_world_gen import nav, nav_goals
     from agentic_sim_world_gen.preview.page import scene_hash
 
     d = core._resolved_path(scene).parent
@@ -935,9 +1005,29 @@ def nav_map(scene: str | Path, robot_radius: float = 0.3, robot_height: float = 
     made = scene_hash(d)
     rep = nav.reach(g, s, robot, start)
     rep["made_from"] = made
+    # the arguments as given (resolution is coarsened for a large room), so that a refresh for the purpose
+    # checks makes the map the same way
+    rep["resolution_arg"] = resolution
+    if start is not None:
+        rep["start_arg"] = [float(start[0]), float(start[1])]
     files = nav.write(g, rep, out)
     result: dict[str, Any] = {"ok": True, "summary": nav.summary(rep), "files": files,
-                              **{k: v for k, v in rep.items() if not k.startswith("_") and k != "made_from"}}
+                              **{k: v for k, v in rep.items()
+                                 if not k.startswith("_") and k not in ("made_from", "start_arg", "resolution_arg")}}
+    # start / goal poses, paths and the Nav2 template, on the bbox map (also with isaac=true)
+    ps = nav_goals.poses(g, s, rep, robot)
+    files.update(nav_goals.write_nav2(ps, out, Path(files["yaml"]).name))
+    files.update(nav_goals.write_places(ps, robot, out))
+    if ps["starts"]:
+        from PIL import Image
+
+        im = Image.open(files["png"]).convert("RGB")
+        nav_goals.draw(im, g, ps, max(1, 900 // max(g.nx, g.ny)))
+        im.save(out / "goals.png")
+        files["goals_png"] = str(out / "goals.png")
+    result["goals"] = {"summary": nav_goals.summary(ps), "starts": ps["starts"],
+                       "goals": [{k: v for k, v in x.items() if k != "path"} for x in ps["goals"]],
+                       **{k: ps[k] for k in ("no_dock", "more_objects", "no_paths") if k in ps}}
     if start is not None and not any(x.get("at") for x in rep["starts"]):
         warnings.append(f"start {list(start)} is not a spot where the robot fits (within 1 m); nothing is reachable")
     if isaac:

@@ -232,7 +232,7 @@ classDiagram
   plan.json / plan.svg  間取り図を読み込んだとき
   inputs/               入力の写真（出典は <stem>.source.json）
   photo_fit.json / compare.png   写真から推定したときの結果と見比べ
-  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）
+  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）
   variants/             シーンのバリエーション（make_variants）
   sdg/                  合成データ
 ```
@@ -555,6 +555,7 @@ flowchart TD
 - **ライブモード**：`--enable isaacsim.code_editor.python_server`で起動したIsaac Simに、同じ`check_core`のコードを送ります。ユーザーの画面でシーンを開いて物理を回し、問題の物を選択状態にします。
   物が重なっているシーンはheadlessに回します。重なった物がPhysXで爆発すると、GUIのIsaac SimのGPU物理がそのセッションの間止まってしまうためです。
 - **checkの中身**：物理を回す前後で剛体の位置を比べ、動いた・倒れた（`unstable`）、床に沈んだ（`sunk`）、当たり判定が無い（`no_collider`）、動かない固定物（`static`）を報告します。そのあと部屋を24方向から撮り、プレビューで回して見られるようにします。
+- **用途のチェック**：シーンに用途があると、`service.isaac._purpose_probe`が`check_probe.json`（`agentic_sim_world_gen/purpose_check.py`）を書きます。ロボットの用途では、`nav/goals.json`が無い・シーンより古い・別の半径で作った時に先に`nav_map`を回します。落ち着いた後の場面で、`check_core.probe`が機体の幅の箱を経路に沿って掃引し、つかむ物のPhysXの質量を読み、SDGのカメラから対象へ光線を飛ばします。`purpose_check.judge`が結果を`blocked_paths`・`grasp_static`・`grasp_mass`・`not_seen`・`probe_failed`にし、物理の一覧と同じようにverdictに入り、プレビューの上面図でも囲みます。
 - **結果**：`summarize_report`が物体IDごとの要約にし、`check_in_isaac`が`verdict`（`passed` / `needs_fix` / `draft` / `failed`）を付けます。`draft=true`は物理を回さず、叩き台の3Dを撮るだけです。
 
 ### Isaac worker
@@ -587,6 +588,10 @@ workerは仕事ごとにステージを閉じ、その仕事のフォルダの�
 - `view_fronts`（`front_views.py`）：各物を想定した正面から撮ります。撮らない物を非アクティブにしたレイヤー`front_views_stage.usda`を開くので、撮る物のアセットだけを読みます。
 - `compare_photo`（`render_view.py`）：写真と同じ視点で描きます。
 - `nav_map(isaac=true)`（`nav_map.py`）：Isaac SimのOccupancy Mapでナビ地図を作ります。
+- `nav_map`は、ロボットを走らせるための出力も書きます（`nav_goals.py`。`isaac=true`でもbboxの地図から作ります）：ドアごとに敷地の中央を向いたスタート姿勢、ゾーンごとに一番開けた点のゴール、床の物ごとに正面の前（物の方を向き、正面から0.10 m）のドッキング姿勢、一番近いスタートから各ゴールへの最短経路です。`nav/goals.json`・`nav/goals.png`と、`nav/nav2/`のNav2のひな形（`launch.py`：この地図・機体の半径・最初のスタートをAMCLの初期姿勢にしてnav2_bringupを起動、`run_goals.py`：nav2_simple_commanderで`goals.yaml`の各ゴールへ走らせる）に書きます。`nav/places.json`（経路なしの名前付きの場所。名前は`^[a-z][a-z0-9_]*$`）と`nav/robot.json`（機体の大きさ）は他のツール向けです。`nav/`のJSONには整数の`format_version`が入ります。
+
+  ![konbiniの作例のgoals.png：青い輪がドアのスタート、橙の輪がゾーンのゴール、紫の輪がドッキング姿勢、青い線が経路](images/nav_goals.png)
+
 - `front_views.py`・`render_view.py`は、決まったコマ数だけ待ってから撮るのではありません。20コマおきに撮り直し、2枚続けて同じ画になったら止めます（`view.capture_settled`、上限900コマ）。シェーダーのコンパイル中に撮って、モデルが抜けることを防ぎます。
 
 - `check_people.py`：`actors`を付けて作ったシーンの各`seat`へ人を1人ずつ歩かせて座らせ、うまくいかなかった数を数えます。

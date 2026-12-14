@@ -22,6 +22,15 @@ def test_marks_only_for_a_current_failed_check():
     assert page.check_marks({"check": "ng", "report": None}) == {}
 
 
+def test_marks_for_the_purpose_checks():
+    """Grasp / visibility lists name objects; a blocked path names a goal, so what blocked it is marked."""
+    rep = {"unstable": ["shelf/Asset/body"], "sunk": [], "grasp_mass": ["cup"], "blocked_paths": ["dock:a"],
+           "purpose_detail": {"blocked_by": {"dock:a": ["desk", "?", "/World/Room/Walls/w0"]}}}
+    m = page.check_marks({"check": "ng", "report": rep})
+    lab = dict(page.PHYSICS_KINDS)
+    assert m == {"shelf": [lab["unstable"]], "cup": [lab["grasp_mass"]], "desk": [page.BLOCKS_PATH]}
+
+
 def test_mark_svg_outlines_the_object():
     svg = ('<svg><g class="wg-obj edit" data-kind="k" data-id="a&amp;b" data-x="1"><polygon/></g>'
            '<g class="wg-obj" data-id="c"><polygon/></g></svg>')

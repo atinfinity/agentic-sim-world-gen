@@ -231,7 +231,7 @@ A scene is "the directory that contains `scene.resolved.json`". The main files c
   plan.json / plan.svg  when a floor plan was imported
   inputs/               input photos (source in <stem>.source.json)
   photo_fit.json / compare.png   results of estimating from photos, and the side-by-side
-  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map)
+  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml)
   variants/             scene variations (make_variants)
   sdg/                  synthetic data
 ```
@@ -562,6 +562,7 @@ flowchart TD
 - **Live mode**: sends the same `check_core` code to an Isaac Sim started with `--enable isaacsim.code_editor.python_server`. It opens the scene on the user's screen, runs physics and selects the problem objects.
   Scenes with overlapping objects go to headless instead. If overlapping objects explode in PhysX, the GPU physics of the GUI Isaac Sim stays stopped for the rest of that session.
 - **What check does**: compares rigid body positions before and after physics, and reports objects that moved or fell (`unstable`), sank into the floor (`sunk`), have no collision (`no_collider`) or are fixed and do not move (`static`). Then it photographs the room from 24 directions so you can orbit it in the preview.
+- **Purpose checks**: when the scene has a purpose, `service.isaac._purpose_probe` writes `check_probe.json` (`agentic_sim_world_gen/purpose_check.py`; a robot purpose runs `nav_map` first when `nav/goals.json` is missing, older than the scene or made for another robot radius). After the settle, `check_core.probe` sweeps a box as wide as the robot along the paths, reads PhysX's mass of what is to be grasped, and casts rays from the SDG cameras to their targets. `purpose_check.judge` turns the results into `blocked_paths`, `grasp_static`, `grasp_mass`, `not_seen` and `probe_failed`, which count toward the verdict like the physics lists and are outlined on the preview's top view.
 - **Result**: `summarize_report` summarizes per object ID, and `check_in_isaac` adds a `verdict` (`passed` / `needs_fix` / `draft` / `failed`). `draft=true` skips physics and only captures the draft 3D.
 
 ### Isaac worker
@@ -594,6 +595,10 @@ The worker closes the stage after each job and reloads the layers of that job's 
 - `view_fronts` (`front_views.py`): photographs each object from its assumed front. It opens a layer `front_views_stage.usda` with the other objects deactivated, so only the assets being photographed are loaded.
 - `compare_photo` (`render_view.py`): renders from the same viewpoint as a photo.
 - `nav_map(isaac=true)` (`nav_map.py`): makes a navigation map with Isaac Sim's Occupancy Map.
+- `nav_map` also writes outputs for driving a robot in the world (`nav_goals.py`, on the bounding-box map even with `isaac=true`): a start pose at each door facing the middle of the site, a goal at the most open spot of each zone, a docking pose in front of each floor object (facing it, 0.10 m from its front), and the shortest path from the nearest start to each goal. They go to `nav/goals.json`, `nav/goals.png` and a Nav2 template in `nav/nav2/` (`launch.py` for nav2_bringup with this map, the robot's radius and the first start as AMCL's initial pose; `run_goals.py` drives to each goal of `goals.yaml` with nav2_simple_commander). `nav/places.json` (named places without paths, names matching `^[a-z][a-z0-9_]*$`) and `nav/robot.json` (the robot's size) are for other tools. Every JSON file in `nav/` has an integer `format_version`.
+
+  ![goals.png of the konbini example: blue rings are starts at the doors, the orange ring a zone goal, purple rings docking poses, blue lines the paths](../images/nav_goals.png)
+
 - `front_views.py` and `render_view.py` do not shoot after a fixed number of frames. They shoot again every 20 frames and stop when two shots in a row look the same (`view.capture_settled`, at most 900 frames), so a model whose shaders are still compiling is not missing from the picture.
 
 - `check_people.py`: walks one person to each `seat` of a scene made with `actors`, sits them down and counts what goes wrong.

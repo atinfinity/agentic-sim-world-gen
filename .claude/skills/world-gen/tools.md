@@ -54,6 +54,12 @@ orbit: also shoot the settled room from that many directions (check_orbit/, the 
 user drag to rotate it; about 6 s for 24 on an RTX 2080 Ti; 0 = skip, e.g. when re-checking only physics).
 Report lists: unstable (moved), sunk (fell through the floor), no_collider (robots pass through:
 pick another candidate), static (no rigid body: fixed in place, fine for furniture).
+With a purpose (set_purpose) more lists count toward the verdict: blocked_paths (amr / manipulation: a
+box as wide as the robot swept along nav/goals.json's paths hits a real collider; nav_map is run first when
+goals.json is missing or older), grasp_static / grasp_mass (manipulation: what sits on something is not a
+dynamic body, or PhysX's mass is outside 0.005-15 kg), not_seen (sdg: rays from the data cameras do not reach
+the target in over half its frames), probe_failed (these tests did not run). Details (what blocks, the masses,
+hidden frames, goals without a path) in purpose_detail.
 The result is a summary (objects_total, per-object-id groups with count / max_displacement_m, problems =
 details of unstable / sunk / no_collider bodies, long lists grouped as "id/* (n)"); the full per-body
 report is in full_report (check.json). Needs Isaac Sim (ISAACSIM_PATH, default ~/isaacsim; pip install: ISAACSIM_PYTHON).
@@ -581,7 +587,12 @@ it sweeps, white: floor it never reaches, red rings: pockets, blue: start). Tell
 of reach that a robot should get to; widen the way with set_layout / move_object and run it again.
 isaac=true also makes the map from Isaac Sim's Occupancy Map (rays against the colliders, ~1 min, needs
 compose_scene): table legs instead of boxes, so a low robot drives under tables (nav/map_isaac.*,
-compare.png). Use the robot's own size when the user names one.
+compare.png). Use the robot's own size when the user names one. Also returns `goals`: start poses at
+the doors, a goal per zone and a docking pose in front of each floor object, with path lengths, written to
+nav/goals.json with a Nav2 template (nav/nav2/launch.py, run_goals.py, goals.yaml); the picture then shows
+the paths (blue lines) and poses (rings with a heading: blue start, orange zone, purple dock). Also writes
+nav/places.json (named places, no paths) and nav/robot.json (the robot's size) for other tools; every
+nav/ JSON has an integer format_version.
 
 - `scene_dir`: str
 - `robot_radius`?: num
