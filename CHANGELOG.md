@@ -7,6 +7,28 @@ written by [release-please](https://github.com/googleapis/release-please) from t
 [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) titles of the merged pull requests;
 0.2.0 and 0.1.0 follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.2.0...v0.3.0) (2026-12-14)
+
+
+### Added
+
+* Nav2 goal poses from the nav map and purpose checks in the Isaac Sim check ([#184](https://github.com/atinfinity/agentic-sim-world-gen/issues/184)) ([e55ea55](https://github.com/atinfinity/agentic-sim-world-gen/commit/e55ea5545e08d14028153bd94553e63322eff8e3))
+* **preview:** clearer, sturdier and more accessible preview page ([#183](https://github.com/atinfinity/agentic-sim-world-gen/issues/183)) ([7c31bdc](https://github.com/atinfinity/agentic-sim-world-gen/commit/7c31bdca8e3491cea1765c194ea2764aabfefc1f))
+* **ros2:** add ROS 2 bringup, Nav2 evaluation and the Use with ROS 2 guide ([#185](https://github.com/atinfinity/agentic-sim-world-gen/issues/185)) ([0da989d](https://github.com/atinfinity/agentic-sim-world-gen/commit/0da989d2c5955e69bc5b7a04334aac9942dacab9))
+
+
+### Fixed
+
+* **layout:** keep fill items' facing stable across re-solves ([#187](https://github.com/atinfinity/agentic-sim-world-gen/issues/187)) ([738c603](https://github.com/atinfinity/agentic-sim-world-gen/commit/738c6034bf84e7dbeea9d9924637d695d547fdc7))
+* merge each stocked product's colliders into one body-aligned box ([#181](https://github.com/atinfinity/agentic-sim-world-gen/issues/181)) ([1a2eef2](https://github.com/atinfinity/agentic-sim-world-gen/commit/1a2eef2c17975ddb1e0cc472b92b854e4ab21b84))
+* refuse --viz with seat-only people checks and fall back to sm_ names for asset cards ([#180](https://github.com/atinfinity/agentic-sim-world-gen/issues/180)) ([cae92f4](https://github.com/atinfinity/agentic-sim-world-gen/commit/cae92f41aca7f255a7762dc7afe3d00c6fb8b40f))
+* **ros2:** stop leftovers on restart and report already_running first ([#186](https://github.com/atinfinity/agentic-sim-world-gen/issues/186)) ([d45ca9d](https://github.com/atinfinity/agentic-sim-world-gen/commit/d45ca9d0a8264439824d4145ab2aea6d9d9adeb9))
+
+
+### Documentation
+
+* retake the preview screenshot with the study_room example ([#178](https://github.com/atinfinity/agentic-sim-world-gen/issues/178)) ([339310d](https://github.com/atinfinity/agentic-sim-world-gen/commit/339310d89eb484bde3db60a018727707655d6579))
+
 ## [0.2.0] - 2026-12-13
 
 **Breaking**
