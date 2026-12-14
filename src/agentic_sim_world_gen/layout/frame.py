@@ -82,11 +82,13 @@ def _recorded_front(a: AssetRecord) -> float | None:
 
 def _hung(a: AssetRecord, o: ObjectSpec) -> bool:
     """On a wall: layout.wall_height above the floor, a card's mount "wall", or moved by hand (no layout) and left
-    above the floor, as service._floor_furniture tells (move_object drops the layout: the front must not change)."""
+    above the floor, as service._floor_furniture tells (move_object drops the layout: the front must not change).
+    Shelf stock (fill) has no layout either, but its z is the board's, written by the solver: it is not hung, or a
+    second solve would turn a thin product a quarter turn and change how many fit."""
     if o.layout is not None:
         if (o.layout.wall_height or 0) > 0.05:
             return True
-    elif (o.z or 0) > 0.05:
+    elif o.fill is None and (o.z or 0) > 0.05:
         return True
     return (cards.of(a) or {}).get("mount") == "wall"
 

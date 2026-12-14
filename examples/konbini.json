@@ -688,6 +688,7 @@
   {
    "id": "cupnoodle",
    "query": "cup noodle",
+   "front_offset_deg": -90.0,
    "fill": {
     "on": "gondola_food",
     "units": [
