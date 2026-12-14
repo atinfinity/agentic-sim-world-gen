@@ -24,9 +24,9 @@ def _probe(d):
 def test_amr_sweeps_the_nav_paths(tmp_path):
     d = make(tmp_path, SHELF, openings=DOOR)
     service.set_purpose(d, "amr", robot_radius=0.25)
-    f = service.isaac._purpose_probe(d)
+    f, err = service.isaac._purpose_probe(d)
     p = _probe(d)
-    assert f is not None and p["purpose"] == "amr"
+    assert f is not None and err is None and p["purpose"] == "amr"
     assert (d / "nav" / "goals.json").exists()  # made for the check
     sw = p["sweep"]
     assert sw["radius"] == pytest.approx(0.25 - purpose_check.SWEEP_SLACK) and sw["z"] == list(purpose_check.SWEEP_Z)
@@ -59,7 +59,7 @@ def test_sdg_views_aim_at_targets(tmp_path):
 def test_no_purpose_no_probe(tmp_path):
     d = make(tmp_path, SHELF, openings=DOOR)
     (d / purpose_check.FILE).write_text("{}")  # a stale one goes
-    assert service.isaac._purpose_probe(d) is None and not (d / purpose_check.FILE).exists()
+    assert service.isaac._purpose_probe(d) == (None, None) and not (d / purpose_check.FILE).exists()
 
 
 def test_judge():
@@ -147,3 +147,76 @@ def test_status_and_page_count_purpose_lists(tmp_path, monkeypatch):
     assert service.check_in_isaac(d)["verdict"] == "needs_fix"
     assert json.loads((d / "check.json").read_text())["grasp_mass"] == ["cup"]
     assert service.isaac._check_view(d)["last_check"]["verdict"] == "needs_fix"
+
+
+def _fake_run(d, seen, rep):
+    def run(scene, steps, timeout_s, gif, live, orbit, probe):
+        seen["probe"] = probe
+        (d / "check.json").write_text(json.dumps(rep))
+        return {"ok": True, "mode": "headless", "report": rep}
+    return run
+
+
+CLEAN = {"objects": {"shelf": {"rigid_bodies": 0, "resolved": True, "colliders": 1}},
+         "unstable": [], "sunk": [], "no_collider": []}
+
+
+def test_probe_asked_but_not_in_the_report_is_no_pass(tmp_path, monkeypatch):
+    d = make(tmp_path, SHELF, openings=DOOR)
+    service.set_purpose(d, "amr", robot_radius=0.25)
+    (d / "scene.usda").write_text("#usda 1.0\n")
+    seen = {}
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", _fake_run(d, seen, dict(CLEAN)))  # e.g. no rigid bodies
+    r = service.check_in_isaac(d)
+    assert seen["probe"] is not None
+    assert r["verdict"] == "needs_fix" and r["report"]["probe_failed"]
+    assert json.loads((d / "check.json").read_text())["probe_failed"]
+
+
+def test_probe_that_cannot_be_prepared_is_no_pass(tmp_path, monkeypatch):
+    d = make(tmp_path, SHELF, openings=DOOR)
+    service.set_purpose(d, "amr", robot_radius=0.25)
+    (d / "scene.usda").write_text("#usda 1.0\n")
+
+    def boom(*a, **k):
+        raise RuntimeError("no goals")
+
+    monkeypatch.setattr(purpose_check, "write", boom)
+    seen = {}
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", _fake_run(d, seen, dict(CLEAN)))
+    r = service.check_in_isaac(d)
+    assert seen["probe"] is None
+    assert r["verdict"] == "needs_fix" and "RuntimeError: no goals" in r["report"]["probe_failed"][0]
+
+
+def test_refresh_keeps_the_last_nav_map_arguments(tmp_path):
+    d = make(tmp_path, SHELF, openings=DOOR)
+    service.nav_map(d, robot_radius=0.2, robot_height=0.8, min_height=0.1, resolution=0.1, start=(1.0, 1.0))
+    service.set_purpose(d, "amr")
+    s = service.load(d)
+    s.spec.purpose.robot_radius = None  # no radius: the hand-made map's 0.2 is kept, not the default 0.3
+    s.save(service._resolved_path(d))
+    (d / "nav" / "goals.json").unlink()  # made again: with the same arguments
+    service.isaac._purpose_probe(d)
+    assert _probe(d)["sweep"]["radius"] == pytest.approx(0.2 - purpose_check.SWEEP_SLACK)
+    nav = json.loads((d / "nav" / "nav.json").read_text())
+    assert nav["robot"]["radius"] == 0.2 and nav["robot"]["height"] == 0.8 and nav["robot"]["min_height"] == 0.1
+    assert nav["resolution"] == 0.1 and nav["from"] == "start" and nav["start_arg"] == [1.0, 1.0]
+    assert nav["resolution_arg"] == 0.1
+
+
+def test_refresh_from_an_older_nav_json(tmp_path):
+    d = make(tmp_path, SHELF, openings=DOOR)
+    service.nav_map(d, robot_radius=0.2, robot_height=0.8, resolution=0.1, start=(1.0, 1.0))
+    f = d / "nav" / "nav.json"
+    old = json.loads(f.read_text())
+    for k in ("start_arg", "resolution_arg"):  # written before these were kept
+        old.pop(k)
+    f.write_text(json.dumps(old))
+    (d / "nav" / "goals.json").unlink()
+    service.set_purpose(d, "amr", robot_radius=0.25)
+    service.isaac._purpose_probe(d)
+    nav = json.loads(f.read_text())
+    assert nav["robot"]["radius"] == 0.25 and nav["robot"]["height"] == 0.8  # still in the robot entry
+    assert nav["resolution"] == 0.05 and nav["from"] == "doors"  # the defaults: not the cell size, no start
+    assert _probe(d)["sweep"]["segments"]

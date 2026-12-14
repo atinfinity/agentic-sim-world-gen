@@ -127,7 +127,9 @@ def robot_from(request: str) -> tuple[float, str] | None:
             return r, m.group(0)
     for words, longer in ROBOT_MODELS:
         for w in words:
-            if re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", text):
+            # a space in the name may be left out (the katakana Burger written without one is the Burger, not the Waffle)
+            spaced = r"\s*".join(re.escape(part) for part in w.split(" "))
+            if re.search(rf"(?<![a-z]){spaced}(?![a-z])", text):
                 return round(longer / 2, 3), w
     return None
 

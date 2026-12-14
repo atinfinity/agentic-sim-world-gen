@@ -1534,6 +1534,7 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     _live_address,
     _live_risk,
     _measure_short,
+    _nav_args,
     _nav_compare,
     _nav_view,
     _photo_aisle_view,

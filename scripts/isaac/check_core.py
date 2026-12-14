@@ -352,6 +352,37 @@ def _mass(stage, bodies: list[str]) -> float | None:
     return None if heaviest is None else round(heaviest, 4)
 
 
+def physics_stopped(steps: int, start: dict, end: dict) -> bool:
+    """PhysX returned no poses for bodies that were there (the GPU physics stopped). No bodies at all (a room
+    of static furniture) is not this: start and end are both empty."""
+    return steps > 0 and bool(start) and not end
+
+
+def probe_skip(probe_path: str | None, steps: int, start: dict, end: dict) -> str | None:
+    """Why the purpose checks cannot run (the probe_error: not run is not passed), None when they can. A room
+    without rigid bodies still runs them: the sweeps and rays need colliders, not bodies."""
+    if not probe_path:
+        return None
+    if steps <= 0:
+        return "no physics was run (steps=0), so the purpose checks did not run"
+    if physics_stopped(steps, start, end):
+        return "the physics stopped (no rigid body poses), so the purpose checks did not run"
+    return None
+
+
+def probe_result(probe_path: str | None, steps: int, start: dict, end: dict, run_probe: Callable[[], dict]) -> dict:
+    """The report's probe entries: {"probe": run_probe()} when the purpose checks can run, {"probe_error": why}
+    when they cannot or fail, {} when none were asked for."""
+    if why := probe_skip(probe_path, steps, start, end):
+        return {"probe_error": why}
+    if not probe_path:
+        return {}
+    try:
+        return {"probe": run_probe()}
+    except Exception as e:  # a failed probe must not lose the rest of the check
+        return {"probe_error": f"{type(e).__name__}: {e}"}
+
+
 def probe(stage, spec: dict, objects: dict, rigid: dict) -> dict:
     """Purpose checks on the settled PhysX scene (agentic_sim_world_gen.purpose_check): sweep the robot along the
     paths, PhysX's mass of what is to be grasped, rays from the data cameras to their targets."""
@@ -521,12 +552,9 @@ async def run(usd: str, step: Step, steps: int = 240, move_tol: float = 0.02, sc
         end = dict(start)
         report["physics"] = False
     report.update(judge(stage, objects, rigid, start, end, move_tol))
-    if probe_path and steps > 0 and end:
-        try:
-            report["probe"] = probe(stage, json.loads(Path(probe_path).read_text()), objects, rigid)
-        except Exception as e:  # a failed probe must not lose the rest of the check
-            report["probe_error"] = f"{type(e).__name__}: {e}"
-    if steps > 0 and start and not end:  # e.g. the GPU narrowphase failed (CUDA error 700) and PhysX stopped
+    report.update(probe_result(probe_path, steps, start, end,
+                               lambda: probe(stage, json.loads(Path(probe_path).read_text()), objects, rigid)))
+    if physics_stopped(steps, start, end):  # e.g. the GPU narrowphase failed (CUDA error 700) and PhysX stopped
         blown = blown_up(objects, log_at)
         if blown:
             report["blew_up"] = blown

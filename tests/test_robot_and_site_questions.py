@@ -102,3 +102,8 @@ def test_a_radius_the_user_said_is_recorded_as_given(tmp_path):
     assert robot().given and service.load(d).spec.purpose.robot_radius == 0.45
     service.set_purpose(d, "demo")
     assert not [a for a in service.load(d).spec.assumptions if a.item == "robot"]
+
+
+@pytest.mark.parametrize("text", ["タートルボット3バーガーが走る倉庫", "TurtleBot3Burger で走らせる"])
+def test_burger_without_a_space(text):
+    assert pp.robot_from(text)[0] == pytest.approx(0.089)

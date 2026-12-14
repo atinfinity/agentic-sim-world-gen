@@ -183,7 +183,8 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
     d = core._resolved_path(scene).parent
     with core._long_step(scene, _check_key(draft, gif, orbit, guess), text) as step:
         # no scene.usda: the check fails anyway, so leave the nav outputs alone
-        probe = None if draft or steps <= 0 or not (d / "scene.usda").exists() else _purpose_probe(scene)
+        probe, probe_err = (None, None) if draft or steps <= 0 or not (d / "scene.usda").exists() \
+            else _purpose_probe(scene)
         r = _check_in_isaac(scene, steps, timeout_s, gif, live, max(0, int(orbit)), probe)
         # remembered under the way it really ran (a live call falls back to headless), without the worker's start;
         # from this run's result: isaac_worker.last stays from an earlier worker run when this one is live
@@ -202,6 +203,10 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
     from agentic_sim_world_gen import purpose_check
     from agentic_sim_world_gen.preview.page import prim_summary, with_unresolved
 
+    if rep and probe_err:  # the purpose checks could not be set up: not run is not passed
+        rep["probe_error"] = f"could not prepare the purpose checks: {probe_err}"
+    elif rep and probe is not None and rep.get("probe") is None and not rep.get("probe_error"):
+        rep["probe_error"] = "the purpose checks were asked for but the report has no results"
     had = rep.get("unresolved")
     rep = with_unresolved(rep)  # objects whose USD did not load: a failure even in a draft
     probed = rep.get("probe") is not None or bool(rep.get("probe_error"))
@@ -364,9 +369,29 @@ def _dropped(drops: dict[str, list[float | None]]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _purpose_probe(scene: str | Path) -> Path | None:
-    """The purpose checks' probe file (agentic_sim_world_gen.purpose_check). A robot purpose first gets (or
-    refreshes) nav/goals.json from nav_map, whose paths are swept."""
+def _nav_args(nav_dir: Path) -> dict[str, Any]:
+    """The nav_map arguments the map in nav_dir was made with (from nav.json), to make it again the same way.
+    An older nav.json without resolution_arg / start_arg leaves them to nav_map's defaults (its resolution is
+    the cell size used, coarsened for a large room, not the argument)."""
+    try:
+        rep = json.loads((nav_dir / "nav.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    rb = rep.get("robot") or {}
+    out: dict[str, Any] = {arg: v for arg, v in (("robot_radius", rb.get("radius")), ("robot_height", rb.get("height")),
+                                                 ("min_height", rb.get("min_height")), ("step", rb.get("step")),
+                                                 ("resolution", rep.get("resolution_arg")))
+                           if isinstance(v, (int, float))}
+    if isinstance(st := rep.get("start_arg"), list) and len(st) == 2:
+        out["start"] = (float(st[0]), float(st[1]))
+    return out
+
+
+def _purpose_probe(scene: str | Path) -> tuple[Path | None, str | None]:
+    """The purpose checks' probe file (agentic_sim_world_gen.purpose_check) and, when it could not be made, why.
+    A robot purpose first gets (or refreshes) nav/goals.json from nav_map, whose paths are swept; a refresh makes
+    the map again with the arguments the last one was made with (start, robot_height, min_height, resolution),
+    and the robot's radius from the purpose, else that of the last map."""
     from agentic_sim_world_gen import purpose_check
     from agentic_sim_world_gen.scene import purpose as P
 
@@ -374,7 +399,8 @@ def _purpose_probe(scene: str | Path) -> Path | None:
     try:
         s = core.load(scene)
         pu = s.spec.purpose
-        radius = (pu.robot_radius if pu else None) or 0.3
+        prev = _nav_args(d / NAV_DIR)
+        radius = (pu.robot_radius if pu else None) or prev.get("robot_radius") or 0.3
         if pu is not None and P.get(pu.name).robot:
             goals, res = d / NAV_DIR / "goals.json", core._resolved_path(scene)
             try:
@@ -383,11 +409,14 @@ def _purpose_probe(scene: str | Path) -> Path | None:
             except (OSError, ValueError):
                 stale = True
             if stale:  # missing, older than the scene, or made for another robot
-                nav_map(scene, robot_radius=radius)
-        return purpose_check.write(s, d, radius)
-    except Exception as e:  # the plain check still runs
-        core._event(scene, f"用途のチェックを用意できなかった（{type(e).__name__}: {e}）", level="bad")
-        return None
+                r = nav_map(scene, **{**prev, "robot_radius": radius})
+                if not r.get("ok"):
+                    raise RuntimeError(f"nav_map: {r.get('error')}")
+        return purpose_check.write(s, d, radius), None
+    except Exception as e:  # the plain check still runs, and the verdict says the purpose checks did not
+        why = f"{type(e).__name__}: {e}"
+        core._event(scene, f"用途のチェックを用意できなかった（{why}）", level="bad")
+        return None, why
 
 
 def _check_in_isaac(scene: str | Path, steps: int, timeout_s: int, gif: bool, live: bool,
@@ -976,9 +1005,15 @@ def nav_map(scene: str | Path, robot_radius: float = 0.3, robot_height: float = 
     made = scene_hash(d)
     rep = nav.reach(g, s, robot, start)
     rep["made_from"] = made
+    # the arguments as given (resolution is coarsened for a large room), so that a refresh for the purpose
+    # checks makes the map the same way
+    rep["resolution_arg"] = resolution
+    if start is not None:
+        rep["start_arg"] = [float(start[0]), float(start[1])]
     files = nav.write(g, rep, out)
     result: dict[str, Any] = {"ok": True, "summary": nav.summary(rep), "files": files,
-                              **{k: v for k, v in rep.items() if not k.startswith("_") and k != "made_from"}}
+                              **{k: v for k, v in rep.items()
+                                 if not k.startswith("_") and k not in ("made_from", "start_arg", "resolution_arg")}}
     # start / goal poses, paths and the Nav2 template, on the bbox map (also with isaac=true)
     ps = nav_goals.poses(g, s, rep, robot)
     files.update(nav_goals.write_nav2(ps, out, Path(files["yaml"]).name))
