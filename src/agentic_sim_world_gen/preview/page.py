@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
+import threading
 import time
 from html import escape, unescape
 from pathlib import Path
@@ -742,7 +744,7 @@ const pickMood = (b, force) => {  // pick a look from the sample pictures: ask b
       }
       toast("雰囲気を「" + b.dataset.label + "」にしました。" + (r && r.usd ? "USD は裏で作り直しています。" : "")
             + (LAUNCHER === "mcp" ? "家具は次のターンで Claude が探します" : "家具は Claude(MCP)でこのシーンを開くと探します"));
-      return update().catch(() => location.reload());  // show the new colors now, not at the next poll
+      return update().catch(lostConn);  // show the new colors now, not at the next poll
     })
     .catch(err => toast("選べません：" + err.message, true))
     .finally(() => { ed.pending = false; });
@@ -756,7 +758,7 @@ document.addEventListener("click", e => {  // back to the room before the first 
   if (!TOKEN || !b || ed.pending) return;
   ed.pending = true;
   busy(b, api({op: "mood_undo"}))
-    .then(() => { toast("雰囲気を取り消し、元の床・壁・照明に戻しました"); return update().catch(() => location.reload()); })
+    .then(() => { toast("雰囲気を取り消し、元の床・壁・照明に戻しました"); return update().catch(lostConn); })
     .catch(err => toast("戻せません：" + err.message, true))
     .finally(() => { ed.pending = false; });
 });
@@ -839,6 +841,7 @@ const skew = r => {
   if (!isNaN(d)) clock.skew = Math.abs(s) >= 2 ? s : 0;  // the same machine: no jitter
 };
 const conn = {fails: 0, last: new Date()};  // polls that failed in a row, and the last good one
+const lostConn = () => { conn.fails++; showConn(); };  // the poll tries again; never reload into a browser error page
 const showConn = () => {
   const el = document.getElementById("live");
   if (!el || !location.protocol.startsWith("http")) return;
@@ -858,6 +861,7 @@ const usdFailed = err => {  // the background scene.usda rewrite failed (or, wit
 };
 const update = async () => {
   const r = await fetch("preview.html?t=" + Date.now(), {cache: "no-store"});
+  if (!r.ok) throw new Error(r.statusText);  // never morph an error page into the body
   const doc = new DOMParser().parseFromString(await r.text(), "text/html");
   const before = document.body.dataset.focus;
   const held = focusKey(document.activeElement) || ed.want;  // the morph matches by position, not by id
@@ -887,12 +891,11 @@ if (location.protocol.startsWith("http")) {
       if (!r.ok) throw new Error(r.statusText);
       skew(r);
       const js = await r.json(), v = js.v;
-      conn.fails = 0; conn.last = new Date(); showConn();
       usdFailed(js.usd_error);
-      if (v !== document.body.dataset.v) {
-        try { await update(); } catch (e) { location.reload(); return; }
-      }
-    } catch (e) { conn.fails++; showConn(); }
+      // a failed update (server gone, error status) counts as a lost connection below, also when api/version is fine
+      if (v !== document.body.dataset.v) await update();
+      conn.fails = 0; conn.last = new Date(); showConn();
+    } catch (e) { lostConn(); }
     polling = false;
     later(document.hidden ? 5000 : 1000);  // a background tab: every 5 s (page_is_open allows for it)
   };
@@ -978,7 +981,15 @@ def mark(d: str | Path, what: str) -> None:
     st.setdefault("made_from", {})[what] = scene_hash(d)
     if what == "usd":
         st.pop("usd_error", None)
-    (d / STATE).write_text(json.dumps(st, ensure_ascii=False))
+    _write_state(d, st)
+
+
+def _write_state(d: Path, st: dict[str, Any]) -> None:
+    """preview.json through a temporary file and os.replace, so a reader never sees a half-written file. The temporary
+    name is per process and thread: the server's threads and the agent may write at the same time."""
+    tmp = d / f"{STATE}.{os.getpid()}.{threading.get_ident()}.tmp"
+    tmp.write_text(json.dumps(st, ensure_ascii=False))
+    os.replace(tmp, d / STATE)
 
 
 def mark_usd_error(d: str | Path, error: str | None) -> None:
@@ -988,11 +999,13 @@ def mark_usd_error(d: str | Path, error: str | None) -> None:
         st = json.loads((d / STATE).read_text())
     except (OSError, ValueError):
         st = {}
+    if st.get("usd_error") == (error or None):
+        return  # unchanged: do not write back an older v / history over a concurrent refresh
     if error:
         st["usd_error"] = error
     else:
         st.pop("usd_error", None)
-    (d / STATE).write_text(json.dumps(st, ensure_ascii=False))
+    _write_state(d, st)
 
 
 def _state(d: Path, issues: list[dict[str, Any]], made_from: dict[str, str]) -> dict[str, Any]:
@@ -1012,7 +1025,7 @@ def _state(d: Path, issues: list[dict[str, Any]], made_from: dict[str, str]) -> 
             r = {"error": "check.json unreadable"}
         r = with_unresolved(r) if isinstance(r, dict) else r
         out["report"] = r
-        bad = r.get("error") or r.get("unstable") or r.get("sunk") or r.get("no_collider")
+        bad = r.get("error") or any(r.get(k) for k, _ in PHYSICS_KINDS)
         out["check"] = "ok" if fresh("check", report) and report + 1e-3 >= usd else "stale"
         if out["check"] == "ok" and bad:
             out["check"] = "ng"
@@ -1086,8 +1099,10 @@ PHYSICS_KINDS = (("unstable", "物理で動いた"), ("sunk", "床を抜けた")
 def with_unresolved(r: dict[str, Any]) -> dict[str, Any]:
     """check.json plus `unresolved`: the objects whose USD did not load (`resolved` False), in objects order. Decided
     on the host so that older check.json files count too."""
+    if not isinstance(r, dict):
+        return r
     objs = r.get("objects")
-    if not isinstance(objs, dict) or not isinstance(r, dict):
+    if not isinstance(objs, dict):
         return r
     return {**r, "unresolved": [n for n, o in objs.items() if isinstance(o, dict) and o.get("resolved") is False]}
 
@@ -2075,6 +2090,6 @@ def write(scene: ResolvedScene, d: str | Path, issues: list[dict[str, Any]], eve
     tmp.write_text(render(scene, d, issues, ev, stamp, made_from, hist, usability, taste, usd_error=old.get("usd_error")),
                    encoding="utf-8")
     tmp.replace(page)  # the page must exist before the stamp tells the browser to reload
-    (d / STATE).write_text(json.dumps({"v": stamp, "event": ev, "made_from": made_from, "history": hist, "snap": snap,
-                                       **({"usd_error": old["usd_error"]} if old.get("usd_error") else {})}, ensure_ascii=False))
+    _write_state(d, {"v": stamp, "event": ev, "made_from": made_from, "history": hist, "snap": snap,
+                     **({"usd_error": old["usd_error"]} if old.get("usd_error") else {})})
     return page

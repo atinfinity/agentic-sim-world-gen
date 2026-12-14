@@ -212,7 +212,14 @@ def test_license_badges():
 
 def test_page_updates_in_place():
     js = page._JS
-    assert "location.reload()" in js  # only as the fallback when patching fails
+    # a failed update (error status, server gone) shows the lost connection and is retried by the poll; a reload
+    # would land on the browser's own error page
+    assert "location.reload()" not in js
+    upd = js.split("const update = async () => {", 1)[1].split("};", 1)[0]
+    assert upd.index("if (!r.ok) throw") < upd.index("morph(document.body, doc.body)")
+    assert js.count("update().catch(lostConn)") == 2
+    poll = js.split("const poll = async () => {", 1)[1].split("\n  };", 1)[0]
+    assert poll.index("await update()") < poll.index("conn.fails = 0") and "catch (e) { lostConn(); }" in poll
     assert "morph(document.body, doc.body)" in js and "DOMParser" in js
 
 
@@ -366,6 +373,29 @@ def test_inline_script_parses_874(scene, tmp_path):
     f.write_text(js)
     r = subprocess.run([node, "--check", str(f)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_with_unresolved_returns_a_non_dict_as_it_is():
+    assert page.with_unresolved([1]) == [1] and page.with_unresolved(None) is None
+
+
+def test_mark_usd_error_writes_only_a_change(scene, monkeypatch):
+    # compose calls it after every success: an unchanged state must not write back an older v / history
+    path = scene / page.STATE
+    st = json.loads(path.read_text())
+    st.pop("usd_error", None)
+    path.write_text(json.dumps(st))
+    writes = []
+    real = page._write_state
+    monkeypatch.setattr(page, "_write_state", lambda d, s: (writes.append(s), real(d, s)))
+    page.mark_usd_error(scene, None)
+    assert writes == []
+    page.mark_usd_error(scene, "X: y")
+    page.mark_usd_error(scene, "X: y")
+    assert len(writes) == 1 and json.loads(path.read_text()) == {**st, "usd_error": "X: y"}
+    page.mark_usd_error(scene, None)
+    assert len(writes) == 2 and json.loads(path.read_text()) == st
+    assert not list(scene.glob("*.tmp"))
 
 
 def test_poll_waits_while_a_box_is_open_and_says_usd_failure(scene):

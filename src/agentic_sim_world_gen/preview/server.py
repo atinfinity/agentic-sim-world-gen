@@ -483,7 +483,7 @@ def _finite(v) -> float:
 
 
 def _check_room_size(width: float | None, depth: float | None, height: float | None) -> None:
-    """Saved room sizes from the page only; set_room itself stays open for the agent (MCP)."""
+    """Saved room sizes from the page, with a Japanese message; service set_room enforces the same limits."""
     from agentic_sim_world_gen.service.edits import _MAX_ROOM_HEIGHT_M, _MAX_ROOM_M  # one limit, in the service
 
     for name, v, top in (("幅", width, _MAX_ROOM_M), ("奥行き", depth, _MAX_ROOM_M), ("天井高", height, _MAX_ROOM_HEIGHT_M)):

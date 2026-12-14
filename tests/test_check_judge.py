@@ -157,6 +157,9 @@ def test_unresolved_object_fails_the_check(tmp_path, monkeypatch, draft):
     html = (d / "preview.html").read_text()
     assert "USD を読み込めなかった" in html
     assert "desk" in html.split("USD を読み込めなかった", 1)[1]
+    from agentic_sim_world_gen.preview.page import STATE, _state
+    made_from = json.loads((d / STATE).read_text()).get("made_from") or {}
+    assert _state(d, [], made_from)["check"] == "ng"  # draft (physics False) too: not "draft"
 
 
 def test_resolved_or_missing_key_is_unchanged():
