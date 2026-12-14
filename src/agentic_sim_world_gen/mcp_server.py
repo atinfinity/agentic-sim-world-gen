@@ -1372,12 +1372,13 @@ def place_from_photos(scene_dir: str, objects: list[str] | None = None, apply: b
 
 
 @mcp.tool(structured_output=False)  # returns text + image
-def nav_map(scene_dir: str, robot_radius: float = 0.3, robot_height: float = 1.2, min_height: float = 0.05,
+def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: float = 1.2, min_height: float = 0.05,
             resolution: float = 0.05, start: tuple[float, float] | None = None, isaac: bool = False) -> list[Any]:
     """2D navigation map for a robot (ROS / Nav2 map_server: nav/map.pgm + map.yaml) and where a robot of
     robot_radius / robot_height can drive from the doors (or start): reachable share, unreachable zones and
     objects, pockets, with a picture. isaac=true also uses Isaac Sim's Occupancy Map (needs compose_scene).
-    Tell the user what is out of reach and widen the way.
+    Tell the user what is out of reach and widen the way. robot_radius defaults to the purpose's robot_radius
+    (set_purpose), else 0.3 m.
 
     A 2D navigation map for a robot in ROS / Nav2 map_server format (<scene>/nav/map.pgm + map.yaml, in the
     stage's XY = the map frame) and where a robot of that size can drive. Occupied: walls (doors cut out) and
@@ -1402,6 +1403,50 @@ def nav_map(scene_dir: str, robot_radius: float = 0.3, robot_height: float = 1.2
         return [json.dumps(service.with_language(scene_dir, r), ensure_ascii=False)]
     with open(img, "rb") as f:
         return [json.dumps(service.with_language(scene_dir, r), ensure_ascii=False), Image(data=f.read(), format="png")]
+
+
+@mcp.tool()
+def add_robot(scene_dir: str, model: str = "turtlebot3_burger", place: str | None = None,
+              pose: tuple[float, float, float] | None = None) -> dict[str, Any]:
+    """Add a robot layer (ros/robot.usda, robot.json) for Isaac Sim + ROS 2; needs nav_map.
+
+    Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun."""
+    return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose))
+
+
+@mcp.tool()
+def ros2_package(scene_dir: str, name: str | None = None, maintainer: str | None = None) -> dict[str, Any]:
+    """Write a ROS 2 Jazzy package to <scene>/ros2_pkg/<name>/; needs add_robot.
+
+    Launch, Nav2, map and rviz, for colcon build. maintainer: 'Name <email>'."""
+    return service.with_language(scene_dir, service.ros2_package(scene_dir, name, maintainer))
+
+
+@mcp.tool()
+def sim_start(scene_dir: str, seconds: float = 0, domain_id: int | None = None) -> dict[str, Any]:
+    """Run Isaac Sim + ROS 2 bridge with the scene's robot in the background; needs add_robot.
+
+    Topics after about a minute (sim_status). One at a time; same scene: already_running. seconds=0 runs until
+    sim_stop. domain_id: ROS_DOMAIN_ID. Stops the idle Isaac worker; shares the GPU with other Isaac tools."""
+    from agentic_sim_world_gen import sim_run
+
+    return sim_run.start(scene_dir, seconds, domain_id)
+
+
+@mcp.tool()
+def sim_status() -> dict[str, Any]:
+    """Simulation state: running|exited|none, pid, scene, log_tail, result."""
+    from agentic_sim_world_gen import sim_run
+
+    return sim_run.status()
+
+
+@mcp.tool()
+def sim_stop() -> dict[str, Any]:
+    """Stop the simulation (SIGTERM, then SIGKILL); returns result."""
+    from agentic_sim_world_gen import sim_run
+
+    return sim_run.stop()
 
 
 @mcp.tool()

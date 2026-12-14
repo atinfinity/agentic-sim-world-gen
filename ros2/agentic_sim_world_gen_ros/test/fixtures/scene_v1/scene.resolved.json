@@ -1,0 +1,243 @@
+{
+  "format_version": 1,
+  "spec": {
+    "name": "t",
+    "room": {
+      "name": "room",
+      "place": null,
+      "width": 3.0,
+      "depth": 3.0,
+      "height": 2.6,
+      "wall_thickness": 0.12,
+      "floor": "wood_light",
+      "walls": "paint_white",
+      "wainscot": null,
+      "baseboard": null,
+      "lighting": "studio",
+      "lighting_scale": 1.0,
+      "light_kelvin": null,
+      "ceiling": false,
+      "fixtures": null,
+      "fixtures_from": "place",
+      "ceiling_features": [],
+      "levels": [],
+      "stairs": [],
+      "columns": [],
+      "floor_areas": [],
+      "openings": [
+        {
+          "id": "door",
+          "kind": "door",
+          "wall": "south",
+          "offset": 2.0,
+          "width": 0.9,
+          "height": 2.0,
+          "sill": null,
+          "clearance": null,
+          "style": "open",
+          "sensor": 1.0
+        }
+      ],
+      "plan": null,
+      "zone_floors": {},
+      "plan_file": null,
+      "sky": null,
+      "density": null,
+      "goods": [],
+      "goods_words": [],
+      "outdoor": false,
+      "ground_margin": 30.0,
+      "areas": [],
+      "buildings": [],
+      "site": null
+    },
+    "objects": [
+      {
+        "id": "shelf",
+        "query": "shelf",
+        "alt_queries": [],
+        "label": null,
+        "semantic_class": null,
+        "position": [
+          1.5,
+          2.73
+        ],
+        "yaw_deg": 0.0,
+        "facing_deg": null,
+        "z": 0.0,
+        "layout": {
+          "against_wall": "north",
+          "along": null,
+          "in_front_of": null,
+          "next_to": null,
+          "side": "right",
+          "on": null,
+          "on_height": null,
+          "offset": null,
+          "facing": null,
+          "center": false,
+          "ceiling": false,
+          "wall_height": null,
+          "gap": null,
+          "remembered_gap": null
+        },
+        "zone": null,
+        "array": null,
+        "fill": null,
+        "variants": {},
+        "opening": null,
+        "covers": null,
+        "fit_scale": null,
+        "ifc_guid": null,
+        "screen": null,
+        "screen_on": null,
+        "tint": [],
+        "collider": "auto",
+        "front_offset_deg": 0.0,
+        "placed_by_user": false,
+        "decor": false,
+        "seen_in": null,
+        "min_size": null,
+        "max_size": null
+      }
+    ],
+    "inputs": [],
+    "sdg": null,
+    "purpose": null,
+    "photo_aisle": null,
+    "render": {
+      "transmission_bounces": 6
+    },
+    "assumptions": [
+      {
+        "item": "size",
+        "value": "3 × 3 m、天井 2.6 m",
+        "given": false,
+        "basis": "自動（配置から）",
+        "object": null,
+        "options": [],
+        "feedback": null,
+        "review": null,
+        "auto": true
+      },
+      {
+        "item": "place",
+        "value": "指定なし",
+        "given": false,
+        "basis": "自動（配置から）",
+        "object": null,
+        "options": [],
+        "feedback": null,
+        "review": null,
+        "auto": true
+      },
+      {
+        "item": "floor",
+        "value": "wood_light",
+        "given": false,
+        "basis": "自動（配置から）",
+        "object": null,
+        "options": [],
+        "feedback": null,
+        "review": null,
+        "auto": true
+      },
+      {
+        "item": "walls",
+        "value": "paint_white",
+        "given": false,
+        "basis": "自動（配置から）",
+        "object": null,
+        "options": [],
+        "feedback": null,
+        "review": null,
+        "auto": true
+      },
+      {
+        "item": "lighting",
+        "value": "studio",
+        "given": false,
+        "basis": "自動（配置から）",
+        "object": null,
+        "options": [],
+        "feedback": null,
+        "review": null,
+        "auto": true
+      },
+      {
+        "item": "asset",
+        "value": "shelf、1.80 × 0.50 × 1.60 m、位置 (1.50, 2.73)、向き -90°",
+        "given": false,
+        "basis": "自動（配置から）",
+        "object": "shelf",
+        "options": [],
+        "feedback": null,
+        "review": null,
+        "auto": true
+      }
+    ],
+    "requirements": [],
+    "layout_options": [],
+    "options_axis": null,
+    "mood": null,
+    "contrast": null,
+    "decor_skipped": [],
+    "notes": [],
+    "auto_fix": true,
+    "lang": null
+  },
+  "placements": [
+    {
+      "object_id": "shelf",
+      "selected": 0,
+      "candidates": [
+        {
+          "id": "shelf",
+          "source": "fake",
+          "uri": "https://example.com/shelf.usd",
+          "name": "shelf",
+          "bbox_min": [
+            -0.9,
+            -0.25,
+            0.0
+          ],
+          "bbox_max": [
+            0.9,
+            0.25,
+            1.6
+          ],
+          "up_axis": "Z",
+          "meters_per_unit": 1.0,
+          "semantic_class": "shelf",
+          "qcode": null,
+          "caption": null,
+          "tags": [],
+          "license": "CC-BY 4.0",
+          "author": null,
+          "credits": [],
+          "mass_kg": null,
+          "rigid_body_count": null,
+          "polygons": null,
+          "thumbnail_url": null,
+          "variant_selections": {},
+          "variant_sets": {},
+          "front_deg": 270.0,
+          "corner": false,
+          "shelves": null,
+          "hooks": null,
+          "knee": null,
+          "screens": [],
+          "score": null,
+          "match": {
+            "score": 2.5,
+            "matched": [
+              "'shelf' in class"
+            ],
+            "weak": false
+          }
+        }
+      ],
+      "size_misses": []
+    }
+  ]
+}

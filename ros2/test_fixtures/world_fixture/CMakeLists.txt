@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.8)
+project(world_fixture)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY launch maps params rviz isaac DESTINATION share/${PROJECT_NAME})
+install(FILES agentic_sim_world_gen.json DESTINATION share/${PROJECT_NAME})
+ament_package()

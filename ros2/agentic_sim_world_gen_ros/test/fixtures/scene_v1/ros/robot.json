@@ -1,0 +1,40 @@
+{
+ "format_version": 1,
+ "model": "turtlebot3_burger",
+ "prim": "/World/Robot",
+ "pose": {
+  "x": 2.005,
+  "y": 0.305,
+  "z": 0.01,
+  "yaw_deg": 112.9
+ },
+ "place": "start_door",
+ "topics": {
+  "clock": "/clock",
+  "tf": "/tf",
+  "tf_static": "/tf_static",
+  "scan": "/scan",
+  "odom": "/odom",
+  "cmd_vel": "/cmd_vel"
+ },
+ "frames": {
+  "odom": "odom",
+  "base_link": "base_link",
+  "base_scan": "base_scan"
+ },
+ "radius": 0.105,
+ "drive": {
+  "left_joint": "wheel_left_joint",
+  "right_joint": "wheel_right_joint",
+  "wheel_radius": 0.033,
+  "wheel_separation": 0.16
+ },
+ "lidar": {
+  "rays": 360,
+  "range_min": 0.16,
+  "range_max": 8.0,
+  "hz": 5,
+  "intensity": 200.0
+ },
+ "odom_hz": 30
+}

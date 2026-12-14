@@ -1235,9 +1235,22 @@ class Placement(BaseModel):
         return record_from_dict(self.candidates[self.selected])
 
 
+RESOLVED_FORMAT_VERSION = 1  # bump only for a change an older reader would misread; a new field does not
+
+
 class ResolvedScene(BaseModel):
+    format_version: int = RESOLVED_FORMAT_VERSION  # missing in older files = 1
     spec: SceneSpec
     placements: list[Placement]
+
+    @field_validator("format_version")
+    @classmethod
+    def _known_format_version(cls, v: int) -> int:
+        # checked here, not in load(), so the .history restore (model_validate) is covered too
+        if v > RESOLVED_FORMAT_VERSION:
+            raise ValueError(f"scene.resolved.json format_version {v} is newer than this agentic-sim-world-gen "
+                             f"supports ({RESOLVED_FORMAT_VERSION}); upgrade agentic-sim-world-gen")
+        return v
 
     def obj(self, object_id: str) -> ObjectSpec:
         return next(o for o in self.spec.objects if o.id == object_id)

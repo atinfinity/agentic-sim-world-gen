@@ -1,0 +1,37 @@
+{
+ "format_version": 1,
+ "robot": {
+  "radius": 0.25,
+  "height": 1.2,
+  "min_height": 0.05
+ },
+ "from": "doors",
+ "starts": [
+  {
+   "id": "door",
+   "at": [
+    2.005,
+    0.305
+   ]
+  }
+ ],
+ "free_m2": 7.86,
+ "reachable_m2": 7.77,
+ "reachable": 0.988,
+ "made_from": "8037a33903ed3831",
+ "source": "bbox",
+ "resolution": 0.05,
+ "origin": [
+  -0.17,
+  -0.17
+ ],
+ "size": [
+  67,
+  67
+ ],
+ "files": {
+  "pgm": "map.pgm",
+  "yaml": "map.yaml",
+  "png": "map.png"
+ }
+}

@@ -19,6 +19,7 @@ nav = [
     { "Everything on one machine" = "use-local.md" },
     { "Over ssh" = "use-ssh.md" },
     { "In the cloud" = "use-cloud.md" },
+    { "Use with ROS 2" = "use-ros2.md" },
     { "CLI reference" = "cli.md" },
   ] },
   { "Developer" = [

@@ -1,0 +1,8 @@
+{
+ "format_version": 1,
+ "shape": "circle",
+ "radius": 0.25,
+ "height": 1.2,
+ "min_height": 0.05,
+ "step": 0.02
+}

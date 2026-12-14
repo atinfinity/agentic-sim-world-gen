@@ -21,6 +21,17 @@ add_object (e.g. the fills of several shelves).
 - `objs`: [ObjectSpec]
 - `candidates`?: int
 
+## add_robot
+
+Add a robot layer (ros/robot.usda, robot.json) for Isaac Sim + ROS 2; needs nav_map.
+
+Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun.
+
+- `scene_dir`: str
+- `model`?: str
+- `place`?: str
+- `pose`?: [num,num,num]
+
 ## apply_mood
 
 Apply a look from moods: floor, walls, trim, ceiling, light color and brightness at once (as assumptions).
@@ -575,7 +586,8 @@ move_object; leave position out to only turn). Clears their layouts; nothing cha
 2D navigation map for a robot (ROS / Nav2 map_server: nav/map.pgm + map.yaml) and where a robot of
 robot_radius / robot_height can drive from the doors (or start): reachable share, unreachable zones and
 objects, pockets, with a picture. isaac=true also uses Isaac Sim's Occupancy Map (needs compose_scene).
-Tell the user what is out of reach and widen the way.
+Tell the user what is out of reach and widen the way. robot_radius defaults to the purpose's robot_radius
+(set_purpose), else 0.3 m.
 
 A 2D navigation map for a robot in ROS / Nav2 map_server format (<scene>/nav/map.pgm + map.yaml, in the
 stage's XY = the map frame) and where a robot of that size can drive. Occupied: walls (doors cut out) and
@@ -795,6 +807,16 @@ compose_scene again.
 - `scene_dir`: str
 - `version`?: int
 - `list_only`?: bool
+
+## ros2_package
+
+Write a ROS 2 Jazzy package to <scene>/ros2_pkg/<name>/; needs add_robot.
+
+Launch, Nav2, map and rviz, for colcon build. maintainer: 'Name <email>'.
+
+- `scene_dir`: str
+- `name`?: str
+- `maintainer`?: str
 
 ## search_assets
 
@@ -1161,6 +1183,27 @@ why near) and `picked` (what the user clicked on the page). Then start_from_exam
 
 - `request`?: str
 - `place`?: str
+
+## sim_start
+
+Run Isaac Sim + ROS 2 bridge with the scene's robot in the background; needs add_robot.
+
+Topics after about a minute (sim_status). One at a time; same scene: already_running. seconds=0 runs until
+sim_stop. domain_id: ROS_DOMAIN_ID. Stops the idle Isaac worker; shares the GPU with other Isaac tools.
+
+- `scene_dir`: str
+- `seconds`?: num
+- `domain_id`?: int
+
+## sim_status
+
+Simulation state: running|exited|none, pid, scene, log_tail, result.
+
+
+## sim_stop
+
+Stop the simulation (SIGTERM, then SIGKILL); returns result.
+
 
 ## start_from_example
 
