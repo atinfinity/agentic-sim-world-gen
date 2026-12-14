@@ -137,6 +137,12 @@ def start(scene: str, package: str, args: dict[str, str], domain_id: int | None 
         if cur["scene"] == scene:
             return {"ok": True, "already_running": True, **cur}
         raise OutputsError(f"bringup already running for {cur['scene']}: run bringup_stop first")
+    left = None
+    if cur["state"] == "exited" and (old := read_state()) is not None:
+        # the last launch ended without bringup_stop: its children (Isaac's python, Nav2) may still run in its group,
+        # and the state written below would lose that group's number
+        left = _stop_group(old.get("pgid") or old["pid"])
+        _popens.pop(old["pid"], None)
     if not package_installed(package):
         raise OutputsError(
             f"package {package} is not installed: colcon build the scene's ros2_pkg folder and source install/setup.bash "
@@ -173,7 +179,10 @@ def start(scene: str, package: str, args: dict[str, str], domain_id: int | None 
             "domain_id": env.get("ROS_DOMAIN_ID"),
         }
     )
-    return {"ok": True, "already_running": False, **status(), "cmd": cmd}
+    out = {"ok": True, "already_running": False, **status(), "cmd": cmd}
+    if left:
+        out["stopped_leftovers"] = left
+    return out
 
 
 def _wait_gone(pid: int, seconds: float) -> bool:

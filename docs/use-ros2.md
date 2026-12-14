@@ -122,7 +122,7 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 | ツール | 内容 |
 |---|---|
 | `list_scenes`、`check_scene`、`nav_inputs` | シーンを探し、ファイルと format_version を確かめ、場所・ロボット・地図を返す |
-| `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ。`sim=true`では`isaac_python`が必須で、`scene.usda`がシーンより古いと`bringup_start`が warning を返す。`bringup_stop`は、先に終わった launch の残り(Isaac Sim・Nav2・rviz2)も止める |
+| `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ。`sim=true`では`isaac_python`が必須で、`scene.usda`がシーンより古いと`bringup_start`が warning を返す。動いているシーンをもう一度起動すると(`isaac_python`が無くても)`already_running`を返す。`bringup_stop`と、`bringup_stop`なしで終わった launch のあとの`bringup_start`は、その launch の残り(Isaac Sim・Nav2・rviz2)も止める |
 | `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`に publisher がいて、メッセージが届いたか |
 | `nav2_eval` | 動いている Nav2 にシーンの場所を順に目的地として渡し、`<scene>/nav2_eval/eval.json`に書く |
 

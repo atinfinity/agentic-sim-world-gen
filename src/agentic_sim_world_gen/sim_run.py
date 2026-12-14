@@ -130,6 +130,9 @@ def start(scene_dir: str | Path, seconds: float = 0, domain_id: int | None = Non
         if st["scene"] == str(scene):
             return {**_view(st, True), "already_running": True}
         return {"ok": False, "error": f"a simulation of {st['scene']} is running (pid {st['pid']}); run sim_stop first"}
+    if st is not None:  # the last Isaac exited without sim_stop: end what is left of its group before its state goes
+        _stop_leftovers(st)
+        _procs.pop(st["pid"], None)
     py = _isaac.isaac_python()
     if py is None:
         return {"ok": False, "error": "Isaac Sim not found (set ISAACSIM_PYTHON to the python of a venv with the pip "
@@ -202,6 +205,27 @@ def _leftover_group(pgid: int) -> bool:
     return False
 
 
+def _stop_leftovers(st: dict[str, Any]) -> bool:
+    """SIGTERM to the group of an Isaac that has exited, SIGKILL after LEFTOVER_WAIT_S. True when SIGKILL was sent."""
+    pgid = st.get("pgid")
+    if not pgid or not _leftover_group(pgid):
+        return False
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        return False
+    end = time.monotonic() + LEFTOVER_WAIT_S
+    while time.monotonic() < end and _group_alive(pgid):
+        time.sleep(0.1)
+    if not _group_alive(pgid):
+        return False
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    return True
+
+
 def stop() -> dict[str, Any]:
     st = _state()
     if st is None:
@@ -224,21 +248,8 @@ def stop() -> dict[str, Any]:
             os.killpg(st["pgid"], signal.SIGTERM)
         except (ProcessLookupError, PermissionError):
             pass
-    elif st.get("pgid") and _leftover_group(st["pgid"]):  # Isaac's python is gone, Kit's helpers may still run
-        try:
-            os.killpg(st["pgid"], signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):
-            pass
-        else:
-            end = time.monotonic() + LEFTOVER_WAIT_S
-            while time.monotonic() < end and _group_alive(st["pgid"]):
-                time.sleep(0.1)
-            if _group_alive(st["pgid"]):
-                killed = True
-                try:
-                    os.killpg(st["pgid"], signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
+    else:  # Isaac's python is gone, Kit's helpers may still run
+        killed = _stop_leftovers(st)
     r = _view(st, False)
     r["stopped"] = alive  # false: it had exited before
     if killed:

@@ -201,3 +201,22 @@ def test_leftover_group_is_never_our_own_or_a_number_in_use(tmp_path):
     assert not sim_run._leftover_group(os.getpgrp())
     assert not sim_run._leftover_group(os.getpid())  # a live process holds the number: not Isaac's group any more
     assert not sim_run._leftover_group(1)
+
+
+def test_start_after_isaac_exited_stops_its_children_first(env):
+    """Isaac exited without sim_stop, a child of its group runs on: the next sim_start ends it before the state
+    that holds the group's number is written over (no second Isaac next to the first one's helpers)."""
+    import subprocess
+
+    (a, _b), _lib = env
+    leader = subprocess.Popen(["/bin/sh", "-c", "sleep 600 & echo $!"], stdout=subprocess.PIPE, start_new_session=True)
+    child = int(leader.stdout.readline())
+    leader.wait()
+    leader.stdout.close()
+    sim_run._root().mkdir(parents=True, exist_ok=True)
+    sim_run._write_state({"pid": leader.pid, "pgid": leader.pid, "scene": str(a), "log": str(a / "x.log"),
+                          "out": str(a / "out.json"), "started": "now", "domain_id": None})
+    r = sim_run.start(a)
+    assert r["ok"] and r["already_running"] is False and r["pid"] != leader.pid, r
+    with pytest.raises(ProcessLookupError):
+        os.kill(child, 0)

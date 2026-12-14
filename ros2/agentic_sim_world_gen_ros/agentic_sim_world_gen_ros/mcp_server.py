@@ -76,12 +76,14 @@ def bringup_start(
 ) -> dict[str, Any]:
     """Start `ros2 launch <pkg> bringup.launch.py` for a scene in the background (one at a time). The
     package is <scene>/ros2_pkg/<name>, built with colcon and sourced. sim starts Isaac Sim (needs
-    isaac_python, the pip Isaac Sim's <venv>/bin/python; a warning when scene.usda is older than the scene), nav2 Nav2+AMCL, rviz rviz2; seconds=0 runs until bringup_stop.
+    isaac_python, the pip Isaac Sim's <venv>/bin/python; a warning when scene.usda was composed from an earlier scene), nav2 Nav2+AMCL, rviz rviz2; seconds=0 runs until bringup_stop.
     Returns at once (Isaac takes about a minute; minutes more on its first run in a new environment): poll bringup_status. Same scene again: already_running."""
-    if sim and not isaac_python:
+    pkg = outputs.ros2_package(scene)
+    cur = procs.status()
+    running_here = cur["state"] == "running" and cur["scene"] == pkg["scene"]  # procs.start says already_running
+    if sim and not isaac_python and not running_here:
         raise OutputsError("sim=true needs isaac_python: the python of the pip Isaac Sim (<venv>/bin/python, as the "
                            "container sees it); or sim=false when Isaac Sim runs elsewhere")
-    pkg = outputs.ros2_package(scene)
     args = {
         "sim": str(bool(sim)).lower(),
         "nav2": str(bool(nav2)).lower(),
