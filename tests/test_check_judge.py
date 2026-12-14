@@ -130,3 +130,65 @@ def test_summary_lists_moved_fill_hosts_apart():
     out = summarize_report(rep, Path("check.json"), fill_hosts={"shelf"})
     assert out["fixtures_moved"] == ["shelf"]
     assert "fixtures_moved" not in summarize_report(rep, Path("check.json"))
+
+
+@pytest.mark.parametrize("draft", [False, True])
+def test_unresolved_object_fails_the_check(tmp_path, monkeypatch, draft):
+    d = tmp_path / "t"
+    service.create_scene({"name": "t", "room": ROOM, "objects": [
+        {"id": "desk", "query": "desk", "layout": {"against_wall": "north"}}]}, d)
+    service.compose_scene(d)
+    rep = {"unstable": [], "sunk": [], "no_collider": [], "physics": not draft,
+           "objects": {"desk": {"resolved": False, "stable": True, "uri": "s3://x/desk.usd"}, "lamp": {"resolved": True}}}
+
+    def fake_check(scene, *a, **k):
+        (d / "check.json").write_text(json.dumps(rep))
+        return {"ok": True, "mode": "headless", "report": json.loads(json.dumps(rep))}
+
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", fake_check)
+    r = service.check_in_isaac(d, draft=draft)
+    assert r["verdict"] == "needs_fix" and "USD" in r["next"]
+    assert r["report"]["unresolved"] == ["desk"]
+    assert r["report"]["problems"]["desk"]["uri"] == "s3://x/desk.usd" and "uri" in r["next"]
+    assert json.loads((d / "check.json").read_text())["unresolved"] == ["desk"]
+    assert service.status(d)["last_check"] == {"verdict": "needs_fix", "unresolved": 1}
+    from agentic_sim_world_gen.preview.page import PHYSICS_KINDS
+    assert "USD を読み込めなかった" in dict(PHYSICS_KINDS).values()
+    html = (d / "preview.html").read_text()
+    assert "USD を読み込めなかった" in html
+    assert "desk" in html.split("USD を読み込めなかった", 1)[1]
+    from agentic_sim_world_gen.preview.page import STATE, _state
+    made_from = json.loads((d / STATE).read_text()).get("made_from") or {}
+    assert _state(d, [], made_from)["check"] == "ng"  # draft (physics False) too: not "draft"
+
+
+def test_resolved_or_missing_key_is_unchanged():
+    from agentic_sim_world_gen.preview.page import with_unresolved
+    assert with_unresolved({"objects": {"a": {"resolved": True}, "b": {}}})["unresolved"] == []
+    assert "unresolved" not in with_unresolved({"unstable": []})
+
+
+def test_check_without_resolved_key_is_unchanged(tmp_path, monkeypatch):
+    d = tmp_path / "t"
+    service.create_scene({"name": "t", "room": ROOM, "objects": [
+        {"id": "desk", "query": "desk", "layout": {"against_wall": "north"}}]}, d)
+    service.compose_scene(d)
+    rep = {"unstable": [], "sunk": [], "no_collider": [], "objects": {"desk": {"stable": True}}}
+
+    def fake_check(scene, *a, **k):
+        (d / "check.json").write_text(json.dumps(rep))
+        return {"ok": True, "mode": "headless", "report": json.loads(json.dumps(rep))}
+
+    monkeypatch.setattr(service.isaac, "_check_in_isaac", fake_check)
+    r = service.check_in_isaac(d)
+    assert r["verdict"] == "passed" and not r["report"].get("unresolved")
+    assert json.loads((d / "check.json").read_text()) == rep
+    assert service.status(d)["last_check"] == {"verdict": "passed"}
+
+
+def test_unresolved_fill_children_are_grouped():
+    from agentic_sim_world_gen.preview.page import prim_summary, with_unresolved
+    objs = {f"cans/cans_u_l0_{i}": {"resolved": False} for i in range(30)}
+    names = with_unresolved({"objects": objs})["unresolved"]
+    out = prim_summary({"cans": "缶"}, names)
+    assert "缶" in out and out.count("cans_u_l0_") == 0

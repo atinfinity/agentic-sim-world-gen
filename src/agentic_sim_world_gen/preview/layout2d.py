@@ -10,6 +10,7 @@ from agentic_sim_world_gen.layout.array import instances, n_units, placed_size
 from agentic_sim_world_gen.layout.frame import facing_of, half_extent
 from agentic_sim_world_gen.layout.room import RoomGeometry, centroid
 from agentic_sim_world_gen.layout.validate import check, flat, footprint
+from agentic_sim_world_gen.preview.changes import PRESETS_JA, preset_word
 from agentic_sim_world_gen.scene.fixtures import KINDS, beams
 from agentic_sim_world_gen.scene.fixtures import plan as fixture_plan
 from agentic_sim_world_gen.scene.looks import LIGHTING, ceiling_surface, hex_color, resolve_surface
@@ -89,7 +90,7 @@ def render_svg(scene: ResolvedScene, px_per_m: float | None = None, margin_px: f
     fills = {k: hex_color(tuple(0.5 * c for c in v["color"])) for k, v in own.items()}  # accent walls
     accents = "".join(f'、{WALL_JA.get(k, k) if rect else k} {v["name"]}' for k, v in own.items())
     trim = "".join(f" / {ja} {t.height:g} m" for ja, t in (("腰壁", room.wainscot), ("巾木", room.baseboard)) if t)
-    walls_txt = wall_s["name"] + (f"（{accents[1:]}）" if accents else "") + trim
+    walls_txt = preset_word(wall_s["name"]) + (f"（{accents[1:]}）" if accents else "") + trim
     room_box = ""
     if room.site is not None:  # the room alone, for the page's 「部屋だけ」 view: the site makes it small
         sx0, sy0, sx1, sy1 = geom.slab
@@ -99,9 +100,10 @@ def render_svg(scene: ResolvedScene, px_per_m: float | None = None, margin_px: f
     issues = check(scene)
     bad = {oid for i in issues for oid in i.objects}  # object ids and array unit ids (<id>.r0c1)
 
+    n_drawn = 0
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W:.0f}" height="{H:.0f}" '
-        f'viewBox="0 0 {W:.0f} {H:.0f}" font-family="sans-serif" font-size="12" class="wg-plan" '
+        f'viewBox="0 0 {W:.0f} {H:.0f}" font-family="sans-serif" font-size="12" class="wg-plan" role="img" '
         f'data-x0="{x0:.4f}" data-y1="{y1:.4f}" data-ppm="{px_per_m:.4f}" data-margin="{margin_px:g}"{room_box}>',
         f'<rect width="{W:.0f}" height="{H:.0f}" fill="#fafafa"/>',
         '<defs><marker id="front" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" '
@@ -109,12 +111,12 @@ def render_svg(scene: ResolvedScene, px_per_m: float | None = None, margin_px: f
         '<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" '
         'orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3b82b6"/></marker></defs>',
         f'<text x="{margin_px}" y="{margin_px - 14}" fill="#444">'
-        + (f'屋外 / 地面 {escape(floor_s["name"])} / ' if room.outdoor else f'床 {escape(floor_s["name"])}{zone_note} / 壁 {escape(walls_txt)} / ')
-        + f'照明 {escape(room.lighting)}{" ×" + format(room.lighting_scale, "g") if room.lighting_scale != 1 else ""}'
+        + (f'屋外 / 地面 {escape(preset_word(floor_s["name"]))} / ' if room.outdoor else f'床 {escape(preset_word(floor_s["name"]))}{zone_note} / 壁 {escape(walls_txt)} / ')
+        + f'照明 {escape(preset_word(room.lighting))}{" ×" + format(room.lighting_scale, "g") if room.lighting_scale != 1 else ""}'
         f'{" " + format(room.light_kelvin, "g") + " K" if room.light_kelvin else ""}'
         f'{" / 空 " + escape(sky) if not room.site and (sky := room.sky or LIGHTING[room.lighting].get("sky")) and sky != "none" else ""}'
         + (f' / 外 {escape(resolve_surface(room.site.ground, "asphalt")["name"])}・{escape(room.site.lighting)}' if room.site else "")
-        + f'{" / 天井 " + escape(ceil_s["name"]) if (ceil_s := ceiling_surface(room.ceiling, room.lighting, room.place)) else ""}</text>',
+        + f'{" / 天井 " + escape(PRESETS_JA.get(ceil_s["name"], ceil_s["name"])) if (ceil_s := ceiling_surface(room.ceiling, room.lighting, room.place)) else ""}</text>',
     ]
     u = room.plan.underlay if room.plan else None
     if u and (size := image_size(u.image)):  # traced source image, half transparent
@@ -254,8 +256,11 @@ def render_svg(scene: ResolvedScene, px_per_m: float | None = None, margin_px: f
         # one group per object, so the live preview can drag / turn it; stocked products and door
         # assets in their opening are not draggable (they follow their fixture / opening)
         edit = o.fill is None and o.opening is None
+        n_drawn += 1
+        name = (f"{o.label or o.id}、x {o.position[0]:.2f} m、y {o.position[1]:.2f} m、"
+                f"向き {o.yaw_deg:.0f}°")  # read out by a screen reader
         out.append(f'<g class="wg-obj{" edit" if edit else ""}" data-id="{escape(o.id)}" data-label="{escape(o.label or o.id)}" '
-                   f'data-x="{o.position[0]:.4f}" data-y="{o.position[1]:.4f}" data-yaw="{o.yaw_deg:.3f}" '
+                   f'aria-label="{escape(name)}" data-x="{o.position[0]:.4f}" data-y="{o.position[1]:.4f}" data-yaw="{o.yaw_deg:.3f}" '
                    f'data-front="{facing_of(a, o) - o.yaw_deg:.3f}" data-r="{math.hypot(w, d) / 2:.3f}"'
                    f'{LAYOUT_ATTR if o.layout is not None else ""}>')
         for inst in instances(o, a):
@@ -363,6 +368,7 @@ def render_svg(scene: ResolvedScene, px_per_m: float | None = None, margin_px: f
         f'{" — 問題 " + str(len(issues)) + " 件" if issues else ""}</text>'
     )
     out.append("</svg>")
+    out[0] = out[0].replace(' role="img" ', f' role="img" aria-label="配置図（物体 {n_drawn} 個）" ', 1)
     return "\n".join(out)
 
 

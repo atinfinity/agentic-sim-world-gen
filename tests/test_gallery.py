@@ -87,6 +87,7 @@ def test_start_from_example_records_what_came_along(world):
     assert "size" not in rows  # overridden: not the example's
     assert rows["place"].value == "病院" and rows["floor"].value == "wood_light" and "walls" not in rows and rows["什器"].value == "診察台"
     assert all(not rows[k].given and rows[k].basis == "作例「診察室」から" for k in ("place", "floor", "什器"))
+    assert not any(a.given for a in s.spec.assumptions if a.auto) and not s.spec.room_given  # all guesses
     assert st["started"]["from"]["dropped"] == ["chair", "desk"] and st["started"]["from"]["changed"] == ["width"]
     # a second start from the same example gets its own folder; a past scene is an entry too
     again = service.start_from_example("clinic", skip=["draft", "preview"])
@@ -114,3 +115,12 @@ def test_plan_questions_points_to_the_gallery():
     assert "gallery" not in plan_questions("ワールドを作って")  # the place is asked first
     assert "gallery" not in plan_questions("病院の待合室。おまかせで")
 
+
+
+def test_gallery_script_does_not_use_innerhtml():
+    # a scene title is data, never markup
+    assert "innerHTML" not in gallery.JS and "textContent" in gallery.JS
+
+
+def test_gallery_pick_failure_does_not_mark_the_card():
+    assert "if(sent||!token){mark(id);say(id,title,sent);}" in gallery.JS and "(await r.json()).error" in gallery.JS

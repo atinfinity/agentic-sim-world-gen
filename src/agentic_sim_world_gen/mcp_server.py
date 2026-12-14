@@ -455,6 +455,9 @@ def open_preview(scene_dir: str) -> dict[str, Any]:
     candidates (selected one framed, the object you are looking at highlighted), the top-down layout,
     issues, the Isaac Sim screenshot and licenses. Returns the URL; if no browser could be opened
     (ssh, no desktop), give the user the URL and the hint."""
+    from agentic_sim_world_gen.preview import server
+
+    server.set_launcher("mcp")  # the page words its "Claude will handle it" lines for MCP
     return service.with_language(scene_dir, service.open_preview(scene_dir))
 
 
@@ -1471,6 +1474,10 @@ mcp_schema.compact(mcp._tool_manager)  # smaller tool list; validation keeps the
 
 
 def main() -> None:
+    from agentic_sim_world_gen.preview import server
+
+    # once per process: previews opened by create_scene (service.start_scene) word themselves for MCP
+    server.set_launcher("mcp")
     mcp.run()
 
 

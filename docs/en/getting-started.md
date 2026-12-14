@@ -68,6 +68,7 @@ Isaac Sim ships its own pxr, and mixing the two breaks it.
 | `AGENTIC_SIM_WORLD_GEN_BROWSER` | `xdg-open` / `open` | Command that opens the preview (e.g. `chromium --app={url}`). In a shell without a display it does not open anything and returns the URL |
 
 Note on `AGENTIC_SIM_WORLD_GEN_PREVIEW`: if the port is in use, the server takes the port the same output folder used last time, and if that is in use too, the next free one. It remembers the port in `~/.cache/agentic-sim-world-gen/preview_ports.json`, so you do not have to set up the ssh tunnel again.
+With `0.0.0.0`, others on the same network can see the preview. Open it by IP address: a domain name or mDNS name, a port forward that uses a domain name (such as Codespaces) and a proxy send a Host that does not match, and get 403. `ssh -L` and the port forward of desktop VS Code open it as `localhost`. Expose it only on a network you trust.
 
 Example (pip version):
 
@@ -167,19 +168,29 @@ It updates in place on every change (no reload, so no flicker).
 
 The preview UI is in Japanese; the Japanese labels are given in parentheses.
 
+The parts of the page, from the top:
+
 | Part of the page | What it shows |
 |---|---|
-| Asset candidates | One row per object: thumbnail, asset name, license badge, and badges for substitutions and placement problems. Only the object being worked on is open. "Needs review only" (要確認のみ) is explained below |
+| Layout problems | Objects that stick out, overlap or block a door. With none, a single line. A badge also says whether scene.usda is up to date |
+| Layout plan | Drag objects to move them; select one and turn it with the handle (●). Double-click inside the room to leave a note about that spot (such as "put a trash can here"); outside the room the form does not open and the page asks you to double-click inside the room. Notes are saved with the scene, and Claude handles them when it opens the scene over MCP (a page opened from MCP says Claude will handle it on the next turn) |
+| Layout plan (keys) | Tab to an object, arrow keys move it 0.05 m (Shift: 0.01 m), `[` and `]` turn it 15° (Shift: 1°), Esc cancels. It saves once, 0.6 seconds after the last key (or on Enter) |
+| Isaac Sim check | The room after physics settles, with an "OK" (green) / "Needs fix" (要修正, red) badge; drag to rotate. Before the first check it names both the MCP tools and `agentic-sim-world-gen compose` / `agentic-sim-world-gen check`. On a PC without Isaac Sim it says so, and the step chip does not become "next" |
+| Room editing | Change the room size (width, depth, ceiling height), the amount of small items and the lighting (brightness, color) in place |
+| Mood | Pick floor, wall and lighting samples (folded; after a pick Claude looks for assets in similar colors; a page opened from MCP says "on the next turn") |
+| Assumptions | What was decided without being asked (room size, floor, walls, lighting, each object's asset and position). Rows the request gave (指示どおり) and guesses (推測) are told apart, and "Wrong" (違う) sends how to fix one. Folded when every row is a guess and nothing was pointed out |
 | History (変更履歴) | The operations done on this scene (newest first, up to 200). See the list below the table |
-| Layout plan and 3D draft | Drag objects to move them, pick candidates. Double-click to leave Claude a note about that spot (such as "put a trash can here") |
-| Check result | An "OK" (green) / "Needs fix" (要修正, red) badge |
+| Asset candidates | One row per object: thumbnail, asset name, license badge, and badges for substitutions and placement problems. Only the object being worked on is open. "Needs review only" (要確認のみ) is explained below. Each object can swap its candidate, be duplicated or be deleted ("Undo" brings it back) |
+| Licenses and sources | A table by license, the sources and the version of each asset |
+
+When the server cannot be reached for a while, the header says the connection is lost (接続が切れています, with the time of the last update). An error from a failed request stays until you press "Close" (閉じる).
 
 About the history:
 
-- "Undo" (取り消す) in the header goes back one version. "Restore this" (ここに戻す) on a row goes back to that version (up to the last 30 versions).
+- "Undo" (取り消す) in the header goes back one version. "Restore this" (ここに戻す) on a row goes back to that version (up to the last 30 versions), after you confirm it.
 - Each operation notes, in Japanese, what changed and how: asset, position and orientation, room size, floor, walls and lighting, and the number of placement problems.
 - Objects that moved along because of a relation (such as the chair in front of the desk) are listed too.
-- The changes from the latest operation also appear at the top of the page.
+- The changes from the latest operation also appear just below the header.
 
 "Needs review only" in the asset candidates shows objects with a substitution, an unknown license, a non-commercial license or a placement problem.
 

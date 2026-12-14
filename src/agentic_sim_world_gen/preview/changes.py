@@ -29,6 +29,12 @@ PRESETS_JA = {
     "studio": "スタジオ", "daylight": "昼光", "home": "家庭の照明", "office": "オフィス", "warehouse": "倉庫",
     "night": "夜", "sun": "晴れ", "overcast": "曇り", "dusk": "夕方", "street_night": "夜の街灯",
 }
+
+
+def preset_word(v: str) -> str:
+    """A preset id as 「明るい木目(wood_light)」; an id the table lacks stays as it is."""
+    ja = PRESETS_JA.get(v)
+    return f"{ja}({v})" if ja else v
 # set_room's fields in the step line
 ROOM_FIELDS_JA = {
     "width": "幅", "depth": "奥行き", "height": "天井高", "wall_thickness": "壁の厚さ", "floor": "床", "walls": "壁",

@@ -45,7 +45,7 @@ def test_apply_and_switch(scene):  # noqa: F811
     room = service.load(scene).spec.room
     assert room.wainscot is None and room.floor == "wood_light"
     html = (scene / page.PAGE).read_text()
-    assert "<h2>雰囲気" in html and "選択中</span> 木目ナチュラル" in html and "mood-swatch" in html
+    assert "<details class='moods-fold'>" in html and "選択中</span> 木目ナチュラル" in html and "mood-swatch" in html
 
 
 def test_picked_on_the_preview(scene, api):  # noqa: F811
@@ -95,7 +95,7 @@ def test_folded_when_pictures_set_the_look(scene):  # noqa: F811
     assert "<details class='moods-fold'>" in html and "参考画像から見た目を決めた" in html
     service.apply_mood(scene, "natural")
     html = (scene / page.PAGE).read_text()
-    assert "moods-fold" not in html and "<h2>雰囲気" in html
+    assert "moods-fold" in html and "畳んでいます" not in html and "雰囲気" in html
 
 
 def test_shop_fixtures_are_not_swapped(tmp_path):

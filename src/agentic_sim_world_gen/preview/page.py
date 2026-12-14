@@ -2,7 +2,7 @@
 
 preview.html = progress (candidates -> layout -> USD -> check), what is happening now, layout issues,
 the top-down layout, the Isaac Sim screenshot and its report, the candidates of every object (the
-selected one framed) and the licenses. preview.json holds a version stamp; the page polls it when
+selected one framed) and the licenses. preview.json holds a version stamp; the page polls api/version (a few bytes, from the same state) when
 served over HTTP (agentic_sim_world_gen.preview.server) and, when the stamp changes, patches itself into the new
 page in place (no reload, so nothing flashes), so the page next to the terminal follows every tool call.
 """
@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
+import threading
 import time
 from html import escape, unescape
 from pathlib import Path
@@ -26,24 +28,24 @@ PAGE, STATE = "preview.html", "preview.json"
 FILES = ".preview"  # local thumbnails copied next to the page (file:// does not load over http)
 
 _CSS = """
-:root { --bg:#f5f6f8; --panel:#fff; --ink:#1c2230; --muted:#5d6678; --line:#dde2ea; --accent:#5f9500;
-  --accent-bg:#eef6e0; --warn:#b25e00; --warn-bg:#fff3e0; --bad:#c62828; --bad-bg:#fdecea; --img:#fff; }
+:root { --bg:#f5f6f8; --panel:#fff; --ink:#1c2230; --muted:#5d6678; --line:#dde2ea; --control:#7d8697; --accent:#5f9500;
+  --accent-ink:#4a7400; --on-accent:#fff; --accent-bg:#eef6e0; --warn:#9a5300; --warn-bg:#fff3e0; --bad:#c62828; --bad-bg:#fdecea; --img:#fff; }
 @media (prefers-color-scheme: dark) { :root { --bg:#0c1016; --panel:#151a22; --ink:#e4e9f0; --muted:#97a1b0;
-  --line:#28303b; --accent:#8fd400; --accent-bg:#1d2a10; --warn:#ffb74d; --warn-bg:#2d2110; --bad:#ff8a80;
+  --line:#28303b; --control:#6b7585; --accent:#8fd400; --accent-ink:#8fd400; --on-accent:#0c1016; --accent-bg:#1d2a10; --warn:#ffb74d; --warn-bg:#2d2110; --bad:#ff8a80;
   --bad-bg:#331716; --img:#f3f4f6; } }
 * { box-sizing:border-box; }
 body { background:var(--bg); color:var(--ink); margin:0; padding:12px 16px 40px;
   font:14px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif; }
 header { position:sticky; top:0; z-index:2; background:var(--bg); padding:4px 0 10px; max-height:38vh; overflow:auto;
   box-shadow:0 6px 6px -6px rgba(0,0,0,.25); }
-html { scroll-padding-top:9em; }  /* jumps to a section land below the sticky header */
+html { scroll-padding-top:7em; }  /* jumps to a section land below the sticky header */
 h1 { font-size:18px; margin:0; } h2 { font-size:15px; margin:0 0 8px; }
 .muted { color:var(--muted); font-size:12px; }
 .steps { display:flex; gap:6px; margin:8px 0 6px; flex-wrap:wrap; }
-.step { border:1px solid var(--line); border-radius:999px; padding:2px 12px; font-size:13px; color:var(--muted); background:var(--panel); }
-.step.done { border-color:var(--accent); color:var(--accent); }
-.step.now { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
-.step.warn { border-color:var(--warn); color:var(--warn); background:var(--warn-bg); }
+.step { text-decoration:none; border:1px dashed var(--muted); border-radius:999px; padding:2px 12px; font-size:13px; color:var(--muted); background:transparent; }
+.step.done { border-color:var(--accent-ink); color:var(--accent-ink); border-style:solid; background:var(--panel); }
+.step.now { background:var(--accent-ink); border-style:solid; border-color:var(--accent-ink); color:var(--on-accent); font-weight:600; }
+.step.warn { border-color:var(--warn); border-style:solid; color:var(--warn); background:var(--warn-bg); }
 .now-line { display:flex; gap:8px; align-items:center; font-size:13px; }
 .now-line .badge, ol.hist .badge { flex:none; white-space:nowrap; margin-left:0; }
 .lv-bad > span:not(.badge):not(.muted):not(.t) { color:var(--bad); font-weight:600; }
@@ -68,19 +70,23 @@ section.focus { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-bg
 .orbit-hint { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); background:rgba(0,0,0,.55); color:#fff;
   font-size:12px; padding:2px 10px; border-radius:999px; pointer-events:none; white-space:nowrap; }
 .badge { display:inline-block; border-radius:6px; padding:0 6px; font-size:12px; margin-left:6px; vertical-align:1px; }
-.ok { background:var(--accent-bg); color:var(--accent); } .warn { background:var(--warn-bg); color:var(--warn); }
+.ok { background:var(--accent-bg); color:var(--accent-ink); } .warn { background:var(--warn-bg); color:var(--warn); }
 .bad { background:var(--bad-bg); color:var(--bad); }
 .lic { background:var(--bg); color:var(--muted); border:1px solid var(--line); }
 .card .badge { margin-left:0; margin-top:3px; }
 ul.issues { margin:0; padding-left:18px; color:var(--bad); }
 ul.issues.soft { color:var(--warn); }
+details.assume-fold { overflow-x:auto; }  /* a wide table scrolls here, it must not widen the page (then max-width:600px would not match) */
 table.assume { border-collapse:collapse; width:100%; }
 table.assume td, table.assume th { padding:3px 8px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
 table.assume tr.guess td { background:var(--warn-bg); }
 table.assume td:first-child { white-space:nowrap; }
 table.assume tr.unmet td { background:var(--bad-bg); }
 .row { display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; }
-.card { flex:0 0 150px; border:2px solid var(--line); border-radius:10px; padding:6px; background:var(--panel); }
+.card { flex:0 0 150px; border:2px solid var(--control); border-radius:10px; padding:6px; background:var(--panel);
+  font:inherit; color:inherit; text-align:left; cursor:inherit; display:flex; flex-direction:column; justify-content:flex-start; }  /* a button centres its content: pin it to the top */
+.card .badge { align-self:flex-start; }
+.card:focus-visible { outline:2px solid var(--accent-ink); outline-offset:2px; }
 .card.sel { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-bg); }
 .card img, .card .noimg { width:134px; height:134px; object-fit:contain; background:var(--img); border-radius:6px; display:block; }
 .card .noimg { display:flex; align-items:center; justify-content:center; color:#888; font-size:12px; }
@@ -92,7 +98,7 @@ th { color:var(--muted); font-weight:500; }
 .files a { color:var(--muted); margin-right:10px; font-size:12px; }
 td a { color:inherit; text-decoration-color:var(--muted); text-underline-offset:2px; }
 .tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:12.5px; margin-bottom:6px; }
-.tools button { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--bg); color:var(--ink);
+.tools button { font:inherit; font-size:12px; border:1px solid var(--control); background:var(--bg); color:var(--ink);
   border-radius:6px; padding:1px 8px; cursor:pointer; }
 details.obj { border-top:1px solid var(--line); }
 details.obj > summary { display:flex; gap:8px; align-items:center; padding:5px 2px; cursor:pointer; list-style:none; min-width:0; }
@@ -122,13 +128,15 @@ ol.hist a { color:var(--accent); flex:none; }
 .editable .edit-hint { display:inline; }
 .edit-tools { display:none; }
 .editable .edit-tools { display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12.5px; margin:6px 0; }
-.edit-tools button, button.restore, #undo { font:inherit; font-size:12px; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:6px; padding:2px 10px; cursor:pointer; }
+.edit-tools button, button.restore, #undo { font:inherit; font-size:12px; border:1px solid var(--control); background:var(--bg); color:var(--ink); border-radius:6px; padding:2px 10px; cursor:pointer; }
 .edit-tools input[type=number] { width:5.5em; font:inherit; font-size:12px; } .edit-tools select { font:inherit; font-size:12px; }
 .edit-tools fieldset { border:1px solid var(--line); border-radius:8px; padding:4px 10px 6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0; } .edit-tools legend { font-size:11.5px; color:var(--muted); padding:0 4px; }
+#room-edit h2 { font-size:12.5px; margin:0; }
 button.restore, #undo { display:none; margin-left:8px; } .editable button.restore, .editable #undo { display:inline-block; }
 .edit-only { display:none; }
+.l-mcp { display:none; } html[data-launcher=mcp] .l-mcp { display:inline; } html[data-launcher=mcp] .l-other { display:none; }
 .opts { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; }
-.opt-card { border:2px solid var(--line); border-radius:10px; padding:8px; background:var(--panel); }
+.opt-card { border:2px solid var(--control); border-radius:10px; padding:8px; background:var(--panel); }
 .opt-card.best { border-color:var(--accent); }
 .opt-card img { width:100%; height:auto; display:block; background:var(--img); border-radius:6px; }
 .opt-card h3 { margin:0 0 4px; font-size:15px; } .opt-card .note { margin:4px 0; font-size:13px; }
@@ -141,18 +149,18 @@ button.restore, #undo { display:none; margin-left:8px; } .editable button.restor
 table.assume tr.sent td { background:var(--bad-bg); }
 .fb-sent { margin-top:3px; } .fb-sent .badge { margin-left:0; margin-right:4px; }
 .fb-form { margin-top:4px; display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
-.fb-form input[type=text] { flex:1 1 14em; min-width:0; font:inherit; padding:2px 6px; border:1px solid var(--line); border-radius:6px;
+.fb-form input[type=text] { flex:1 1 14em; min-width:0; font:inherit; padding:2px 6px; border:1px solid var(--control); border-radius:6px;
   background:var(--panel); color:inherit; }
-table.assume button { font:inherit; font-size:12px; padding:1px 8px; border-radius:6px; border:1px solid var(--line);
+table.assume button { font:inherit; font-size:12px; padding:1px 8px; border-radius:6px; border:1px solid var(--control);
   background:var(--panel); color:inherit; cursor:pointer; white-space:nowrap; }
 table.assume button:hover { border-color:var(--accent); }
 table.assume button.opt.on { background:var(--accent-bg); border-color:var(--accent); color:var(--accent); }
 table.assume button.send { background:var(--accent); border-color:var(--accent); color:#fff; }
 .note-form { position:fixed; z-index:5; display:flex; gap:4px; padding:6px; background:var(--panel); border:1px solid var(--accent);
   border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.2); width:min(320px, calc(100vw - 32px)); }
-.note-form input { flex:1 1 auto; min-width:0; font:inherit; padding:2px 6px; border:1px solid var(--line); border-radius:6px;
+.note-form input { flex:1 1 auto; min-width:0; font:inherit; padding:2px 6px; border:1px solid var(--control); border-radius:6px;
   background:var(--panel); color:inherit; }
-.note-form button, .notes button { font:inherit; font-size:12px; padding:1px 8px; border-radius:6px; border:1px solid var(--line);
+.note-form button, .notes button { font:inherit; font-size:12px; padding:1px 8px; border-radius:6px; border:1px solid var(--control);
   background:var(--panel); color:inherit; cursor:pointer; white-space:nowrap; }
 .note-form button.send { background:var(--accent); border-color:var(--accent); color:#fff; }
 .pin-no { display:inline-block; min-width:1.5em; padding:0 4px; border-radius:9px; background:#d81b60; color:#fff; font-weight:bold;
@@ -168,6 +176,11 @@ table.assume button.send { background:var(--accent); border-color:var(--accent);
 /* flagged by the Isaac Sim check: before sel / drag / hit so editing still shows; keeps a layout issue's dashes */
 .wg-obj.chk > polygon { stroke:#8e24aa; stroke-width:3.5; }
 .wg-obj.sel > polygon { stroke:#1565c0; stroke-width:2.5; }
+.skip { display:none; }
+.editable .skip { display:block; position:absolute; left:-9999px; }
+.editable .skip:focus { position:static; display:inline-block; margin:4px 0; }
+.wg-obj:focus { outline:none; }
+.wg-obj:focus-visible > polygon { stroke:#1565c0; stroke-width:4.5; }
 .wg-obj.drag > polygon { fill-opacity:.55; }
 .wg-obj.good > polygon { fill:#43a047; stroke:#2e7d32; }
 .wg-obj.ng > polygon { fill:#e53935; stroke:#b71c1c; stroke-width:2.5; stroke-dasharray:none; }
@@ -177,12 +190,31 @@ table.assume button.send { background:var(--accent); border-color:var(--accent);
 .editable .card:not(.sel):hover { border-color:var(--accent); }
 .card.busy { opacity:.5; }
 #wg-toast { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); max-width:calc(100% - 32px); background:rgba(20,20,20,.86);
-  color:#fff; font-size:13px; padding:6px 14px; border-radius:999px; z-index:10; pointer-events:none; transition:opacity .3s; }
+  color:#fff; font-size:13px; padding:6px 14px; border-radius:999px; z-index:10; transition:opacity .3s; display:flex; gap:10px; align-items:center; }
 #wg-toast.bad { background:#b71c1c; }
-#wg-toast.hide { opacity:0; }
+#wg-toast.hide { opacity:0; pointer-events:none; }
+#wg-toast .wg-toast-x { display:none; background:none; border:1px solid #fff8; color:#fff; border-radius:999px; font-size:12px; padding:0 8px; cursor:pointer; white-space:nowrap; flex-shrink:0; }
+#wg-toast.bad .wg-toast-x { display:inline; }
+@media (max-width:600px) {  /* a phone-width page: nothing sticky, no sideways scroll */
+  header { position:static; max-height:none; box-shadow:none; }
+  html { scroll-padding-top:0; }
+  #undo { white-space:nowrap; flex:none; }
+  .opts, .opts.moods { grid-template-columns:minmax(0, 1fr); }
+  .opt-card { min-width:0; }
+  table.assume, table.assume tbody, table.assume tr, table.assume td { display:block; }
+  table.assume tr:first-child { display:none; }
+  table.assume tr { border-bottom:1px solid var(--line); padding:4px 0; }
+  table.assume td, table.assume th { border-bottom:0; padding:1px 8px; }
+  table.assume td:first-child { white-space:normal; }
+  .editable table.assume td.edit-only { display:block; }
+  details.obj > summary { flex-wrap:wrap; }  /* label + badges of a candidate row can exceed the width */
+  table:not(.assume) { display:block; overflow-x:auto; }  /* the licence tables scroll inside themselves */
+}
 """
 
 _JS = """
+const LAUNCHER = (document.querySelector("meta[name=wg-launcher]") || {}).content || null;  // who started the server: "cli" / "mcp"
+if (LAUNCHER) document.documentElement.dataset.launcher = LAUNCHER;
 const store = {  // sessionStorage can throw (private windows, blocked site data): the page works without it
   get(k, d) { try { const v = sessionStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
@@ -199,6 +231,15 @@ document.addEventListener("toggle", e => {
   open[e.target.id] = e.target.open;
   store.set("wg-open", open);
 }, true);
+// the assumptions fold: when the server turns it from closed to open (a flag or a review appeared), follow it
+const followFold = doc => {
+  const a = document.getElementById("assume-fold"), b = doc && doc.getElementById("assume-fold");
+  if (!a || !b) return;
+  const want = b.hasAttribute("open");
+  if (a._srv === false && want && !a.open) { a._auto = true; a.open = true; setTimeout(() => { a._auto = false; });
+    const o = store.get("wg-open", {}); delete o[a.id]; store.set("wg-open", o); }
+  a._srv = want;
+};
 const openAll = on => {
   const open = store.get("wg-open", {});
   document.querySelectorAll("details.obj").forEach(el => { el.open = on; open[el.id] = on; });
@@ -286,18 +327,35 @@ const initOrbit = o => {
 // use it. Saves go through the same service calls as the MCP tools, so the page then updates as usual.
 const TOKEN = (document.querySelector("meta[name=wg-token]") || {}).content;
 const KINDS = __KINDS__;
-const ed = {drag: null, pending: false, sel: store.get("wg-sel", null), trying: false, again: false};
+const ed = {drag: null, keyTimer: null, keyWait: false, want: null, pending: false, sel: store.get("wg-sel", null), trying: false, again: false};
+const toastBox = (() => {  // one toast, made at load: the text and 閉じる (an error stays until it is closed)
+  const t = document.createElement("div"), m = document.createElement("span"), x = document.createElement("button");
+  t.id = "wg-toast"; t.className = "hide"; t.setAttribute("role", "status");
+  x.type = "button"; x.textContent = "閉じる"; x.className = "wg-toast-x";
+  x.onclick = () => t.classList.add("hide");
+  t.append(m, x);
+  document.documentElement.appendChild(t);
+  return {t, m};
+})();
 const toast = (text, bad, keep) => {
-  let t = document.getElementById("wg-toast");
-  if (!t) { t = document.createElement("div"); t.id = "wg-toast"; document.documentElement.appendChild(t); }
-  t.textContent = text;
-  t.className = bad ? "bad" : "";
+  const {t, m} = toastBox;
   clearTimeout(t._h);
-  if (!keep) t._h = setTimeout(() => t.classList.add("hide"), bad ? 6000 : 2500);
+  if (!text) { t.classList.add("hide"); return; }
+  m.textContent = text;
+  t.className = bad ? "bad" : "";
+  t.setAttribute("role", bad ? "alert" : "status");
+  if (!keep && !bad) t._h = setTimeout(() => t.classList.add("hide"), 2500);
+};
+const busy = (btn, p) => {  // the button that sent a request cannot be pressed again until it is answered
+  if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
+  return Promise.resolve(p).finally(() => { if (btn) { btn.disabled = false; btn.removeAttribute("aria-busy"); } });
 };
 const api = async body => {
-  const r = await fetch("api/edit", {method: "POST", headers: {"Content-Type": "application/json", "X-Agentic-Sim-World-Gen-Token": TOKEN},
-                                     body: JSON.stringify(body)});
+  let r;
+  try {
+    r = await fetch("api/edit", {method: "POST", headers: {"Content-Type": "application/json", "X-Agentic-Sim-World-Gen-Token": TOKEN},
+                                 body: JSON.stringify(body)});
+  } catch (e) { throw new Error("サーバーにつながりません（agentic-sim-world-gen preview が動いているか見てください）"); }
   const j = await r.json().catch(() => ({error: r.statusText}));
   if (!r.ok || j.error) throw new Error(j.error || r.statusText);
   return j;
@@ -310,6 +368,14 @@ const toM = (svg, e) => {  // pointer -> meters
   const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
   const u = pt.matrixTransform(svg.getScreenCTM().inverse()), f = frame(svg);
   return {x: f.x0 + (u.x - f.m) / f.k, y: f.y1 - (u.y - f.m) / f.k};
+};
+const inRoom = (svg, p) => {  // looser than the server (outdoors incl. pad, plan incl. the bounding box) so it never wrongly refuses; the server decides
+  // inside the room's outline (+-5 cm); the svg draws the room, or with a site the room box in data-room
+  const f = frame(svg), [, , W, H] = (svg.dataset.full || svg.getAttribute("viewBox")).split(" ").map(Number), e = 0.05 * f.k;  // the toggle swaps viewBox; full keeps the original
+  let x0 = f.m, y0 = f.m, x1 = W - f.m, y1 = H - f.m - 30;
+  if (svg.dataset.room) { const [rx, ry, rw, rh] = svg.dataset.room.split(" ").map(Number); x0 = rx + f.k; y0 = ry + f.k; x1 = rx + rw - f.k; y1 = ry + rh - f.k; }
+  const u = {x: f.m + (p.x - f.x0) * f.k, y: f.m + (f.y1 - p.y) * f.k};
+  return u.x >= x0 - e && u.x <= x1 + e && u.y >= y0 - e && u.y <= y1 + e;
 };
 const gOf = id => [...document.querySelectorAll("g.wg-obj")].find(g => g.dataset.id === id);
 const NS = "http://www.w3.org/2000/svg";
@@ -366,19 +432,59 @@ const endDrag = (d, save) => {
   if (!save || !(moved || turned)) { d.g.removeAttribute("transform"); toast("", false); return; }
   ed.pending = true;
   toast("保存中…", false, true);
-  api({op: "move", id: d.id, position: moved ? [d.x + d.dx, d.y + d.dy] : null,
+  return api({op: "move", id: d.id, position: moved ? [d.x + d.dx, d.y + d.dy] : null,
        facing_deg: turned ? d.yaw + d.front + d.dyaw : null}).then(j => {
     const why = j.issues.length ? `（問題：${kinds(j.issues)}）` : "";
-    toast(`${d.g.dataset.label} を${moved ? "移動" : "回転"}して保存${d.layout ? "・配置ルールは解除" : ""}${j.usd ? "・scene.usda も更新" : ""}${why}`,
+    toast(`${d.g.dataset.label} を${moved ? "移動" : "回転"}して保存${d.layout ? "・配置ルールは解除" : ""}${j.usd ? "・scene.usda は裏で作り直し中" : ""}${why}`,
           j.issues.length > 0);
-  }).catch(e => { d.g.removeAttribute("transform"); toast("保存できません：" + e.message, true); })
+    return true;
+  }).catch(e => { d.g.removeAttribute("transform"); toast("保存できません：" + e.message, true); return false; })
     .finally(() => { ed.pending = false; });
+};
+// Keys on a focused object: arrows move 0.05 m (Shift 0.01 m), [ ] turn 15° (Shift 1°). The presses add up in
+// one "key" drag that is saved once: 600 ms after the last key, on Enter, or when the focus leaves. Esc cancels it.
+const KEYSTEP = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]};
+const keyEnd = save => {
+  const d = ed.drag;
+  clearTimeout(ed.keyTimer); ed.keyTimer = null;
+  if (!d || d.mode !== "key") return;
+  const p = endDrag(d, save);
+  if (!p) return;
+  ed.keyWait = true;  // until the page shows the saved position: a key before that would start from the old one
+  const v0 = document.body.dataset.v;
+  p.then(async ok => {
+    if (ok === false) return;  // the save failed: the page will not change, do not wait for it
+    for (let i = 0; i < 20 && document.body.dataset.v === v0; i++) {  // the poll may have patched the page already
+      try {
+        const js = await (await fetch("api/version?t=" + Date.now(), {cache: "no-store"})).json();
+        if (js.v !== v0) break;
+      } catch (e) { break; }
+      await new Promise(r => setTimeout(r, 100));
+    }
+    await update();
+  }).catch(() => {}).finally(() => { ed.keyWait = false; });
+};
+const focusKey = el => {  // what has the focus, so it can be found again after the page is patched
+  const g = el && el.closest && el.closest("g.wg-obj"), c = el && el.closest && el.closest(".card[data-obj]");
+  return g ? {g: g.dataset.id} : c ? {obj: c.dataset.obj, i: c.dataset.i || "", uri: c.dataset.uri || ""} : null;
+};
+const refocus = k => {
+  if (!k) return;
+  const a = document.activeElement;  // only when the focus was lost or moved to another object / card, not elsewhere
+  const ka = focusKey(a);
+  if (a && a !== document.body && (!ka || (ka.g !== undefined) !== (k.g !== undefined))) return;
+  const el = k.g !== undefined ? gOf(k.g)
+    : [...document.querySelectorAll(".card[data-obj]")].find(c => c.dataset.obj === k.obj && (c.dataset.i || "") === k.i && (c.dataset.uri || "") === k.uri);
+  if (el) { if (el !== document.activeElement) el.focus({preventScroll: true}); return; }
+  const s = document.getElementById("layout");  // the object is gone: the section that held it
+  if (s && k.g !== undefined) { s.setAttribute("tabindex", "-1"); s.focus({preventScroll: true}); }
 };
 const initPlan = svg => {
   if (!TOKEN || svg._ready) return;
   svg._ready = true;
   svg.addEventListener("pointerdown", e => {
-    if (e.button !== 0 || ed.pending) return;
+    if (e.button !== 0 || ed.pending || ed.keyWait) return;
+    if (ed.drag && ed.drag.mode === "key") { keyEnd(true); if (ed.pending || ed.keyWait) return; }  // save the keys first; this click is spent on that
     const handle = e.target.closest(".wg-handle"), g = e.target.closest("g.wg-obj.edit");
     if (!g) { ed.sel = null; store.set("wg-sel", null); drawHandle(); return; }
     e.preventDefault();
@@ -407,33 +513,68 @@ const initPlan = svg => {
   svg.addEventListener("dblclick", e => {  // write at this spot
     if (ed.pending) return;
     const p = toM(svg, e);
+    if (!inRoom(svg, p)) { toast("部屋の中をダブルクリックしてください"); return; }  // the service refuses it anyway
     openNote(e, {view: "plan", position: [p.x, p.y]});
   });
   svg.addEventListener("pointerup", () => ed.drag && endDrag(ed.drag, ed.drag.live));
   svg.addEventListener("pointercancel", () => ed.drag && endDrag(ed.drag, false));
-  addEventListener("keydown", e => { if (e.key === "Escape" && ed.drag) endDrag(ed.drag, false); });
+  addEventListener("keydown", e => {
+    if (e.key === "Escape" && ed.drag) { clearTimeout(ed.keyTimer); ed.keyTimer = null; endDrag(ed.drag, false); }
+  });
+  svg.addEventListener("focusin", e => {
+    const g = e.target.closest && e.target.closest("g.wg-obj.edit");
+    if (!g || (ed.sel === g.dataset.id && g.classList.contains("sel"))) return;
+    ed.sel = g.dataset.id; store.set("wg-sel", ed.sel); drawHandle();
+  });
+  svg.addEventListener("focusout", e => {
+    const g = e.target.closest && e.target.closest("g.wg-obj.edit");
+    if (g && ed.drag && ed.drag.mode === "key" && ed.drag.g === g && !(e.relatedTarget && g.contains(e.relatedTarget))) keyEnd(true);
+  });
+  svg.addEventListener("keydown", e => {
+    const g = e.target.closest && e.target.closest("g.wg-obj.edit");
+    if (!g || e.target !== g || e.ctrlKey || e.metaKey || e.altKey) return;
+    const arrow = KEYSTEP[e.key], turn = "[{".includes(e.key) && e.key ? 1 : "]}".includes(e.key) && e.key ? -1 : 0;  // by the character, not e.code: a JIS keyboard has [ where US has ]
+    if (e.key === "Enter" && ed.drag && ed.drag.mode === "key") { e.preventDefault(); keyEnd(true); return; }
+    if (!arrow && !turn) return;
+    e.preventDefault();  // an arrow must not scroll the page
+    if (ed.pending || ed.keyWait || (ed.drag && ed.drag.mode !== "key")) return;
+    if (!ed.drag) {
+      if (g.hasAttribute("transform")) return;  // the last move is not on the page yet
+      ed.drag = {g, id: g.dataset.id, x: +g.dataset.x, y: +g.dataset.y, yaw: +g.dataset.yaw, front: +g.dataset.front,
+                 layout: !!g.dataset.layout, mode: "key", dx: 0, dy: 0, dyaw: 0, live: true};
+      g.classList.add("drag");
+    }
+    const d = ed.drag;
+    if (arrow) { const st = e.shiftKey ? 0.01 : 0.05; d.dx += arrow[0] * st; d.dy += arrow[1] * st; }
+    else d.dyaw += turn * (e.shiftKey ? 1 : 15);
+    show(d);
+    clearTimeout(ed.keyTimer);
+    ed.keyTimer = setTimeout(() => keyEnd(true), 600);
+  });
 };
 document.addEventListener("click", e => {  // a candidate card: use it
   const c = TOKEN && e.target.closest && e.target.closest(".card[data-obj]");
   if (!c || c.classList.contains("sel") || ed.pending) return;
   ed.pending = true;
+  if (document.activeElement === c) ed.want = focusKey(c);  // disabling the button drops its focus
   c.classList.add("busy");
   toast("差し替え中…", false, true);
-  api(c.dataset.uri ? {op: "select", id: c.dataset.obj, uri: c.dataset.uri}
-                    : {op: "select", id: c.dataset.obj, index: +c.dataset.i})
-    .then(j => toast(`${c.dataset.uri ? "提案" : "候補 [" + c.dataset.i + "]"} に差し替え${j.usd ? "・scene.usda も更新" : ""}` +
+  busy(c, api(c.dataset.uri ? {op: "select", id: c.dataset.obj, uri: c.dataset.uri}
+                            : {op: "select", id: c.dataset.obj, index: +c.dataset.i}))
+    .then(j => toast(`${c.dataset.uri ? "提案" : "候補 [" + c.dataset.i + "]"} に差し替え${j.usd ? "・scene.usda は裏で作り直し中" : ""}` +
                      (j.issues.length ? `（問題：${kinds(j.issues)}）` : ""), j.issues.length > 0))
     .catch(err => { c.classList.remove("busy"); toast("差し替えできません：" + err.message, true); })
-    .finally(() => { ed.pending = false; });
+    .finally(() => { ed.pending = false; if (ed.want && c.isConnected) c.focus({preventScroll: true}); });
 });
+document.addEventListener("focusin", e => { if (ed.want && focusKey(e.target) === null) ed.want = null; });
 // 「仮定」 rows: 「違う」 opens a small form (the question's options and / or own words); the words are saved
 // on the row for Claude to act on in the next turn. Nothing in the scene changes here.
 const fbForm = () => document.querySelector(".fb-form");
-const sendFeedback = (tr, text, what) => {
+const sendFeedback = (tr, text, what, btn) => {
   ed.pending = true;
   toast(what + "…", false, true);
-  return api({op: "feedback", item: tr.dataset.item, object: tr.dataset.object || null, text})
-    .then(() => { fbForm() && fbForm().remove(); toast(text ? "送りました。次のターンで Claude が直します" : "指摘を取り消しました"); })
+  return busy(btn, api({op: "feedback", item: tr.dataset.item, object: tr.dataset.object || null, text}))
+    .then(() => { fbForm() && fbForm().remove(); toast(text ? (LAUNCHER === "mcp" ? "送りました。次のターンで Claude が直します" : "保存しました。Claude(MCP)でこのシーンを開くと直します") : "指摘を取り消しました"); })
     .catch(err => toast("送れません：" + err.message, true))
     .finally(() => { ed.pending = false; });
 };
@@ -445,12 +586,12 @@ const openForm = tr => {
   const box = Object.assign(document.createElement("input"), {type: "text", placeholder: "こうしたい（例：西の壁にして）"});
   for (const o of opts) {
     const b = Object.assign(document.createElement("button"), {type: "button", className: "opt", textContent: o});
-    b.onclick = () => sendFeedback(tr, o, "送信中");  // a choice is sent with one click; 送る is for own words
+    b.onclick = () => sendFeedback(tr, o, "送信中", b);  // a choice is sent with one click; 送る is for own words
     f.appendChild(b);
   }
   const send = Object.assign(document.createElement("button"), {type: "button", className: "send", textContent: "送る"});
   const cancel = Object.assign(document.createElement("button"), {type: "button", textContent: "やめる"});
-  const go = () => { const v = box.value.trim(); if (!v) { box.focus(); return; } sendFeedback(tr, v, "送信中"); };
+  const go = () => { const v = box.value.trim(); if (!v) { box.focus(); return; } sendFeedback(tr, v, "送信中", send); };
   send.onclick = go;
   cancel.onclick = () => f.remove();
   box.addEventListener("keydown", e => {
@@ -466,10 +607,11 @@ document.addEventListener("click", e => {
   const tr = e.target.closest("table.assume tr[data-item]");
   if (!tr) return;
   if (e.target.closest(".fb-open")) openForm(tr);
-  else if (e.target.closest(".fb-undo")) sendFeedback(tr, "", "取り消し中");
+  else if (e.target.closest(".fb-undo")) sendFeedback(tr, "", "取り消し中", e.target.closest(".fb-undo"));
 });
 // Notes: double-click a spot on the top view or the 3D viewer and write there (「ここに棚」); Claude acts
 // on it in the next turn and the pin goes away. Nothing in the scene changes here.
+const moodConfirm = () => document.querySelector(".mood-confirm");
 const noteForm = () => document.querySelector(".note-form");
 const openNote = (e, where) => {
   if (noteForm()) noteForm().remove();
@@ -485,8 +627,8 @@ const openNote = (e, where) => {
     if (!v) { box.focus(); return; }
     ed.pending = true;
     toast("書き込み中…", false, true);
-    api({op: "note", text: v, ...where})
-      .then(() => { f.remove(); toast("書き込みました。次のターンで Claude が対応します"); })
+    busy(send, api({op: "note", text: v, ...where}))
+      .then(() => { f.remove(); toast(LAUNCHER === "mcp" ? "書き込みました。次のターンで Claude が対応します" : "保存しました。Claude(MCP)でこのシーンを開くと対応します"); })
       .catch(err => toast("書き込めません：" + err.message, true))
       .finally(() => { ed.pending = false; });
   };
@@ -505,33 +647,53 @@ document.addEventListener("click", e => {
   if (!b || ed.pending) return;
   ed.pending = true;
   toast("取り消し中…", false, true);
-  api({op: "note_delete", id: b.dataset.id})
+  busy(b, api({op: "note_delete", id: b.dataset.id}))
     .then(() => toast("書き込みを取り消しました"))
     .catch(err => toast("取り消せません：" + err.message, true))
     .finally(() => { ed.pending = false; });
 });
 // undo / back to a version of the history, and the direct edits (copy / delete an object, the room's numbers)
-const act = (body, doing, done, fail) => {
+const act = (body, doing, done, fail, btn) => {
   if (!TOKEN || ed.pending) return;
   ed.pending = true;
   toast(doing, false, true);
-  api(body).then(j => toast(done + (j.issues && j.issues.length ? `（問題：${kinds(j.issues)}）` : ""), !!(j.issues && j.issues.length)))
+  busy(btn, api(body)).then(j => toast(done + (j.issues && j.issues.length ? `（問題：${kinds(j.issues)}）` : ""), !!(j.issues && j.issues.length)))
     .catch(err => toast(fail + "：" + err.message, true))
     .finally(() => { ed.pending = false; });
+};
+const askRestore = t => {  // ask next to the button before going back to an older version
+  const old = document.querySelector(".restore-confirm");
+  if (old) old.remove();
+  const box = document.createElement("div");
+  // mood-confirm: while open, auto-refresh pauses so the box is not redrawn away
+  box.className = "mood-confirm restore-confirm";
+  box.setAttribute("role", "alertdialog");
+  box.setAttribute("aria-label", "このバージョンに戻しますか");
+  box.innerHTML = "<b>このバージョンに戻しますか</b> "
+    + "<button type='button' class='restore-go'>戻す</button> <button type='button' class='restore-cancel'>やめる</button>";
+  const close = () => { box.remove(); if (t.isConnected) t.focus(); };
+  box.querySelector(".restore-go").onclick = () => {
+    box.remove();
+    if (!ed.pending) act({op: "restore", version: +t.dataset.version}, "戻しています…", "その時点に戻しました（「取り消す」で元に戻せます）", "戻せません", t);
+  };
+  box.querySelector(".restore-cancel").onclick = close;
+  box.addEventListener("keydown", k => { if (k.key === "Escape") { k.stopPropagation(); close(); } });
+  t.insertAdjacentElement("afterend", box);
+  box.querySelector(".restore-go").focus();
 };
 document.addEventListener("click", e => {
   const t = e.target.closest && e.target.closest("button");
   if (!t) return;
-  if (t.id === "undo") return act({op: "restore"}, "取り消しています…", "直前の変更を取り消しました（もう一度でやり直し）", "取り消せません");
+  if (t.id === "undo") return act({op: "restore"}, "取り消しています…", "直前の変更を取り消しました（もう一度でやり直し）", "取り消せません", t);
   if (t.classList.contains("restore")) {
     e.preventDefault();
-    return act({op: "restore", version: +t.dataset.version}, "戻しています…", "その時点に戻しました（「取り消す」で元に戻せます）", "戻せません");
+    return askRestore(t);
   }
   const o = t.closest(".obj-tools");
   if (o) {
     const dup = t.classList.contains("dup");
     return act({op: dup ? "duplicate" : "remove", id: o.dataset.id}, dup ? "複製中…" : "削除中…",
-               `${o.dataset.label} を${dup ? "複製" : "削除"}しました（「取り消す」で戻せます）`, dup ? "複製できません" : "削除できません");
+               `${o.dataset.label} を${dup ? "複製" : "削除"}しました（「取り消す」で戻せます）`, dup ? "複製できません" : "削除できません", t);
   }
   const f = t.closest("#room-edit fieldset");
   if (f) {
@@ -544,7 +706,7 @@ document.addEventListener("click", e => {
       n++;
     }
     if (!n) return toast("変更はありません");
-    return act(body, "変更中…", f.querySelector("legend").textContent.replace(/ \\[.*/, "") + "を変えました（「取り消す」で戻せます）", "変えられません");
+    return act(body, "変更中…", f.querySelector("legend").textContent.replace(/ \\[.*/, "") + "を変えました（「取り消す」で戻せます）", "変えられません", t);
   }
 });
 document.addEventListener("click", e => {  // keep one of the proposed layouts
@@ -552,7 +714,7 @@ document.addEventListener("click", e => {  // keep one of the proposed layouts
   if (!TOKEN || !b || ed.pending) return;
   ed.pending = true;
   toast("「" + b.dataset.label + "」にしています", false, true);
-  api({op: "choose_layout", name: b.dataset.name})
+  busy(b, api({op: "choose_layout", name: b.dataset.name}))
     .then(() => toast("「" + b.dataset.label + "」にしました"))
     .catch(err => toast("選べません：" + err.message, true))
     .finally(() => { ed.pending = false; });
@@ -562,7 +724,7 @@ const pickMood = (b, force) => {  // pick a look from the sample pictures: ask b
   const card = b.closest(".opt-card"), old = card.querySelector(".mood-confirm");
   if (old) old.remove();
   toast("雰囲気を「" + b.dataset.label + "」にしています", false, true);
-  api({op: "mood", name: b.dataset.name, force: !!force})
+  busy(b, api({op: "mood", name: b.dataset.name, force: !!force}))
     .then(r => {
       if (r.confirm) {  // what the user decided would change: say what, then 上書きする / やめる
         toast("指示どおりの項目が変わります", false);
@@ -581,8 +743,8 @@ const pickMood = (b, force) => {  // pick a look from the sample pictures: ask b
         return;
       }
       toast("雰囲気を「" + b.dataset.label + "」にしました。" + (r && r.usd ? "USD は裏で作り直しています。" : "")
-            + "家具は次のターンで Claude が探します");
-      return update().catch(() => location.reload());  // show the new colors now, not at the next poll
+            + (LAUNCHER === "mcp" ? "家具は次のターンで Claude が探します" : "家具は Claude(MCP)でこのシーンを開くと探します"));
+      return update().catch(lostConn);  // show the new colors now, not at the next poll
     })
     .catch(err => toast("選べません：" + err.message, true))
     .finally(() => { ed.pending = false; });
@@ -595,8 +757,8 @@ document.addEventListener("click", e => {  // back to the room before the first 
   const b = e.target.closest && e.target.closest(".opt-card button.mood-undo");
   if (!TOKEN || !b || ed.pending) return;
   ed.pending = true;
-  api({op: "mood_undo"})
-    .then(() => { toast("雰囲気を取り消し、元の床・壁・照明に戻しました"); return update().catch(() => location.reload()); })
+  busy(b, api({op: "mood_undo"}))
+    .then(() => { toast("雰囲気を取り消し、元の床・壁・照明に戻しました"); return update().catch(lostConn); })
     .catch(err => toast("戻せません：" + err.message, true))
     .finally(() => { ed.pending = false; });
 });
@@ -637,6 +799,7 @@ const wire = () => {
 
 try {
   history.scrollRestoration = "manual";
+  { const f = document.getElementById("assume-fold"); if (f) f._srv = f.hasAttribute("open"); }
   applyOpen();
   wire();
   const focus = document.body.dataset.focus, last = store.get("wg-focus", null), y = store.get("wg-y", null);
@@ -677,32 +840,67 @@ const skew = r => {
   const s = Math.round((Date.now() - d) / 1000);
   if (!isNaN(d)) clock.skew = Math.abs(s) >= 2 ? s : 0;  // the same machine: no jitter
 };
+const conn = {fails: 0, last: new Date()};  // polls that failed in a row, and the last good one
+const lostConn = () => { conn.fails++; showConn(); };  // the poll tries again; never reload into a browser error page
+const showConn = () => {
+  const el = document.getElementById("live");
+  if (!el || !location.protocol.startsWith("http")) return;
+  if (conn.fails >= 3) el.textContent = "接続が切れています（最終更新 " + conn.last.toTimeString().slice(0, 8) + "）";
+  else if (el.textContent.startsWith("接続が切れています")) el.textContent = "";
+};
+const usdFailed = err => {  // the background scene.usda rewrite failed (or, with no error, succeeded since)
+  const old = document.getElementById("usd-fail");
+  if (!err) { if (old) old.remove(); conn.usdErr = ""; return; }
+  if (conn.usdErr !== err) { conn.usdErr = err; toast("scene.usda の更新に失敗しました（詳細はサーバーのログ）", true); }
+  if (!old) {
+    const b = document.createElement("span");
+    b.id = "usd-fail"; b.className = "badge bad"; b.textContent = "scene.usda の更新に失敗しました";
+    const h = document.getElementById("usd-state");
+    if (h) { h.querySelectorAll(".badge").forEach(x => x.remove()); h.appendChild(b); }
+  }
+};
 const update = async () => {
   const r = await fetch("preview.html?t=" + Date.now(), {cache: "no-store"});
+  if (!r.ok) throw new Error(r.statusText);  // never morph an error page into the body
   const doc = new DOMParser().parseFromString(await r.text(), "text/html");
   const before = document.body.dataset.focus;
+  const held = focusKey(document.activeElement) || ed.want;  // the morph matches by position, not by id
+  ed.want = null;
   document.title = doc.title;
   morph(document.body, doc.body);
+  followFold(doc);
   tick();  // the fresh page's clock is empty
   applyOpen();
   wire();
+  showConn();  // the morph wrote the fresh page's empty #live
+  refocus(held);
   const focus = document.body.dataset.focus;
   store.set("wg-focus", focus);
   if (document.body.dataset.by !== "preview") scrollFor(focus, before);  // the user's own edit / note: stay put
 };
 if (location.protocol.startsWith("http")) {
+  let pollTimer = null, polling = false;
+  const later = ms => { clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms); };
   const poll = async () => {
-    if (ed.drag || ed.pending || fbForm()) { setTimeout(poll, 300); return; }  // an edit in progress: update after it
+    // an edit in progress, or a box being filled in (feedback, note, mood confirm): update after it (the
+    // morph would remove the box and the typed words). Checked again every 0.3 s, so it updates soon after the close.
+    if (ed.drag || ed.pending || fbForm() || noteForm() || moodConfirm()) { later(300); return; }
+    polling = true;
     try {
-      const r = await fetch("preview.json?t=" + Date.now(), {cache: "no-store"});
+      const r = await fetch("api/version?t=" + Date.now(), {cache: "no-store"});
+      if (!r.ok) throw new Error(r.statusText);
       skew(r);
-      if ((await r.json()).v !== document.body.dataset.v) {
-        try { await update(); } catch (e) { location.reload(); return; }
-      }
-    } catch (e) {}
-    setTimeout(poll, 1000);
+      const js = await r.json(), v = js.v;
+      usdFailed(js.usd_error);
+      // a failed update (server gone, error status) counts as a lost connection below, also when api/version is fine
+      if (v !== document.body.dataset.v) await update();
+      conn.fails = 0; conn.last = new Date(); showConn();
+    } catch (e) { lostConn(); }
+    polling = false;
+    later(document.hidden ? 5000 : 1000);  // a background tab: every 5 s (page_is_open allows for it)
   };
-  setTimeout(poll, 1000);
+  later(1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !polling) later(0); });
 } else {
   document.getElementById("live").textContent = "自動更新なし（agentic-sim-world-gen preview --open か MCP の open_preview で開くと追従します）";
 }
@@ -781,7 +979,33 @@ def mark(d: str | Path, what: str) -> None:
     except (OSError, ValueError):
         st = {}
     st.setdefault("made_from", {})[what] = scene_hash(d)
-    (d / STATE).write_text(json.dumps(st, ensure_ascii=False))
+    if what == "usd":
+        st.pop("usd_error", None)
+    _write_state(d, st)
+
+
+def _write_state(d: Path, st: dict[str, Any]) -> None:
+    """preview.json through a temporary file and os.replace, so a reader never sees a half-written file. The temporary
+    name is per process and thread: the server's threads and the agent may write at the same time."""
+    tmp = d / f"{STATE}.{os.getpid()}.{threading.get_ident()}.tmp"
+    tmp.write_text(json.dumps(st, ensure_ascii=False))
+    os.replace(tmp, d / STATE)
+
+
+def mark_usd_error(d: str | Path, error: str | None) -> None:
+    """Remember that the background scene.usda rewrite failed, or clear it; the page reads it from preview.json."""
+    d = Path(d)
+    try:
+        st = json.loads((d / STATE).read_text())
+    except (OSError, ValueError):
+        st = {}
+    if st.get("usd_error") == (error or None):
+        return  # unchanged: do not write back an older v / history over a concurrent refresh
+    if error:
+        st["usd_error"] = error
+    else:
+        st.pop("usd_error", None)
+    _write_state(d, st)
 
 
 def _state(d: Path, issues: list[dict[str, Any]], made_from: dict[str, str]) -> dict[str, Any]:
@@ -799,8 +1023,9 @@ def _state(d: Path, issues: list[dict[str, Any]], made_from: dict[str, str]) -> 
             r = json.loads((d / "check.json").read_text())
         except (OSError, ValueError):
             r = {"error": "check.json unreadable"}
+        r = with_unresolved(r) if isinstance(r, dict) else r
         out["report"] = r
-        bad = r.get("error") or r.get("unstable") or r.get("sunk") or r.get("no_collider")
+        bad = r.get("error") or any(r.get(k) for k, _ in PHYSICS_KINDS)
         out["check"] = "ok" if fresh("check", report) and report + 1e-3 >= usd else "stale"
         if out["check"] == "ok" and bad:
             out["check"] = "ng"
@@ -810,17 +1035,27 @@ def _state(d: Path, issues: list[dict[str, Any]], made_from: dict[str, str]) -> 
     return out
 
 
+def _has_isaac() -> bool:
+    """Isaac Sim is on this PC (the check runs here, where the page was made)."""
+    try:
+        from agentic_sim_world_gen.service.isaac import isaac_python
+
+        return isaac_python() is not None
+    except Exception:
+        return False
+
+
 def _steps(st: dict[str, Any], has_objects: bool) -> str:
-    def chip(label: str, cls: str) -> str:
-        return f"<span class='step {cls}'>{label}</span>"
+    def chip(label: str, cls: str, target: str) -> str:
+        return f"<a class='step {cls}' href='#{target}'>{label}</a>"
 
     n = len(st["issues"])
-    steps = [chip("候補", "done" if has_objects else "now"),
-             chip(f"配置{f'（問題 {n}）' if n else ''}", "warn" if n else ("done" if has_objects else "")),
-             chip("USD", {"ok": "done", "stale": "warn"}.get(st["usd"], "now" if has_objects and not n else "")),
+    steps = [chip("候補", "done" if has_objects else "now", "candidates"),
+             chip(f"配置{f'（問題 {n}）' if n else ''}", "warn" if n else ("done" if has_objects else ""), "layout"),
+             chip("USD", {"ok": "done", "stale": "warn"}.get(st["usd"], "now" if has_objects and not n else ""), "usd-state"),
              chip("Isaac Sim チェック" + ("（叩き台・物理まだ）" if st["check"] == "draft" else ""),
                   {"ok": "done", "ng": "warn", "stale": "", "draft": "now"}.get(st["check"],
-                  "now" if st["usd"] == "ok" else ""))]
+                  "now" if st["usd"] == "ok" and _has_isaac() else ""), "check")]
     return "<div class='steps'>" + "<span class='muted'>→</span>".join(steps) + "</div>"
 
 
@@ -857,7 +1092,19 @@ def prim_summary(labels: dict[str, str], names: list[str], limit: int = 12) -> s
     return "・".join(out)
 
 
-PHYSICS_KINDS = (("unstable", "物理で動いた"), ("sunk", "床を抜けた"), ("no_collider", "当たり判定なし"))
+PHYSICS_KINDS = (("unstable", "物理で動いた"), ("sunk", "床を抜けた"), ("no_collider", "当たり判定なし"),
+                 ("unresolved", "USD を読み込めなかった"))
+
+
+def with_unresolved(r: dict[str, Any]) -> dict[str, Any]:
+    """check.json plus `unresolved`: the objects whose USD did not load (`resolved` False), in objects order. Decided
+    on the host so that older check.json files count too."""
+    if not isinstance(r, dict):
+        return r
+    objs = r.get("objects")
+    if not isinstance(objs, dict):
+        return r
+    return {**r, "unresolved": [n for n, o in objs.items() if isinstance(o, dict) and o.get("resolved") is False]}
 
 
 def obj_name(scene: ResolvedScene, o) -> str:
@@ -920,6 +1167,22 @@ def mark_svg(svg: str, marks: dict[str, list[str]]) -> str:
     return re.sub(r'(<g class="wg-obj[^"]*)"([^>]*)>', sub, svg)
 
 
+_KEYS = "ArrowUp ArrowDown ArrowLeft ArrowRight [ ]"
+
+
+def editable_svg(html: str) -> str:
+    """The page as the preview server hands it out: the top view becomes a group of buttons. The
+    static page keeps role=img, so a file:// copy has no Tab stops that do nothing; role=img would hide
+    the objects from a screen reader, which the editable page needs."""
+    def sub(m: re.Match) -> str:
+        if "edit" not in m.group(1).split():
+            return m.group(0)
+        return f'<g class="{m.group(1)}" role="button" tabindex="0" aria-keyshortcuts="{_KEYS}"'
+
+    html = html.replace('class="wg-plan" role="img"', 'class="wg-plan" role="group"', 1)
+    return re.sub(r'<g class="(wg-obj[^"]*)"', sub, html)
+
+
 def _physics_lines(scene: ResolvedScene, st: dict[str, Any]) -> list[str]:
     """Problems the last Isaac Sim check found, listed with the layout issues (only while the check is
     current: a stale one says nothing about the scene as it is now)."""
@@ -941,11 +1204,22 @@ def _orbit_cams(r: dict[str, Any], frames: list[str]) -> tuple[list, list]:
     return [cams[k] for k in idx], idx
 
 
+_CHECK_HOWTO = "MCP：compose_scene → check_in_isaac／CLI：agentic-sim-world-gen compose → agentic-sim-world-gen check"
+_USD_HOWTO = "MCP：compose_scene／CLI：agentic-sim-world-gen compose"
+
+
+def _by_launcher(mcp: str, other: str) -> str:
+    """Both wordings; CSS shows one (html[data-launcher=mcp] = started from MCP), so live updates keep working."""
+    return f"<span class='l-mcp'>{mcp}</span><span class='l-other'>{other}</span>"
+
+
 def _check_section(d: Path, st: dict[str, Any], labels: dict[str, str], notes: list | None = None) -> str:
     r = st["report"]
     if r is None:
-        return ("<section class='shot'><h2>Isaac Sim チェック</h2><div class='muted'>まだ実行していません"
-                "（compose_scene → check_in_isaac）。</div></section>")
+        return ("<section class='shot'><h2 id='check'>Isaac Sim チェック</h2><div class='muted'>まだ実行していません"
+                + (f"（{_CHECK_HOWTO}）" if _has_isaac()
+                   else f"（この PC には Isaac Sim がありません。Isaac Sim のある PC で、{_CHECK_HOWTO}）")
+                + "。</div></section>")
     badge = {"ok": "<span class='badge ok'>OK</span>", "ng": "<span class='badge bad'>要修正</span>",
              "stale": "<span class='badge warn'>古い（シーン変更後に未実行）</span>",
              "draft": "<span class='badge warn'>叩き台（物理は未確認）</span>"}[st["check"]]
@@ -955,7 +1229,7 @@ def _check_section(d: Path, st: dict[str, Any], labels: dict[str, str], notes: l
     if r.get("error"):
         probs.insert(0, f"<li><b>失敗</b>：{escape(str(r['error']))}</li>")
     ng = " ng" if st["check"] == "ng" else ""
-    parts = [f"<section class='shot{ng}'><h2>Isaac Sim チェック{badge}</h2>"]
+    parts = [f"<section class='shot{ng}'><h2 id='check'>Isaac Sim チェック{badge}</h2>"]
     if probs:  # first, above the picture: this is what needs fixing
         parts.append("<ul class='issues'>" + "".join(probs) + "</ul>")
     v = int(_mtime(d / "check.json"))
@@ -1024,8 +1298,8 @@ def _candidates(scene: ResolvedScene, d: Path, focus: str | None, issues: list[d
         parts = [f"<details id='obj-{escape(o.id)}' class='{cls}'{' open' if o.id == focus else ''}>{head}<div class='body'>"]
         copyable = o.array is None and o.fill is None and o.opening is None and o.covers is None and o.position is not None
         parts.append(f"<div class='edit-tools obj-tools' data-id='{escape(o.id)}' data-label='{escape(obj_name(scene, o))}'>"
-                     + ("<button type='button' class='dup'>複製</button>" if copyable else "")
-                     + "<button type='button' class='del'>削除</button></div>")
+                     + (f"<button type='button' class='dup' aria-label='複製：{escape(obj_name(scene, o), quote=True)}'>複製</button>" if copyable else "")
+                     + f"<button type='button' class='del' aria-label='削除：{escape(obj_name(scene, o), quote=True)}'>削除</button></div>")
         if not p.candidates:
             parts.append("<div class='issues'>候補なし（クエリかサイズ条件を変える）</div>")
         else:
@@ -1037,8 +1311,9 @@ def _candidates(scene: ResolvedScene, d: Path, focus: str | None, issues: list[d
                 r = record_from_dict(c)
                 w, dd, h = r.size_m
                 src = _thumb(r.thumbnail_url, d)
-                cimg = f"<img loading='lazy' src='{escape(src)}' alt=''>" if src else "<div class='noimg'>no image</div>"
+                cimg = f"<img loading='lazy' src='{escape(src)}' alt=''>" if src else "<span class='noimg'>画像なし</span>"
                 m = c.get("match") or {}
+                cid = f"c-{escape(o.id)}-{i}"
                 tag = "<span class='badge warn'>別物?</span>" if m.get("weak") else ""
                 if m.get("off_place"):
                     tag += f"<span class='badge warn'>{escape(OFF_PLACE_JA.get(m['off_place'], m['off_place']))}用?</span>"
@@ -1047,22 +1322,27 @@ def _candidates(scene: ResolvedScene, d: Path, focus: str | None, issues: list[d
                     tag += (f"<span class='badge warn' title='{escape(m['off_size'].get('kind') or '')} の標準サイズ外："
                             f"{escape(why)}'>寸法違い?</span>")
                 if m.get("heavy"):  # service.heavy_faces
-                    tag += f"<span class='badge warn' title='{m['heavy']:,} 面'>面が多い</span>"
+                    tag += f"<span id='{cid}-heavy' class='badge warn' title='{m['heavy']:,} 面'>面が多い</span>"
                 faces = f" · {r.polygons / 1e3:,.0f}k 面" if r.polygons else ""
-                parts.append(f"<div class='card{' sel' if i == p.selected else ''}' data-obj='{escape(o.id)}' data-i='{i}'>{cimg}"
-                             f"<div class='name'>[{i}] {escape(r.name)}{tag}</div>"
-                             f"<div class='cap'>{escape(r.caption or r.semantic_class or '')}</div>"
-                             f"<div class='muted'>{w:.2f}×{dd:.2f}×{h:.2f} m{faces}</div>{_license_badge(r.license)}</div>")
+                lab = f"[{i}] {r.name}（{obj_name(scene, o)} の候補" + ("、使用中）" if i == p.selected else "）")
+                desc = (f"{cid}-heavy " if m.get("heavy") else "") + f"{cid}-lic"
+                parts.append(f"<button type='button' class='card{' sel' if i == p.selected else ''}' aria-pressed='{'true' if i == p.selected else 'false'}' "
+                             f"aria-label='{escape(lab, quote=True)}' aria-describedby='{desc}' "
+                             f"data-obj='{escape(o.id)}' data-i='{i}'>{cimg}"
+                             + ("<span class='badge ok'>使用中</span>" if i == p.selected else "") +
+                             f"<span class='name'>[{i}] {escape(r.name)}{tag}</span>"
+                             f"<span class='cap'>{escape(r.caption or r.semantic_class or '')}</span>"
+                             f"<span class='muted'>{w:.2f}×{dd:.2f}×{h:.2f} m{faces}</span>{_license_badge(r.license, cid + '-lic')}</button>")
             parts.append("</div>")
         parts.append("</div></details>")
         rows.append("".join(parts))
-    if not rows:
-        return ""
+    if not rows:  # keep the anchor the 「候補」 chip points at
+        return "<section id='cands'><h2 id='candidates'>アセット候補 <span class='muted'>まだ物体がありません</span></h2></section>"
     tools = ("<div class='tools'>"
              f"<label><input type='checkbox' id='only-attn'> 要確認のみ（{n_attn} / {len(rows)}）</label>"
              "<button type='button' id='open-all'>すべて開く</button>"
              "<button type='button' id='close-all'>すべて閉じる</button></div>")
-    return (f"<section id='cands'><h2>アセット候補 <span class='muted'>{len(rows)} 物体 · 行をクリックで候補を表示"
+    return (f"<section id='cands'><h2 id='candidates'>アセット候補 <span class='muted'>{len(rows)} 物体 · 行をクリックで候補を表示"
             "<span class='edit-hint'> · 候補のカードをクリックで差し替え</span></span></h2>"
             + tools + "".join(rows) + "</section>")
 
@@ -1078,19 +1358,20 @@ def _license_level(lic: str | None) -> str:
     return "ok" if spdx == "CC0-1.0" else "nc" if "non-commercial" in note else "warn" if note else "lic"
 
 
-def _license_badge(lic: str | None) -> str:
+def _license_badge(lic: str | None, bid: str = "") -> str:
     """CC0 green, attribution-only grey, non-commercial / share-alike / Isaac bundled orange, unknown red."""
     from agentic_sim_world_gen.license import KNOWN, normalize
 
     spdx = normalize(lic)
+    ida = f" id='{bid}'" if bid else ""
     if spdx not in KNOWN:
         text = "ライセンス不明" if spdx == "UNKNOWN" else spdx
         why = escape(lic) if lic else "ライセンスの記録なし"
-        return f"<span class='badge bad' title='{why}：使う前に確認'>{escape(text)}</span>"
+        return f"<span{ida} class='badge bad' title='{why}：使う前に確認'>{escape(text)}</span>"
     name, _, note = KNOWN[spdx]
     cls = "ok" if spdx == "CC0-1.0" else "warn" if note else "lic"
     text = "Isaac Sim 同梱" if spdx == "NVIDIA-Isaac-Sim" else name
-    return f"<span class='badge {cls}' title='{escape(note or name)}'>{escape(text)}</span>"
+    return f"<span{ida} class='badge {cls}' title='{escape(note or name)}'>{escape(text)}</span>"
 
 
 def _licenses(scene: ResolvedScene) -> str:
@@ -1169,8 +1450,9 @@ def _history(events: list[dict[str, Any]], labels: dict[str, str], kept: list[in
     items = []
     for e in reversed(events):
         v = e.get("version")
-        btn = (f"<button type='button' class='restore' data-version='{int(v)}'>ここに戻す</button>" if v in back else "")
         t = time.strftime("%m/%d %H:%M:%S", time.localtime(e.get("t", 0)))
+        btn = (f"<button type='button' class='restore' data-version='{int(v)}' aria-label='ここに戻す：版 {int(v)}（{t}）'>ここに戻す</button>"
+               if v in back else "")
         f = e.get("focus")
         jump = f"<a href='#obj-{escape(f)}'>{escape(labels.get(f) or f)}</a>" if f and f in labels else ""
         ch = e.get("changes") or []
@@ -1203,20 +1485,20 @@ def _room_edit(scene: ResolvedScene) -> str:
                 f"<label>幅 {num('width', room.width, 1, 200, 0.1)}</label>"
                 f"<label>奥行 {num('depth', room.depth, 1, 200, 0.1)}</label>"
                 f"<label>天井高 {num('height', room.height, 1.8, 30, 0.05)}</label>"
-                "<button type='button'>適用</button></fieldset>")
+                "<button type='button' aria-label='適用：部屋の寸法'>適用</button></fieldset>")
     cur = room.density or "sparse"
     dens = "".join(f"<option value='{k}'{' selected' if k == cur else ''}>{escape(v)}</option>" for k, v in DENSITY_JA.items())
     kel = "".join(f"<option value='{k or ''}'{' selected' if k == room.light_kelvin else ''}>{v}</option>" for k, v in KELVINS
                   if k is not None or room.light_kelvin is None)  # set_room cannot clear it: back with 「取り消す」
     if room.light_kelvin is not None and room.light_kelvin not in dict(KELVINS):
         kel += f"<option value='{room.light_kelvin:g}' selected>{room.light_kelvin:g}K</option>"
-    return ("<section id='room-edit' class='edit-tools'>" + size
-            + f"<fieldset data-op='density'><legend>小物の量</legend><select name='density'>{dens}</select>"
-              "<button type='button'>適用</button></fieldset>"
+    return ("<section id='room-edit' class='edit-tools'><h2>部屋の編集</h2>" + size
+            + f"<fieldset data-op='density'><legend>小物の量</legend><select name='density' aria-label='小物の量'>{dens}</select>"
+              "<button type='button' aria-label='適用：小物の量'>適用</button></fieldset>"
             + "<fieldset data-op='light'><legend>照明</legend>"
               f"<label>明るさ ×{num('lighting_scale', room.lighting_scale, 0.1, 5, 0.1)}</label>"
               f"<label>色 <select name='light_kelvin'>{kel}</select></label>"
-              "<button type='button'>適用</button></fieldset></section>")
+              "<button type='button' aria-label='適用：照明'>適用</button></fieldset></section>")
 
 
 # layout issues in Japanese on the page (the issue data itself stays English: the agent reads it)
@@ -1242,8 +1524,8 @@ _DETAILS = [  # (English detail pattern, Japanese); the first match wins
     (r"inside the wall (\S+) by ([\d.]+) m", r"壁 \1 に \2 m"),
     (r"in the way of the door (\S+) by ([\d.]+) m", r"開口 \1 の前に \2 m"),
     (r"inside the building (\S+) by ([\d.]+) m", r"建物 \1 に \2 m"),
-    (r"cuts into the raised area (\S+) by ([\d.]+) m", r"段差 \1 に \2 m（zone と layout を指定するか、z を段の高さに）"),
-    (r"stands in the keep-clear area (\S+) by ([\d.]+) m", r"\1 に \2 m（意図したものなら zone をそのエリアに）"),
+    (r"cuts into the raised area \(set zone \+ layout, or z = its height\) (\S+) by ([\d.]+) m", r"段差 \1 に \2 m（zone と layout を指定するか、z を段の高さに）"),
+    (r"stands in the keep-clear area \(set zone to it if intended\) (\S+) by ([\d.]+) m", r"\1 に \2 m（意図したものなら zone をそのエリアに）"),
     (r"footprint x\[([-\d.]+),([-\d.]+)\] y\[([-\d.]+),([-\d.]+)\] vs (?:room|site) ([\d.]+)x([\d.]+)",
      r"足元 x \1〜\2, y \3〜\4（部屋 \5 × \6 m）"),
     (r"footprint x\[([-\d.]+),([-\d.]+)\] y\[([-\d.]+),([-\d.]+)\] outside the plan's rooms",
@@ -1288,7 +1570,65 @@ _DETAILS = [  # (English detail pattern, Japanese); the first match wins
      r"距離 \1 m（幅 \2 m の画面は \3〜\4 m が目安）"),
     (r"cannot be seen from entrance (\S+): (.*) in the way \(at eye height ([\d.]+) m\)", r"入口 \1 から \2 にさえぎられて見えない"),
     (r"([\d.]+) m tall in front of window (\S+) \(sill ([\d.]+) m\), covering (\d+)% of it",
-     r"高さ \1 m で窓 \2 の \4% をふさぐ（窓台 \3 m）"),
+     r"高さ \1 m で窓 \2 の \4% をふさぐ（窓台 \3 m）"),    # --- every other form layout/validate.py, solver.py, usability.py and fill.py make ---
+    (r"penetration ([\d.]+) m at the table's corner, where its leg stands: .*", r"\1 m めり込み（机の脚の角。椅子を辺に沿ってずらすか外へ）"),
+    (r"stairs (\S+) are in the way of the door (.*)", r"階段 \1 が開口 \2 の前をふさぐ"),
+    (r"stairs (\S+) run into level (.*): move or turn them", r"階段 \1 が段 \2 に食い込む（動かすか向きを変える）"),
+    (r"site area '(.*)' reaches into the room by ([\d.]+) m", r"敷地のエリア '\1' が部屋に \2 m 入り込む"),
+    (r"site building '(.*)' reaches into the room by ([\d.]+) m", r"敷地の建物 '\1' が部屋に \2 m 入り込む"),
+    (r"footprint x\[([-\d.]+),([-\d.]+)\] y\[([-\d.]+),([-\d.]+)\] off the site or into the room \(zone '(.*)'\)",
+     r"足元 x \1〜\2, y \3〜\4 が敷地の外か部屋の中（ゾーン '\5'）"),
+    (r"runs into the ceiling beam / soffit (.*) by ([\d.]+) m", r"天井の梁・下がり壁 \1 に \2 m"),
+    (r"runs into the hanging light (.*) by ([\d.]+) m", r"吊り照明 \1 に \2 m"),
+    (r"straddles the edge of the raised floor \(move it fully onto it or off it\) (.*) by ([\d.]+) m",
+     r"段差 \1 の縁にまたがる（\2 m。完全に載せるか外す）"),
+    (r"stands on the stairs (.*) by ([\d.]+) m", r"階段 \1 の上に \2 m"),
+    (r"runs into the railing of (.*) by ([\d.]+) m", r"手すり \1 に \2 m"),
+    (r"runs into the column (.*) by ([\d.]+) m", r"柱 \1 に \2 m"),
+    (r"hangs over the edge of level (\S+) \(an array stands on one floor: split it at the edge\)",
+     r"段 \1 の縁からはみ出す（配列は 1 つの床に置く。縁で分ける）"),
+    (r"hangs over the edge of level (\S+)", r"段 \1 の縁からはみ出す"),
+    (r"([\d.]+) m deep and ([\d.]+) m tall on (.*): it has no foot and falls over - hang it on the wall .*",
+     r"奥行 \1 m・高さ \2 m で \3 の上に立つが、足が無く倒れる（壁に掛けるか、台のあるものに）"),
+    (r"([\d.]+) m apart: both are jointed chairs \((\d+) bodies\) and PhysX .*: leave (\d+) cm \(array spacing\)",
+     r"\1 m しか離れていない（関節つきの椅子 \2 体。触れると物理が壊れるので \3 cm 空ける）"),
+    (r"the chairs are a grid of their own among the desks of '(.*?)': .*\(here (\d+)\): then each desk gets its chairs.*",
+     r"椅子が机の列と別の格子になっている（'\1'。layout.in_front_of と array.count = 机 1 台あたり \2 脚で机ごとに収まる）"),
+    (r"fronts (\d+)° apart \(facing (\d+)° and (\d+)°\); give both the same facing_deg .*",
+     r"正面が \1° ずれている（向き \2° と \3°。同じ facing_deg か layout.facing に）"),
+    (r"(.*) shows its own picture, made for (.*); set room\.place .*",
+     r"\1 は専用の絵を映す（\2 向け。room.place を指定して確かめるか、画像を替える）"),
+    (r"(.*) shows its own picture, made for (.*), not a (.*): .*", r"\1 は専用の絵を映す（\2 向けで、\3 ではない。画像を替える）"),
+    (r"(.*) has no screen or picture whose image can be replaced .*",
+     r"\1 には差し替えられる画面・絵がない（看板か TV を選ぶか、screen を外す）"),
+    (r"screen image not found: (.*)", r"画面の画像が見つからない：\1"),
+    (r"no screen material '(.*?)'; screens: (.*)", r"画面のマテリアル '\1' がない（ある画面：\2）"),
+    (r"variant (\S+)=(.*?) makes the picture blank, so the image does not show; .*",
+     r"バリアント \1=\2 で絵が空白になり、画像が出ない（切り替えるか screen を外す）"),
+    (r"variant (\S+)=(.*?) turns the screen off, so the image does not show; .*",
+     r"バリアント \1=\2 で画面が消え、画像が出ない（点けるか screen を外す）"),
+    (r"stretched (.*) to fit; pick an asset closer to the opening's size \(or change the opening\)",
+     r"\1 に引き伸ばして合わせている（開口の大きさに近いアセットに、または開口を変える）"),
+    (r"covers '(.*?)' is not a window; windows: (.*)", r"'\1' は窓ではない（ある窓：\2）"),
+    (r"([\d.]+) m tall: longer than the ([\d.]+) m from the floor to the ceiling; pick a shorter one",
+     r"高さ \1 m が床から天井の \2 m より長い（短いものに）"),
+    (r"(\d+) chairs ([\d.]+) m wide do not fit side by side at a desk ([\d.]+) m wide: .*",
+     r"幅 \2 m の椅子 \1 脚が幅 \3 m の机に並ばない（array.count を減らす）"),
+    (r"nothing hangs on '(.*?)':.*", r"'\1' のフックに商品が掛からない"),
+    (r"hook rows (\[.*\]) skipped: the product does not fit there", r"フックの段 \1 には商品が掛からないので飛ばした"),
+    (r"(\S+) is not fixed and stands ([\d.]+) m in front of (\S+); .*", r"\1 は固定されておらず \3 の前 \2 m にある（押されて邪魔になる。fixed: true に）"),
+    (r"only ([\d.]+) m free in front of (\S+) \(< ([\d.]+) m; blocked by (.*)\); .*",
+     r"\2 の前の空きが \1 m だけ（\3 m 未満。\4 がふさぐ。人が歩み寄れない。どかす）"),
+    (r"stands ([\d.]+) m tall on (\d+) mm: it will fall over; .*", r"高さ \1 m で厚み \2 mm、倒れる（寝かせる lay_flat か、フックに掛ける）"),
+    (r"the aisle is (\S+) m wide where the photo measured (\S+) m \((\S+)-(\S+) m\): .*",
+     r"通路が \1 m（写真では \2 m、許容 \3〜\4 m。列の間隔を直す）"),
+    (r"the aisle between them is ([\d.]+) m wide \(the photo measured (\S+) m\);.*",
+     r"前の通路が \1 m（写真では \2 m）。列を寄せて 1 列足すか、列を伸ばす"),
+    (r"no hooks found on '(.*?)' \(.*\)", r"'\1' にフックが見つからない"),
+    (r"hook rows (\[.*\]) do not exist; '(.*?)' has (\d+) \(0 = lowest\)", r"フックの段 \1 がない（'\2' は \3 段。0 が一番下）"),
+    (r"no shelf boards found on '(.*?)' \(.*\)", r"'\1' に棚板が見つからない"),
+    (r"levels (\[.*\]) do not exist; '(.*?)' has (\d+) \(0 = lowest\)", r"段 \1 がない（'\2' は \3 段。0 が一番下）"),
+    (r"units (.*) not in '(.*?)'", r"ユニット \1 は '\2' にない"),
 ]
 
 
@@ -1315,7 +1655,7 @@ def _taste(scene: ResolvedScene, d: Path, taste: dict[str, Any] | None) -> str:
             why = (f"（これは{'・'.join(r.get('looks') or []) or '別の感じ'}、"
                    f"ほかは{'・'.join(r.get('others_look') or []) or '別の感じ'}）")
         cards = []
-        for a in r.get("alternatives") or []:
+        for k, a in enumerate(r.get("alternatives") or []):
             if a.get("index") is None:  # from the wider search, not yet among the candidates
                 c = next((c for c in pools.get(p.object_id) or [] if c.get("uri") == a.get("uri")), None)
                 if c is None:
@@ -1326,10 +1666,14 @@ def _taste(scene: ResolvedScene, d: Path, taste: dict[str, Any] | None) -> str:
             else:
                 continue
             src = _thumb(rec.thumbnail_url, d)
-            img = f"<img loading='lazy' src='{escape(src)}' alt=''>" if src else "<div class='noimg'>no image</div>"
-            cards.append(f"<div class='card' data-obj='{escape(p.object_id)}' {attr}>{img}"
-                         f"<div class='name'>{tag} {escape(rec.name)}</div>"
-                         f"<div class='muted'>なじみ {a['fit']:.2f}（今 {r['fit']:.2f}）</div></div>")
+            img = f"<img loading='lazy' src='{escape(src)}' alt=''>" if src else "<span class='noimg'>画像なし</span>"
+            fid = f"fit-{escape(p.object_id)}-{k}"
+            lab = (f"{tag} {rec.name}（{r.get('label') or r['object']} のテイスト提案、"
+                   f"{'候補 ' + str(a['index']) if a.get('index') is not None else '新規'}）")
+            cards.append(f"<button type='button' class='card' aria-pressed='false' aria-label='{escape(lab, quote=True)}' "
+                         f"aria-describedby='{fid}' data-obj='{escape(p.object_id)}' {attr}>{img}"
+                         f"<span class='name'>{tag} {escape(rec.name)}</span>"
+                         f"<span id='{fid}' class='muted'>なじみ {a['fit']:.2f}（今 {r['fit']:.2f}）</span></button>")
         alt = (f"<div class='row'>{''.join(cards)}</div>" if cards
                else "<div class='muted'>候補の中にもっと合うものはない（research_object で別の語を探す）</div>")
         rows.append(f"<li><b>{escape(r.get('label') or r['object'])}</b>："
@@ -1354,14 +1698,14 @@ def _issue_line(scene: ResolvedScene, i: dict[str, Any]) -> str:
 
     detail = i.get("detail") or ""
     ja = next((m.expand(rep) for pat, rep in _DETAILS if (m := re.fullmatch(pat, detail))), None)
-    text = escape(ja) if ja is not None else f"<span class='muted'>{escape(detail)}</span>"
+    text = escape(ja) if ja is not None else f"<span lang='en'><span class='muted'>{escape(detail)}</span></span>"
     return (f"<li><b>{escape(ISSUE_KINDS.get(i['kind'], i['kind']))}</b>："
             f"{escape('・'.join(name(o) for o in i['objects']))} {text}</li>")
 
 
 def render(scene: ResolvedScene, d: Path, issues: list[dict[str, Any]], event: dict[str, Any], stamp: str,
            made_from: dict[str, str] | None = None, history: list[dict[str, Any]] | None = None,
-           usability: list[dict[str, Any]] | None = None, taste: dict[str, Any] | None = None) -> str:
+           usability: list[dict[str, Any]] | None = None, taste: dict[str, Any] | None = None, usd_error: str | None = None) -> str:
     from agentic_sim_world_gen.service import versions
 
     kept = versions(d)
@@ -1383,7 +1727,9 @@ def render(scene: ResolvedScene, d: Path, issues: list[dict[str, Any]], event: d
     else:
         iss = "<div class='muted'>はみ出し・重なり・ドア前の問題なし</div>"
     usd_note = {"none": "", "ok": "<span class='badge ok'>scene.usda 最新</span>",
-                "stale": "<span class='badge warn'>scene.usda は古い（compose_scene で更新）</span>"}[st["usd"]]
+                "stale": f"<span class='badge warn'>scene.usda は古い（更新：{_USD_HOWTO}）</span>"}[st["usd"]]
+    if usd_error:  # the background rewrite failed
+        usd_note = "<span id='usd-fail' class='badge bad'>scene.usda の更新に失敗しました</span>"
     try:
         svg = mark_svg((d / "layout.svg").read_text(encoding="utf-8"), check_marks(st))
     except OSError:
@@ -1401,22 +1747,25 @@ def render(scene: ResolvedScene, d: Path, issues: list[dict[str, Any]], event: d
         _steps(st, bool(scene.placements)),
         f"<div class='now-line{_LEVEL_CLASS.get(event.get('level'), '')}'>{spin}{_level_badge(event.get('level'))}"
         f"<span>{escape(event.get('text') or '')}</span>{eta}"
-        f"<span class='muted'>{when}</span>{undo}<span class='muted' id='live'></span></div>{also}{_changes(event)}</header>",
+        f"<span class='muted'>{when}</span>{undo}<span class='muted' id='live' role='status'></span></div>{also}</header>",
+        _changes(event),
         _options(d),
-        _requests(scene),
-        _moods(scene, d),
-        _assumptions(scene),
-        _notes(scene),
-        _references(scene, d),
-        f"<section><h2>レイアウトの問題{usd_note}</h2>{iss}</section>",
+        f"<section><h2 id='usd-state'>レイアウトの問題{usd_note}</h2>{iss}</section>",
         ("<section><h2>使い勝手の注意 <span class='muted'>置けるが使いにくい（警告）</span></h2><ul class='issues soft'>"
          + "".join(_issue_line(scene, i) for i in usability) + "</ul></section>") if usability else "",
         _taste(scene, d, taste),
         _nav(d),
         "<div class='grid two'>",
-        f"<section class='layout'><h2>上から見た配置 <span class='muted'>矢印 = 正面<span class='edit-hint'> · ドラッグで移動、選んで ● を回すと回転、ダブルクリックで書き込み</span></span>{room_only}</h2>{svg}</section>",
+        (f"<section class='layout' id='layout'><h2>上から見た配置 <span class='muted'>矢印 = 正面<span class='edit-hint'> · ドラッグで移動、選んで ● を回すと回転、ダブルクリックで書き込み</span></span>{room_only}</h2>"
+        "<a class='skip' href='#plan-end'>配置図を飛ばす</a>"
+        f"{svg}<div class='muted' id='plan-end'><span class='edit-hint'>Tab で選び、矢印で移動（Shift で細かく）、[ ] で回転、Esc で取り消し</span></div></section>"),
         _check_section(d, st, _names(scene), scene.spec.notes), "</div>",
         _room_edit(scene),
+        _requests(scene),
+        _notes(scene),
+        _moods(scene, d),
+        _assumptions(scene),
+        _references(scene, d),
         _history(history or [], _names(scene), kept),
         _candidates(scene, d, event.get("focus"), issues),
         _licenses(scene),
@@ -1468,9 +1817,32 @@ def _object_options(scene: ResolvedScene, a: Assumption) -> list[str]:
     return []
 
 
+def room_word(room: Any, key: str) -> str:
+    """The room's floor / walls / lighting / place as 「明るい木目(wood_light)」; a name the tables lack stays the id."""
+    from agentic_sim_world_gen.gallery import PLACE_JA
+
+    v = getattr(room, key, None)
+    if not isinstance(v, str) or not v:
+        return ""
+    if key != "place":
+        return changes.preset_word(v)
+    ja = PLACE_JA.get(v)
+    return f"{ja}({v})" if ja else v
+
+
+def _auto_value(scene: ResolvedScene, a: Assumption) -> str:
+    """The value cell of an automatic room row with the id given a Japanese name (data-value stays a.value)."""
+    if a.auto and a.object is None and a.item in ("place", "floor", "walls", "lighting"):
+        raw, word = getattr(scene.spec.room, a.item, None), room_word(scene.spec.room, a.item)
+        if word and isinstance(raw, str) and a.value.startswith(raw):
+            return word + a.value[len(raw):]
+    return a.value
+
+
 def _assumptions(scene: ResolvedScene) -> str:
     """「仮定」: what was decided for the scene, guesses first; the user only reads the guessed rows."""
-    rows = sorted(scene.spec.assumptions, key=lambda a: a.given)
+    # 指摘・要見直し first, then 指示どおり, then 推測 (stable within each)
+    rows = sorted(scene.spec.assumptions, key=lambda a: 0 if (a.feedback or a.review) else (1 if a.given else 2))
     if not rows:
         return ""
     from agentic_sim_world_gen.scene.questions import options_for
@@ -1484,20 +1856,23 @@ def _assumptions(scene: ResolvedScene) -> str:
         data = (f" data-item='{escape(a.item, quote=True)}' data-object='{escape(a.object or '', quote=True)}'"
                 f" data-value='{escape(a.value, quote=True)}' data-options='{escape(json.dumps(opts, ensure_ascii=False), quote=True)}'")
         fb = (f"<div class='fb-sent'><span class='badge bad'>指摘</span>「{escape(a.feedback.text)}」"
-              f"<span class='muted'>Claude の対応待ち</span> <button type='button' class='fb-undo edit-only'>取り消す</button></div>"
+              f"<span class='muted'>{_by_launcher('Claude の対応待ち', '未対応（Claude で開くと対応）')}</span> <button type='button' class='fb-undo edit-only'>取り消す</button></div>"
               if a.feedback else "")
         if a.review:
             fb += f"<div class='fb-sent'><span class='badge warn'>要見直し</span>{escape(a.review)}</div>"
+        fb_open = ("<button type=button class=fb-open aria-label='違う："
+                   + escape(names.get(a.object, a.object) + "の " if a.object else "") + escape(item_ja(a.item), quote=True) + "'>違う</button>")
         body += (f"<tr class='{'given' if a.given else 'guess'}{' sent' if a.feedback else ''}'{data}><td>"
                  f"<span class='badge {'ok' if a.given else 'warn'}'>{'指示どおり' if a.given else '推測'}</span></td><td>"
                  f"{escape(names.get(a.object, a.object) + '：' if a.object else '')}{escape(item_ja(a.item))}</td>"
-                 f"<td>{escape(a.value)}{fb}</td><td class='muted'>{escape(a.basis or '')}</td>"
-                 f"<td class='edit-only'>{'' if a.feedback else '<button type=button class=fb-open>違う</button>'}</td></tr>")
-    note = (f"。指摘 {sent} 件（次のターンで Claude が直します）" if sent else "") + (
+                 f"<td>{escape(_auto_value(scene, a))}{fb}</td><td class='muted'>{escape(a.basis or '')}</td>"
+                 f"<td class='edit-only'>{'' if a.feedback else fb_open}</td></tr>")
+    note = (f"。指摘 {sent} 件（{_by_launcher('次のターンで Claude が直します', 'Claude で開くと直します')}）" if sent else "") + (
         "<span class='edit-hint'>。違う行は「違う」から直し方を送れます</span>")
-    return (f"<section><h2>仮定 <span class='muted'>推測 {guessed} 件 / 全 {len(rows)} 件。違う所だけ言ってください{note}</span></h2>"
+    attn = any(a.feedback or a.review or a.given for a in rows)  # all guesses: folded
+    return (f"<section><details class='assume-fold' id='assume-fold'{' open' if attn else ''}><summary><h2 style='display:inline'>仮定 <span class='muted'>推測 {guessed} 件 / 全 {len(rows)} 件。違う所だけ言ってください{note}</span></h2></summary>"
             f"<table class='assume'><tr><th></th><th>項目</th><th>決めた内容</th><th>根拠</th><th class='edit-only'></th></tr>"
-            f"{body}</table></section>")
+            f"{body}</table></details></section>")
 
 
 def _notes(scene: ResolvedScene) -> str:
@@ -1507,10 +1882,10 @@ def _notes(scene: ResolvedScene) -> str:
     if not scene.spec.notes:
         return ""
     rows = "".join(f"<li><span class='pin-no'>{escape(x.id[1:])}</span> 「{escape(x.text)}」"
-                   f"<span class='muted'> {escape(where_ja(scene, x))}{'（3D で）' if x.view == '3d' else ''} · Claude の対応待ち</span>"
+                   f"<span class='muted'> {escape(where_ja(scene, x))}{'（3D で）' if x.view == '3d' else ''} · {_by_launcher('Claude の対応待ち', '未対応（Claude で開くと対応）')}</span>"
                    f" <button type='button' class='note-undo edit-only' data-id='{escape(x.id)}'>取り消す</button></li>"
                    for x in scene.spec.notes)
-    return (f"<section class='notes'><h2>書き込み <span class='muted'>{len(scene.spec.notes)} 件。次のターンで Claude が対応すると消えます</span></h2>"
+    return (f"<section class='notes'><h2>書き込み <span class='muted'>{len(scene.spec.notes)} 件。{_by_launcher('次のターンで Claude が対応すると消えます', 'Claude で開いて対応すると消えます')}</span></h2>"
             f"<ul class='issues'>{rows}</ul></section>")
 
 
@@ -1562,23 +1937,26 @@ def _moods(scene: ResolvedScene, d: Path) -> str:
         badge = "<span class='badge ok'>選択中</span> " if on else ""
         if not on:
             btn = (f"<button type='button' class='mood-pick edit-only' data-name='{escape(m.name, quote=True)}'"
+                   f" aria-label='これにする：{escape(m.label, quote=True)}'"
                    f" data-label='{escape(m.label, quote=True)}'>これにする</button>")
         elif scene.spec.mood.before_room is not None:
-            btn = "<button type='button' class='mood-undo edit-only'>元に戻す</button>"
+            btn = f"<button type='button' class='mood-undo edit-only' aria-label='元に戻す：{escape(m.label, quote=True)}'>元に戻す</button>"
         else:
             btn = ""
         cards += (f"<div class='opt-card mood{' best' if on else ''}'><h3>{badge}"
                   f"{escape(m.label)}</h3>{pic}<div class='note'>{escape(m.note)}</div>{btn}</div>")
     head = ("雰囲気 <span class='muted'>見本は標準の部屋です（家具はこのシーンと違います）。選ぶと床・壁・照明の色が"
-            "変わり、家具は次のターンで Claude が近い色の物を探します<span class='edit-hint'>。「これにする」で決まります"
+            "変わり、家具は" + _by_launcher("次のターンで Claude が近い色の物を探します", "Claude(MCP)でこのシーンを開くと近い色の物を探します") + "<span class='edit-hint'>。「これにする」で決まります"
             "</span></span>")
     given = sorted({i.kind for i in scene.spec.inputs if i.kind in ("photo", "reference")})
     if given and not cur:  # the look already comes from the user's pictures: folded, still there to pick
         what = "・".join({"photo": "写真", "reference": "参考画像"}[k] for k in given)
-        return (f"<section><details class='moods-fold'><summary><h2 style='display:inline'>{head}</h2>"
-                f" <span class='muted'>（{what}から見た目を決めたので畳んでいます）</span></summary>"
-                f"<div class='opts moods'>{cards}</div></details></section>")
-    return f"<section><h2>{head}</h2><div class='opts moods'>{cards}</div></section>"
+        hint = f"（{what}から見た目を決めたので畳んでいます）"
+    else:
+        hint = "（見本から選べます）"
+    return (f"<section><details class='moods-fold'><summary><h2 style='display:inline'>{head}</h2>"
+            f" <span class='muted'>{hint}</span></summary>"
+            f"<div class='opts moods'>{cards}</div></details></section>")
 
 
 def _options(d: Path) -> str:
@@ -1601,7 +1979,7 @@ def _options(d: Path) -> str:
                   f"<img src='layout_options/{escape(r['name'])}.svg?v={v}' alt='{escape(r['label'])}'>"
                   + (f"<div class='note'>{escape(r['note'])}</div>" if r.get("note") else "")
                   + f"<div class='{'issues' if bad else 'muted'}'>{escape(' · '.join(counts))}</div>"
-                  f"<button type='button' class='choose edit-only' data-name='{escape(r['name'], quote=True)}'"
+                  f"<button type='button' class='choose edit-only' aria-label='この案にする：{escape(r['label'], quote=True)}' data-name='{escape(r['name'], quote=True)}'"
                   f" data-label='{escape(r['label'], quote=True)}'>この案にする</button></div>")
     if rated and rated[0].get("contrast"):  # the scene as it is and one changed in one thing
         axis = {"size": "広さ", "amount": "物の量", "layout": "配置の型"}.get(rated[0]["contrast"], rated[0]["contrast"])
@@ -1709,7 +2087,9 @@ def write(scene: ResolvedScene, d: str | Path, issues: list[dict[str, Any]], eve
     page = d / PAGE
     tmp = page.with_suffix(".tmp")
     made_from = old.get("made_from") or {}
-    tmp.write_text(render(scene, d, issues, ev, stamp, made_from, hist, usability, taste), encoding="utf-8")
+    tmp.write_text(render(scene, d, issues, ev, stamp, made_from, hist, usability, taste, usd_error=old.get("usd_error")),
+                   encoding="utf-8")
     tmp.replace(page)  # the page must exist before the stamp tells the browser to reload
-    (d / STATE).write_text(json.dumps({"v": stamp, "event": ev, "made_from": made_from, "history": hist, "snap": snap}, ensure_ascii=False))
+    _write_state(d, {"v": stamp, "event": ev, "made_from": made_from, "history": hist, "snap": snap,
+                     **({"usd_error": old["usd_error"]} if old.get("usd_error") else {})})
     return page

@@ -56,6 +56,7 @@ def test_only_the_three_defaults_are_dropped() -> None:
     s = _scene()
     d = s.model_dump()
     d["spec"].pop("actors")
+    d["spec"].pop("room_given")  # an empty list is dropped too
     for o in d["spec"]["objects"]:
         del o["fixed"], o["seat"]
     assert s.to_json_dict() == d

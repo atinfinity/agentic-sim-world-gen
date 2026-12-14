@@ -724,14 +724,17 @@ sequenceDiagram
 | メモの書き込み・削除 | `note`・`note_delete` |
 | 取り消し・削除・複製・密度・部屋・照明 | `restore`・`remove`・`duplicate`・`density`・`room`・`light` |
 
-上面図やcheckの3Dをダブルクリックして書くメモ（「ここにライトを」）は、シーンを変えずに残ります（`notes.py`）。Claudeが`resolve_notes`で返事をすると消えます。
+上面図やcheckの3Dをダブルクリックして書くメモ（「ここにライトを」）は、シーンを変えずに残ります（`notes.py`）。上面図では部屋の外接（±0.05 m）の外をダブルクリックしても欄を開かず、トーストで知らせます。Claudeが`resolve_notes`で返事をすると消えます。
 次のターンのClaudeは、ツールの結果のstatusにある`preview_edits`・`assumption_feedback`・`notes`でページでの操作を知ります。
 
 プレビューサーバーは、MCPサーバーのプロセスの中のスレッドです。
 - 待ち受け：`127.0.0.1:8765`（`AGENTIC_SIM_WORLD_GEN_PREVIEW`）。使用中なら、そのフォルダで前に使った番号か、次の空き番号を使います。
 - 配るもの：シーンの親フォルダ（ふつう`AGENTIC_SIM_WORLD_GEN_OUT`）の下。
-- 更新：ページが1秒ごとに`preview.json`を見て、変わった部分だけを書き換えます。
+- 更新：ページが1秒ごと（裏のタブでは5秒ごと）に`<scene>/api/version`で版を見て、変わったときだけページを取り直し、変わった部分だけを書き換えます。
 - 書き込みの条件：ページに埋めたトークンと、loopbackからの接続。
+- 読み出しの条件：Hostがloopbackの名前か待ち受けのアドレス（`0.0.0.0`で待ち受けるときはIPアドレス）。ドメイン名のHostは403です（DNS rebinding対策）。
+- 文言の切り替え：起動元（`agentic-sim-world-gen preview`は`cli`、MCPは`mcp`。`server.set_launcher`）を`<meta name='wg-launcher'>`でページに渡し、「次のターンでClaudeが…」はMCPのときだけ、他は「保存しました。Claude(MCP)でこのシーンを開くと対応します」と出します（プロセス単位で、`preview.json`には残しません）。
+- 404などのエラーページ：パスを出さない短い日本語のHTMLです。`/`はシーンの一覧で、ほかのフォルダの一覧は出しません。
 
 ユーザーが直した値（`correction=true`の`set_room`・`set_layout`・`set_array`・`select_asset`、プレビューでの差し替え）は好みとして記録されます。2つ以上のシーンで同じ値（数値なら同じ向きの変化）になった項目は、次からの既定になります。
 

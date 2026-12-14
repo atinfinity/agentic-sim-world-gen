@@ -126,7 +126,8 @@ def cmd_resolve(a: argparse.Namespace) -> int:
     from agentic_sim_world_gen import progress
 
     with progress.enabled():  # to stderr; stdout stays the status below
-        st = service.create_scene(spec, a.out, a.candidates, preferences=not a.no_preferences)
+        st = service.create_scene(spec, a.out, a.candidates, preferences=not a.no_preferences,
+                                  room_given=True)
     _print_status(st)
     for p in st.get("preferences_applied") or []:
         print(f"  * preference {p['item']} ({p['target']}{', ' + p['object'] if p.get('object') else ''}): {p['value']}")
@@ -148,8 +149,15 @@ def cmd_prefs(a: argparse.Namespace) -> int:
 
 
 def cmd_preview(a: argparse.Namespace) -> int:
-    _print_status(service.refresh(a.resolved))
+    try:
+        _print_status(service.refresh(a.resolved))
+    except FileNotFoundError as e:  # no scene here: say so, not a traceback
+        print(f"error: {e}", file=sys.stderr)
+        return 1
     if a.open or a.serve:
+        from agentic_sim_world_gen.preview import server
+
+        server.set_launcher("cli")
         r = service.open_preview(a.resolved, browser=a.open)
         print(f"preview: {r['url']}" + (f"\n{r['hint']}" if r.get("hint") else ""))
         print("serving; the page reloads on every change (Ctrl-C to stop)")

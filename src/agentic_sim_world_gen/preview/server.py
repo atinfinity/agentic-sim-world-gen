@@ -1,4 +1,4 @@
-"""Local HTTP server for preview pages (the page polls preview.json and reloads itself).
+"""Local HTTP server for preview pages (the page polls api/version and patches itself when the version changes).
 
 One server per root directory, in a daemon thread: the MCP server process lives as long as the
 Claude Code session, so the page keeps updating while Claude works. The root is the scene's parent
@@ -13,13 +13,18 @@ Edits from the page: POST <scene>/api/edit with JSON {op: move | try | select, i
 service functions as the MCP tools (move_object / select_asset), so the page reloads itself as usual and
 the history marks the step as the user's (by "preview"). Writes need the server's token, which is put
 into preview.html only when it is served from here, plus a loopback client and a loopback Host / Origin
-(another web page cannot read the token, and DNS rebinding gets a foreign Host). When bound to loopback,
-reads also need a loopback Host, so a rebinding page cannot read the scenes either.
+(another web page cannot read the token, and DNS rebinding gets a foreign Host).
+Every GET checks Host too: loopback names, the host AGENTIC_SIM_WORLD_GEN_PREVIEW binds to, and, when it binds
+to 0.0.0.0 / "" / ::, any IP-literal Host. Domain names (DNS rebinding, mDNS names, proxies / forwards that send a domain Host) get 403;
+ssh -L and desktop VS Code forwards send localhost:port and pass. HEAD is checked the same way.
 """
 
 from __future__ import annotations
 
+import html
+import ipaddress
 import json
+import math
 import os
 import secrets
 import shlex
@@ -27,19 +32,29 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
-from agentic_sim_world_gen.preview.page import PAGE, STATE
+from agentic_sim_world_gen.preview.page import PAGE, STATE, editable_svg
 
 GALLERY_PAGE = "gallery.html"  # agentic_sim_world_gen.gallery.PAGE
 
 _servers: dict[Path, ThreadingHTTPServer] = {}
-_polled: dict[Path, float] = {}  # scene dir -> last time an open page asked for preview.json
+_polled: dict[Path, float] = {}  # scene dir -> last time an open page asked for api/version
 _lock = threading.Lock()
 _edit_lock = threading.Lock()  # one edit at a time (each loads, changes and saves the whole scene)
+LAUNCHER: str | None = None  # who started this process: "cli" / "mcp" / None; the page words itself by it
+
+
+def set_launcher(who: str | None) -> None:
+    """Last call wins; the page tells apart \"mcp\" from everything else."""
+    global LAUNCHER
+    LAUNCHER = who
+
+
 TOKEN = secrets.token_urlsafe(24)  # per process; only pages served by this process carry it
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 MAX_BODY = 64 * 1024
@@ -56,20 +71,61 @@ class _Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def _host_ok(self) -> bool:
+        """GET answers only for a Host that names this machine (DNS rebinding gets a foreign name)."""
+        value = self.headers.get("Host")
+        if not value:  # HTTP/1.0 without Host: only a loopback client
+            return self.client_address[0] in LOOPBACK
+        host = _host_of(value)
+        if host in LOOPBACK:
+            return True
+        bound = _address()[0].strip("[]").lower()
+        try:
+            got = ipaddress.ip_address(host)
+        except ValueError:
+            got = None
+        try:
+            want = ipaddress.ip_address(bound)  # '::1' and '0:0:0:0:0:0:0:1' are the same address
+        except ValueError:
+            want = None
+        if bound and not (want is not None and want.is_unspecified):  # any spelling of 0.0.0.0 or ::
+            return host == bound if want is None else got == want
+        return got is not None
+
+    def do_HEAD(self) -> None:
+        if not self._host_ok():
+            return self.send_error(403)
+        super().do_HEAD()
+
     def do_GET(self) -> None:
-        if self.server.server_address[0] in LOOPBACK and _host_of(self.headers.get("Host", "")) not in LOOPBACK:
-            # bound to loopback but asked for another host name: DNS rebinding from a web page
-            return self._json(403, {"error": "loopback only"})
+        if not self._host_ok():
+            return self.send_error(403)
         path = unquote(urlparse(self.path).path)
-        if path.endswith("/" + STATE):
-            _polled[(Path(self.directory) / path.lstrip("/")).parent.resolve()] = time.time()
+        if path.endswith("/api/version"):  # what the page polls (a few bytes instead of preview.json)
+            return self._version(path[: -len("/api/version")])
         if (path.endswith("/" + PAGE) or path == "/" + GALLERY_PAGE) and self._local():
             f = self._file(path)
             if f is not None and f.is_file():
-                html = f.read_text(encoding="utf-8").replace(
-                    "<head>", f"<head><meta name='wg-token' content='{TOKEN}'>", 1)
+                meta = f"<meta name='wg-token' content='{TOKEN}'>"
+                if LAUNCHER:
+                    meta += f"<meta name='wg-launcher' content='{LAUNCHER}'>"
+                html = f.read_text(encoding="utf-8").replace("<head>", "<head>" + meta, 1)
+                if path.endswith("/" + PAGE):
+                    html = editable_svg(html)  # Tab stops only where the page can edit
                 return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
         super().do_GET()
+
+    def _version(self, scene_path: str) -> None:
+        d = self._file(scene_path + "/" + STATE)
+        try:
+            st = json.loads(d.read_text(encoding="utf-8")) if d is not None else None
+        except (OSError, ValueError):
+            st = None
+        if not isinstance(st, dict):
+            return self.send_error(404)
+        _polled[d.parent] = time.time()
+        out = {"v": st.get("v"), "usd_error": st.get("usd_error")}
+        return self._json(200, out)
 
     def do_POST(self) -> None:
         path = unquote(urlparse(self.path).path)
@@ -80,10 +136,10 @@ class _Handler(SimpleHTTPRequestHandler):
         if not self._local():
             return self._json(403, {"error": "loopback only"})
         if not secrets.compare_digest(self.headers.get("X-Agentic-Sim-World-Gen-Token", ""), TOKEN):
-            return self._json(403, {"error": "bad token (reload the page)"})
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_BODY:
-            return self._json(413, {"error": "too large"})
+            return self._json(403, {"error": "ページを読み込み直してください"})
+        n = self._body_len()
+        if n is None:
+            return
         try:
             req = json.loads(self.rfile.read(n) or b"{}")
             scene = self._file(path[: -len("/api/edit")] + "/scene.resolved.json")
@@ -91,9 +147,10 @@ class _Handler(SimpleHTTPRequestHandler):
                 return self._json(404, {"error": "no scene here"})
             return self._json(200, edit(scene.parent, req))
         except (KeyError, ValueError, IndexError, TypeError) as e:
-            return self._json(400, {"error": str(e)})
-        except Exception as e:  # the page shows it; the server must keep running
-            return self._json(500, {"error": f"{type(e).__name__}: {e}"})
+            return self._json(400, {"error": _ja(e)})
+        except Exception:  # the page shows it; the server must keep running
+            traceback.print_exc(file=sys.stderr)
+            return self._json(500, {"error": "サーバーでエラーが起きました(端末のログを見てください)"})
 
     def _gallery_pick(self) -> None:
         """The entry the user clicked on gallery.html, kept for start_from_example."""
@@ -102,15 +159,30 @@ class _Handler(SimpleHTTPRequestHandler):
         if not self._local():
             return self._json(403, {"error": "loopback only"})
         if not secrets.compare_digest(self.headers.get("X-Agentic-Sim-World-Gen-Token", ""), TOKEN):
-            return self._json(403, {"error": "bad token (reload the page)"})
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > MAX_BODY:
-            return self._json(413, {"error": "too large"})
+            return self._json(403, {"error": "ページを読み込み直してください"})
+        n = self._body_len()
+        if n is None:
+            return
         try:
             req = json.loads(self.rfile.read(n) or b"{}")
             return self._json(200, gallery.pick(self.directory, str(req["id"])))
         except (KeyError, ValueError, TypeError) as e:
-            return self._json(400, {"error": str(e)})
+            return self._json(400, {"error": _ja(e)})
+
+    def _body_len(self) -> int | None:
+        """Content-Length as a size, or None after the 400 / 413 is sent ('abc' or '-1' used to kill the
+        handler without an answer)."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0:
+            self._json(400, {"error": "リクエストの大きさが正しくありません"})
+            return None
+        if n > MAX_BODY:
+            self._json(413, {"error": "大きすぎます"})
+            return None
+        return n
 
     def _local(self) -> bool:
         if self.client_address[0] not in LOOPBACK or _host_of(self.headers.get("Host", "")) not in LOOPBACK:
@@ -129,10 +201,53 @@ class _Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def _json(self, code: int, obj: dict) -> None:
         self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json")
+
+    def send_error(self, code, message=None, explain=None) -> None:  # the stock page is English and echoes the path
+        """The error page in Japanese. The path is not written back; HEAD gets no body. (Directory listings: see list_directory.)"""
+        from http import HTTPStatus
+
+        try:
+            phrase = HTTPStatus(code).phrase
+        except ValueError:
+            phrase = ""
+        text = {404: "ページが見つかりません", 403: "このアドレスからは開けません"}.get(code, f"エラー({code})")
+        more = {403: "<p>このパソコンでは 127.0.0.1 か localhost、ほかの機械からはサーバーの IP アドレスで開いてください。ドメイン名では開けません。</p>",
+                404: "<p><a href='/'>シーン一覧</a>へ戻ってください。</p>"}.get(code, "")
+        body = (f"<!DOCTYPE html><html lang='ja'><head><meta charset='utf-8'><title>{text}</title></head>"
+                f"<body><h1>{text}</h1>{more}</body></html>").encode()
+        self.send_response(code, phrase)
+        self.send_header("Content-Type", "text/html;charset=utf-8")
+        self.send_header("Connection", "close")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD" and code >= 200 and code not in (204, 205, 304):
+            self.wfile.write(body)
+
+    def list_directory(self, path):  # only the scene list at "/"; no folder listings
+        from datetime import datetime
+
+        if unquote(urlparse(self.path).path) != "/":
+            self.send_error(404)
+            return
+        rows = []
+        for d in sorted(Path(self.directory).iterdir(), key=lambda q: q.name):
+            f = d / PAGE
+            if d.name.startswith(".") or not d.is_dir() or not f.is_file():
+                continue
+            when = datetime.fromtimestamp(f.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+            rows.append(f"<li><a href='{quote(d.name)}/{PAGE}'>{html.escape(d.name)}</a>"
+                        f"<small> 更新 {when}</small></li>")
+        body = ("<!DOCTYPE html><html lang='ja'><head><meta charset='utf-8'><title>シーン一覧</title></head>"
+                "<body><h1>シーン一覧</h1>"
+                + (f"<ul>{''.join(rows)}</ul>" if rows else "<p>シーンがありません</p>")
+                + "</body></html>").encode()
+        self._send(200, body, "text/html; charset=utf-8")
+        return
 
     def log_message(self, *args) -> None:  # stdout/stderr belong to the MCP stdio transport
         pass
@@ -208,6 +323,7 @@ def edit(scene_dir: Path, req: dict) -> dict:
                 elif op == "density":
                     st = service.set_room(scene_dir, density=str(req["density"]), correction=True)
                 elif op == "room":
+                    _check_room_size(num("width"), num("depth"), num("height"))
                     st = service.set_room(scene_dir, width=num("width"), depth=num("depth"), height=num("height"),
                                           correction=True)
                 else:
@@ -220,13 +336,15 @@ def edit(scene_dir: Path, req: dict) -> dict:
         return {"ok": True, "issues": mine, "usd": _compose_later(scene_dir)}
     oid = str(req["id"])
     if op == "try":
-        return {"issues": service.try_move(scene_dir, oid, _xy(req["position"]), float(req["yaw_deg"]))}
+        return {"issues": service.try_move(scene_dir, oid, _xy(req["position"]), _finite(req["yaw_deg"]))}
     with _edit_lock:
         tok = service.ACTOR.set("preview")
         try:
             if op == "move":
                 pos = _xy(req["position"]) if req.get("position") is not None else None
-                fd = float(req["facing_deg"]) % 360 if req.get("facing_deg") is not None else None
+                fd = _finite(req["facing_deg"]) % 360 if req.get("facing_deg") is not None else None
+                if pos is not None:
+                    _check_inside(scene_dir, pos)
                 st = service.move_object(scene_dir, oid, position=pos, facing_deg=fd)
             elif op == "select":
                 st = (service.select_asset(scene_dir, oid, uri=str(req["uri"])) if req.get("uri")
@@ -252,6 +370,7 @@ def _compose_later(scene_dir: Path) -> bool:
     one more compose of the latest save (compose only reads the scene, so edits go on meanwhile). False when there
     is no USD yet."""
     from agentic_sim_world_gen import service
+    from agentic_sim_world_gen.preview import page
 
     if not (scene_dir / "scene.usda").exists():
         return False
@@ -266,8 +385,10 @@ def _compose_later(scene_dir: Path) -> bool:
             tok = service.ACTOR.set("preview")
             try:
                 service.compose_scene(scene_dir, log=False)
-            except Exception:  # the next compose_scene by the agent reports it
-                pass
+                page.mark_usd_error(scene_dir, None)
+            except Exception as e:  # kept in preview.json, the page says it (the agent's compose_scene reports it too)
+                traceback.print_exc()  # the detail goes to the server log; the page only says it failed
+                page.mark_usd_error(scene_dir, f"{type(e).__name__}: {e}"[:200])
             finally:
                 service.ACTOR.reset(tok)
 
@@ -287,9 +408,104 @@ def wait_composed(timeout: float | None = None) -> None:
         t.join(timeout)
 
 
+_PYDANTIC_JA = {  # pydantic error type -> sentence ({f} = the field)
+    "greater_than": "{f}は0より大きい数にしてください",
+    "greater_than_equal": "{f}が小さすぎます",
+    "less_than": "{f}が大きすぎます",
+    "less_than_equal": "{f}が大きすぎます",
+    "literal_error": "{f}は選べる値の中から選んでください",
+    "float_parsing": "{f}は数値で入れてください",
+    "int_parsing": "{f}は整数で入れてください",
+    "finite_number": "{f}は有限の数にしてください",
+    "missing": "{f}がありません",
+}
+# (text in the original message, sentence); the first that matches wins
+_TEXT_JA = (
+    ("could not convert string to float", "数値で入れてください"),
+    ("that spot is outside the room", "部屋の外には書き込めません"),  # write_note; before the move one
+    ("empty note", "メモが空です"),
+    ("no camera for that view", "この視点には書き込めません。上面図でダブルクリックしてください"),
+    ("not on the floor or an object", "床か物の上をダブルクリックしてください"),
+    ("outside the room", "部屋の外には置けません"),
+    ("is not a finite number", "数値が正しくありません"),
+    ("unknown object id", "その物体が見つかりません(ページを読み込み直してください)"),
+    ("out of range", "その候補はありません"),
+    ("is not kept", "その版は残っていません"),
+    ("unknown op", "この操作には対応していません"),
+    ("too many values to unpack", "位置は x と y の 2 つで送ってください"),
+    ("not enough values to unpack", "位置は x と y の 2 つで送ってください"),
+    ("object is not iterable", "位置の形式が正しくありません"),
+    ("Expecting", "送られた内容を読み取れません"),
+)
+
+
+_FIELD_JA = {"width": "幅", "depth": "奥行", "height": "天井高",
+            "lighting_scale": "明るさ", "light_kelvin": "色温度", "density": "小物の量"}
+
+
+def _ja(e: BaseException) -> str:
+    """The page's error line in Japanese. The service keeps its English (MCP and its tests read it); this
+    maps what it says on the way to the page. Unknown ones show the first line of the original in brackets."""
+    from pydantic import ValidationError
+
+    if isinstance(e, ValidationError):
+        errs = e.errors()
+        if errs:
+            f = ".".join(_FIELD_JA.get(str(x), str(x)) for x in errs[0]["loc"]) or "値"
+            t = _PYDANTIC_JA.get(errs[0]["type"])
+            return t.format(f=f) if t else f"{f}の値が正しくありません"
+    if isinstance(e, json.JSONDecodeError):
+        return "送られた内容を読み取れません"
+    if isinstance(e, KeyError) and not str(e.args[0] if e.args else "").startswith("unknown object id"):
+        return f"項目が足りません({e.args[0] if e.args else ''})"
+    msg = str(e.args[0]) if isinstance(e, KeyError) and e.args else str(e)
+    if msg.startswith("部屋の"):  # the page's own guard (_check_room_size) already speaks Japanese
+        return msg
+    for needle, ja in _TEXT_JA:
+        if needle in msg:
+            return ja
+    lines = [x.strip() for x in msg.splitlines() if x.strip() and "http" not in x]
+    return f"変更できません({(lines[0] if lines else '')[:80]})"
+
+
 def _xy(v) -> tuple[float, float]:
     x, y = (float(a) for a in v)
+    if not (math.isfinite(x) and math.isfinite(y)):
+        raise ValueError("position is not a finite number")
     return round(x, 3), round(y, 3)
+
+
+def _finite(v) -> float:
+    x = float(v)
+    if not math.isfinite(x):
+        raise ValueError("angle is not a finite number")
+    return x
+
+
+def _check_room_size(width: float | None, depth: float | None, height: float | None) -> None:
+    """Saved room sizes from the page, with a Japanese message; service set_room enforces the same limits."""
+    from agentic_sim_world_gen.service.edits import _MAX_ROOM_HEIGHT_M, _MAX_ROOM_M  # one limit, in the service
+
+    for name, v, top in (("幅", width, _MAX_ROOM_M), ("奥行き", depth, _MAX_ROOM_M), ("天井高", height, _MAX_ROOM_HEIGHT_M)):
+        if v is not None and (not math.isfinite(v) or v > top):
+            raise ValueError(f"部屋の{name}は {top:g} m 以下にしてください")
+
+
+_REACH = 0.05  # m: how far past the room's edge a saved position may be (an exact edge passes)
+
+
+def _check_inside(scene_dir: Path, pos: tuple[float, float]) -> None:
+    """Saved moves only: the widest extent of the room (slab, plan bounds, the site around it) plus _REACH.
+    move_object itself stays open for the agent (MCP); this is the page's guard against 1e9."""
+    from agentic_sim_world_gen import service
+    from agentic_sim_world_gen.layout.room import RoomGeometry
+
+    g = RoomGeometry(service.load(scene_dir).spec.room)
+    boxes = [g.bounds, g.slab] + ([g.site_bounds] if g.site_bounds else [])
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    if not (x0 - _REACH <= pos[0] <= x1 + _REACH and y0 - _REACH <= pos[1] <= y1 + _REACH):
+        raise ValueError(f"position {pos[0]:g}, {pos[1]:g} is outside the room")
 
 
 def _address() -> tuple[str, int]:
@@ -357,7 +573,9 @@ def url_for(scene_dir: str | Path) -> str:
     return f"http://{shown}:{port}/{quote(d.name)}/{PAGE}"
 
 
-def page_is_open(scene_dir: str | Path, within_s: float = 3.0) -> bool:
+def page_is_open(scene_dir: str | Path, within_s: float = 12.0) -> bool:
+    # A page in a background tab polls every 5 s (page.py), and the browser may throttle timers further, so 3 s
+    # would call a page that is open "closed" and open_preview would open a second tab.
     return time.time() - _polled.get(Path(scene_dir).resolve(), 0) < within_s
 
 

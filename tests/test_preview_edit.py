@@ -131,3 +131,73 @@ def test_usd_follows_in_one_background_compose(tmp_path, monkeypatch):
     server.wait_composed(5)
     assert len(calls) == 2 and tmp_path not in server._composing
     assert server._compose_later(tmp_path / "none") is False
+
+
+def test_room_size_is_capped_on_the_page(scene, api):  # noqa: F811
+    # width 1e9 never came back (render_svg draws a line per meter); the page's guard answers 400
+    _, edit = api
+    code, j = post(edit, {"op": "room", "width": 1e9})
+    assert code == 400 and "200" in j["error"]
+    assert post(edit, {"op": "room", "width": 6.0})[0] == 200
+
+
+def test_failed_background_compose_is_kept_in_the_state(tmp_path, monkeypatch):
+    # a failed scene.usda rewrite is recorded for the page, and a later success clears it
+    from agentic_sim_world_gen.preview import server
+
+    (tmp_path / "scene.usda").write_text("#usda 1.0\n")
+    ok = []
+
+    def compose(d, log=True):
+        if not ok:
+            raise RuntimeError("no pxr")
+
+    monkeypatch.setattr(service, "compose_scene", compose)
+    assert server._compose_later(tmp_path)
+    server.wait_composed(5)
+    assert "no pxr" in json.loads((tmp_path / page.STATE).read_text())["usd_error"]
+    ok.append(1)
+    assert server._compose_later(tmp_path)
+    server.wait_composed(5)
+    assert "usd_error" not in json.loads((tmp_path / page.STATE).read_text())
+
+
+# --- bad requests answer 400 in Japanese and the server goes on -------------------------------------
+
+
+def _raw(url, header, body=b"{}", token=True):
+    import http.client
+    from urllib.parse import urlparse
+
+    u = urlparse(url)
+    c = http.client.HTTPConnection(u.hostname, u.port, timeout=5)
+    c.putrequest("POST", u.path, skip_host=False)
+    c.putheader("Content-Length", header)
+    if token:
+        c.putheader("X-Agentic-Sim-World-Gen-Token", server.TOKEN)
+    c.endheaders()
+    c.send(body)
+    r = c.getresponse()
+    out = r.status, json.loads(r.read())
+    c.close()
+    return out
+
+
+@pytest.mark.parametrize("length", ["abc", "-1"])
+def test_bad_content_length_is_400_and_the_server_goes_on(scene, api, length):  # noqa: F811
+    _, edit = api
+    code, j = _raw(edit, length)
+    assert code == 400 and "大きさ" in j["error"]
+    assert post(edit, {"op": "move", "id": "chair", "position": [1, 1]})[0] == 200  # same server, next request
+    gallery = edit.rsplit("/study/", 1)[0] + "/api/gallery/pick"
+    assert _raw(gallery, length)[0] == 400
+    assert _raw(edit, str(server.MAX_BODY + 1))[0] == 413
+
+
+def test_error_text_over_http_is_japanese(scene, api):  # noqa: F811
+    _, edit = api
+    code, j = post(edit, {"op": "room", "width": "abc"})
+    assert code == 400 and j["error"] == "数値で入れてください"
+    code, j = post(edit, {"op": "move", "id": "chair", "position": [1e9, 0]})
+    assert code == 400 and "部屋の外" in j["error"]
+    assert post(edit, {"op": "move", "id": "chair", "position": [1, 1]}, token="nope")[1]["error"] == "ページを読み込み直してください"

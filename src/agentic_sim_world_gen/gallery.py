@@ -226,13 +226,15 @@ const token = document.querySelector("meta[name='wg-token']")?.content;
 const msg = document.getElementById("msg");
 function mark(id){document.querySelectorAll(".card").forEach(c=>{const on=c.dataset.id===id;c.classList.toggle("on",on);
   c.querySelector("button").textContent=on?"選択中":"これに近い";});}
-function say(id,title,sent){msg.style.display="block";
-  msg.innerHTML=(sent?"「"+title+"」を選びました。チャットに戻って「これで」と伝えてください。":"チャットで <code>"+id+"</code> に近い、と伝えてください。");}
+function say(id,title,sent){msg.style.display="block";msg.textContent="";
+  if(sent){msg.append("「"+title+"」を選びました。チャットに戻って「これで」と伝えてください。");}
+  else{const c=document.createElement("code");c.textContent=id;msg.append("チャットで ",c," に近い、と伝えてください。");}}
 document.querySelectorAll(".card button").forEach(b=>b.addEventListener("click",async()=>{
-  const c=b.closest(".card"),id=c.dataset.id,title=c.dataset.title;let sent=false;
+  const c=b.closest(".card"),id=c.dataset.id,title=c.dataset.title;let sent=false,err="";
   if(token){try{const r=await fetch("api/gallery/pick",{method:"POST",headers:{"Content-Type":"application/json","X-Agentic-Sim-World-Gen-Token":token},
-    body:JSON.stringify({id})});sent=r.ok;}catch(e){}}
-  mark(id);say(id,title,sent);}));
+    body:JSON.stringify({id})});sent=r.ok;if(!r.ok){try{err=(await r.json()).error||"";}catch(e){}}}catch(e){}}
+  if(sent||!token){mark(id);say(id,title,sent);}
+  else{msg.style.display="block";msg.textContent="選べませんでした"+(err?"（"+err+"）":"")+"。もう一度試してください。";}}));
 const first=document.body.dataset.picked;if(first)mark(first);
 """
 

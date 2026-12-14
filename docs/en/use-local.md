@@ -40,6 +40,8 @@ There are two ports, both on 127.0.0.1 (not exposed to the network).
 | 8765 | Preview HTTP server (runs inside agentic-sim-world-gen-mcp) | `AGENTIC_SIM_WORLD_GEN_PREVIEW` |
 | 8226 | In live mode, where checks are sent to the open Isaac Sim (python_server) | `AGENTIC_SIM_WORLD_GEN_ISAAC_LIVE` |
 
+With `AGENTIC_SIM_WORLD_GEN_PREVIEW=0.0.0.0:8765` the preview is open to the network too, but open it by IP address (a domain name or mDNS name, a port forward that uses a domain name and a proxy send a Host that does not match, and get 403; `ssh -L` and the port forward of desktop VS Code open it as `localhost`). Expose it only on a network you trust.
+
 ## 1. Requirements
 
 | | Used for |

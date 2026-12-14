@@ -67,7 +67,7 @@ def test_default_look_and_preview(tmp_path):
     assert stage.GetPrimAtPath("/World/Lights/Sun").IsValid()
     assert not stage.GetPrimAtPath("/World/Room/Ceiling").IsValid()
     svg = render_svg(_scene(lighting="warehouse", floor="tatami"))
-    assert "床 tatami" in svg and "照明 warehouse" in svg and "#ffd54f" in svg
+    assert "床 畳" in svg and "照明 倉庫" in svg and "#ffd54f" in svg
 
 
 def test_set_room(tmp_path):
@@ -163,7 +163,7 @@ def test_ceiling_has_its_own_surface(tmp_path):
     stage = compose(_scene(ceiling={"color": [0.9, 0.9, 0.9]}), tmp_path / "b.usda")
     assert _bound(stage, "/World/Room/Ceiling") == "/World/Room/Looks/Ceiling"
     assert "天井 custom" in render_svg(_scene(ceiling={"color": [0.9, 0.9, 0.9]}))
-    assert "天井 ceiling_tile" in render_svg(_scene(lighting="office", ceiling=True))
+    assert "天井 システム天井" in render_svg(_scene(lighting="office", ceiling=True))
 
 
 def test_set_room_ceiling(tmp_path):

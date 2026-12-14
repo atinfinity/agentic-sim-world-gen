@@ -104,3 +104,53 @@ def test_page_has_the_controls(scene):  # noqa: F811
     assert "id='room-edit'" in html and "data-op='room'" in html and "data-op='light'" in html
     assert html.count("class='dup'") == 2 and html.count("class='del'") == 2
     assert "id='undo'" not in html  # one version: nothing to undo yet
+
+
+# --- the page's edits refuse positions that cannot be real -----------------------------------------
+
+
+@pytest.mark.parametrize("pos", [[1e9, 0], [0, -1e9], [float("nan"), 0], [float("inf"), 0], [-0.2, 1]])
+def test_move_outside_or_not_finite_is_refused_and_nothing_changes(scene, pos):  # noqa: F811
+    before = (scene / "scene.resolved.json").read_text()
+    with pytest.raises(ValueError):
+        server.edit(scene, {"op": "move", "id": "chair", "position": pos})
+    assert (scene / "scene.resolved.json").read_text() == before
+
+
+def test_move_to_the_edge_passes_and_try_only_needs_finite(scene):  # noqa: F811
+    assert server.edit(scene, {"op": "move", "id": "chair", "position": [0.0, 0.0]})["ok"]
+    assert server.edit(scene, {"op": "move", "id": "chair", "position": [4.0, 3.0]})["ok"]  # 4x3 m room
+    assert "issues" in server.edit(scene, {"op": "try", "id": "chair", "position": [-3, 9], "yaw_deg": 0})
+    for bad in ({"position": [float("nan"), 0], "yaw_deg": 0}, {"position": [1, 1], "yaw_deg": float("inf")}):
+        with pytest.raises(ValueError):
+            server.edit(scene, {"op": "try", "id": "chair", **bad})
+    with pytest.raises(ValueError):
+        server.edit(scene, {"op": "move", "id": "chair", "facing_deg": float("nan")})
+
+
+@pytest.mark.parametrize("req,want", [
+    ({"op": "room", "width": -3}, "幅は0より大きい数にしてください"),
+    ({"op": "room", "width": "abc"}, "数値で入れてください"),
+    ({"op": "density", "density": "zzz"}, "小物の量は選べる値の中から選んでください"),
+    ({"op": "move", "id": "nope", "position": [1, 1]}, "その物体が見つかりません(ページを読み込み直してください)"),
+    ({"op": "move", "position": [1, 1]}, "項目が足りません(id)"),
+    ({"op": "move", "id": "chair", "position": [1, 1, 1]}, "位置は x と y の 2 つで送ってください"),
+    ({"op": "move", "id": "chair", "position": 5}, "位置の形式が正しくありません"),
+    ({"op": "select", "id": "chair", "index": 99}, "その候補はありません"),
+    ({"op": "restore", "version": 99}, "その版は残っていません"),
+    ({"op": "zzz", "id": "chair"}, "この操作には対応していません"),
+])
+def test_ja_maps_what_the_page_gets(scene, req, want):  # noqa: F811
+    try:
+        server.edit(scene, req)
+    except (KeyError, ValueError, IndexError, TypeError) as e:
+        got = server._ja(e)
+    assert got == want
+    assert "pydantic" not in got and "Traceback" not in got and "Error" not in got
+
+
+def test_ja_unknown_goes_in_brackets_without_url_or_class():
+    got = server._ja(ValueError("something odd\nFor further information visit https://x.dev/y"))
+    assert got == "変更できません(something odd)"
+    assert len(server._ja(ValueError("x" * 300))) <= len("変更できません()") + 80
+    assert server._ja(json.JSONDecodeError("Expecting value", "", 0)) == "送られた内容を読み取れません"
