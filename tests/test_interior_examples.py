@@ -106,3 +106,10 @@ def test_konbini_thin_products_lie_flat_and_wall_pieces_hang():
         assert not o.fixed, i
     assert "basket_stand" not in objs and objs["basket"].layout.on is None  # the basket stands on the floor
     assert "corn_soup" not in objs  # the hot case has no usable shelf
+
+
+def test_konbini_pasta_packs_lie_across_the_board():
+    """The pasta packs (Palatial D00747, 25 cm long) stood front to back slid apart in the check (156 of 194):
+    turned a quarter, they lie along the board, 2 rows deep, and stay put."""
+    o = {o.id: o for o in _spec("konbini.json").objects}["cupnoodle"]
+    assert o.front_offset_deg == -90.0
