@@ -1407,11 +1407,18 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
 
 @mcp.tool()
 def add_robot(scene_dir: str, model: str = "turtlebot3_burger", place: str | None = None,
-              pose: tuple[float, float, float] | None = None) -> dict[str, Any]:
+              pose: tuple[float, float, float] | None = None, camera: bool = False,
+              force: bool = False, urdf: str | None = None,
+              robot_spec: dict[str, Any] | str | None = None) -> dict[str, Any]:
     """Add a robot layer (ros/robot.usda, robot.json) for Isaac Sim + ROS 2; needs nav_map.
 
-    Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun."""
-    return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose))
+    Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun. A start in a wall,
+    object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D camera topics.
+    model: built-in turtlebot3_burger or nova_carter (Nova Carter: topics only, Nav2 not checked); ignored with urdf.
+    urdf: path of your own URDF (Isaac Sim converts it once; model = its robot name). robot_spec: what the URDF
+    cannot give (radius, height, lidar, camera_mount ...), a dict or a JSON file path."""
+    return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose, camera=camera, force=force,
+                                                              urdf=urdf, robot_spec=robot_spec))
 
 
 @mcp.tool()

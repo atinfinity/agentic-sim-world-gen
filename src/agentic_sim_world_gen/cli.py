@@ -224,7 +224,8 @@ def _pose_arg(text: str) -> tuple[float, float, float]:
 
 
 def cmd_add_robot(a: argparse.Namespace) -> int:
-    r = service.add_robot(a.scene, a.model, a.place, a.pose)
+    r = service.add_robot(a.scene, a.model, a.place, a.pose, camera=a.camera, force=a.force,
+                          urdf=a.urdf, robot_spec=a.robot_spec)
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
     else:
@@ -558,11 +559,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     ar = sub.add_parser("add-robot", help="a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)")
     ar.add_argument("scene", help="scene directory")
-    ar.add_argument("--model", default="turtlebot3_burger", help="robot model (default turtlebot3_burger)")
+    ar.add_argument("--model", default="turtlebot3_burger", help="built-in robot: turtlebot3_burger or nova_carter (default turtlebot3_burger); ignored with --urdf")
+    ar.add_argument("--urdf", help="your own robot as a URDF file (converted once by Isaac Sim; the model is its robot name)")
+    ar.add_argument("--robot-spec", dest="robot_spec", help="JSON file with what the URDF cannot give (radius, height, lidar, camera_mount ...)")
     arg = ar.add_mutually_exclusive_group()
     arg.add_argument("--place", help="name in nav/places.json (default: the first start)")
     arg.add_argument("--pose", type=_pose_arg, metavar="X,Y,YAW_DEG",
                      help="x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative")
+    ar.add_argument("--camera", action="store_true",
+                    help="add an RGB-D camera (640x480, 5 Hz, /camera/image_raw, /camera/depth/image_raw)")
+    ar.add_argument("--force", action="store_true", help="put it there even if it overlaps a wall, an object or a door")
     ar.add_argument("--json", action="store_true", help="print the whole result")
     ar.set_defaults(fn=cmd_add_robot)
 

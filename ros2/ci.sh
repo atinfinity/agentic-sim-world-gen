@@ -170,14 +170,18 @@ if [ "$rc" = 124 ] || ! grep -q "sim:=true needs isaac_python" /tmp/bringup_nopy
 fi
 echo "bringup ends with isaac ok"
 # The MCP tools drive the same bringup: bringup_start -> status -> same scene again -> check_topics -> stop,
-# with the stub isaac_python (Isaac Sim itself is not run here). A /clock publisher stands in for the bridge.
+# with the stub isaac_python (Isaac Sim itself is not run here). A /clock publisher stands in for the bridge, and an
+# Image publisher for the camera of add-robot --camera (its topics are in robot.json "topics" as camera_*).
 scene2=/tmp/stub/scene2
 rm -rf "$scene2" && mkdir -p "$scene2/ros" "$scene2/ros2_pkg"
 cp -a "$src/ros2/test_fixtures/world_fixture" "$scene2/ros2_pkg/world_fixture"
 touch "$scene2/ros/robot.usda"
-echo '{"format_version": 1, "model": "m", "topics": {"clock": "/clock", "cmd_vel": "/cmd_vel"}}' >"$scene2/ros/robot.json"
+echo '{"format_version": 1, "model": "m", "topics": {"clock": "/clock", "cmd_vel": "/cmd_vel", "camera_image": "/camera/image_raw"}}' \
+  >"$scene2/ros/robot.json"
 ros2 topic pub -r 5 /clock rosgraph_msgs/msg/Clock '{}' >/tmp/clock_pub.log 2>&1 &
 pub_pid=$!
+ros2 topic pub -r 5 /camera/image_raw sensor_msgs/msg/Image '{encoding: rgb8}' >/tmp/image_pub.log 2>&1 &
+img_pid=$!
 export AGENTIC_SIM_WORLD_GEN_CACHE=/tmp/wg_cache
 rm -rf "$AGENTIC_SIM_WORLD_GEN_CACHE"
 python3 - "$stub" "$scene2" <<'PY'
@@ -209,7 +213,9 @@ running = call("bringup_status")
 assert running["state"] == "running" and running["log_tail"] is not None, running
 topics = call("check_topics", scene=scene, timeout_s=15)
 assert topics["ok"], topics
-assert [t["name"] for t in topics["topics"]] == ["clock"] and topics["topics"][0]["received"], topics
+assert [t["name"] for t in topics["topics"]] == ["clock", "camera_image"], topics
+assert all(t["received"] for t in topics["topics"]), topics
+assert topics["topics"][1]["type"] == "sensor_msgs/msg/Image", topics
 stopped = call("bringup_stop")
 assert stopped["ok"] and stopped["state"] == "stopped", stopped
 assert call("bringup_status")["state"] == "none"
@@ -220,6 +226,6 @@ left = subprocess.run(["pgrep", "-f", f"{stub}/isaac_python"], capture_output=Tr
 assert left.returncode != 0, f"stub isaac_python survived bringup_stop: {left.stdout}"
 print("mcp bringup flow ok")
 PY
-kill "$pub_pid" 2>/dev/null || true
+kill "$pub_pid" "$img_pid" 2>/dev/null || true
 pkill -KILL -f "$stub/isaac_python" 2>/dev/null || true
 echo "ros2 ci ok"

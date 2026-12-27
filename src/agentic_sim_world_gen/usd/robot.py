@@ -5,6 +5,8 @@ from sub-layers: without upAxis and metersPerUnit Isaac Sim reads Y-up, cm) and 
 asset at /World/Robot with its variants.
 
     /World/Robot       Xform, reference to the asset, variants ROS and Sensors = Enabled
+        <camera_mount parent>/agentic_sim_world_gen_camera   Camera (with camera=True only), looking along the base's +X
+        <camera_mount parent>/agentic_sim_world_gen_camera_housing   its collider (guide)
 
 /clock /odom /tf /scan are published and /cmd_vel is subscribed by scripts/isaac/ros_run.py. The wheel and
 LiDAR values go from ROBOTS into ros/robot.json, which ros_run.py reads.
@@ -12,6 +14,7 @@ LiDAR values go from ROBOTS into ros/robot.json, which ros_run.py reads.
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -29,6 +32,7 @@ ROBOTS: dict[str, dict[str, Any]] = {
         "asset": "/Isaac/Robots/Turtlebot/Turtlebot3/tb3_burger_processed.usda",  # below the assets root
         "variants": {"ROS": "Enabled", "Sensors": "Enabled"},  # Sensors off: ROS_LidarRTX has no sensor
         "radius": 0.105,  # [m]
+        "height": 0.192,  # [m] top of the robot (ROBOTIS e-Manual: 138 x 178 x 192 mm); objects above it do not block
         "topics": {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/scan", "odom": "/odom",
                    "cmd_vel": "/cmd_vel"},
         "frames": {"odom": "odom", "base_link": "base_link", "base_scan": "base_scan"},
@@ -44,8 +48,66 @@ ROBOTS: dict[str, dict[str, Any]] = {
         # in-place turn never starts; the real robot has a rolling ball caster.
         "frictionless": ["Geometry/base_footprint/base_link/caster_back_link/box"],
         "odom_hz": 30,  # rate of /odom and /tf (odom -> base_link) [Hz]
+        # add-robot --camera: the camera prim goes below `parent` (relative to the robot root; the link it
+        # moves with), at xyz [m] in that link: in front of and above the body, below the LiDAR's top plate.
+        "camera_mount": {"parent": "Geometry/base_footprint/base_link", "xyz": [0.05, 0.0, 0.15]},
+    },
+    # NVIDIA Nova Carter through Isaac Sim's ROS 2 sample. Values read from the 6.1 asset files
+    # (Robots/NVIDIA/NovaCarter/...): base_link is chassis_link/base_link (identity, on the ground between the drive
+    # wheels; the articulation root is chassis_link). The asset's graphs (odometry, drive, IMU, Hawk cameras, RTX LiDAR)
+    # are switched off by ros_run.py like TB3's; Nav2 on it is not verified.
+    "nova_carter": {
+        "asset": "/Isaac/Samples/ROS2/Robots/Nova_Carter_ROS.usd",
+        "variants": {"ROS": "Enabled"},  # as the sample selects it
+        # Robot_Volume (Parts/Robot_Volume_JHD.usd, placed in nova_carter_sim_base.usd) spans x -0.607..0.14 in
+        # base_link and the wheels reach y +-0.24 (725 x 500 mm overall): the circle about base_link through the rear
+        # corners (-0.607, +-0.25). The body is off-centre, so this is larger than half the diagonal (0.44).
+        "radius": 0.66,  # [m]
+        "height": 0.6,  # [m] body top 0.41 (Robot_Volume), the XT-32 LiDAR on it at 0.526
+        "topics": {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/scan", "odom": "/odom",
+                   "cmd_vel": "/cmd_vel"},
+        # front_2d_lidar is the asset's own name for the front RPLidar's frame (isaac:nameOverride)
+        "frames": {"odom": "odom", "base_link": "base_link", "base_scan": "front_2d_lidar"},
+        # frame -> prim, relative to the robot root (ros_run.py; without an entry, the first prim named as the frame)
+        "frame_prims": {"base_link": "chassis_link/base_link", "front_2d_lidar": "chassis_link/sensors/front_RPLidar"},
+        # joints at y +-0.2066 (Variants/Physics/nova_carter_physics.usd), wheel collider radius 0.14; the asset's own
+        # differential_drive graph uses wheelRadius 0.14 and wheelDistance 0.413
+        "drive": {"left_joint": "joint_wheel_left", "right_joint": "joint_wheel_right",
+                  "wheel_radius": 0.14, "wheel_separation": 0.413},
+        # /scan as the front RPLidar S2E (Slamtec: 0.05-30 m, 10 Hz), from front_RPLidar at (0.026, 0, 0.418);
+        # 360 rays (1 deg) instead of the sensor's 0.12 deg, as each ray is one raycast
+        "lidar": {"rays": 360, "range_min": 0.05, "range_max": 30.0, "hz": 10, "intensity": 200.0},
+        "frictionless": [],  # the casters are swivel wheels with joints
+        "odom_hz": 30,
+        # at the height of the front Hawk (0.35); the housing ends at the body's front face (x 0.14)
+        "camera_mount": {"parent": "chassis_link", "xyz": [0.125, 0.0, 0.35]},
     },
 }
+
+CAMERA_NAME = "agentic_sim_world_gen_camera"
+# The camera of add-robot --camera: image size [px], rate [Hz], horizontal field of view [deg], clipping [m],
+# and what ros_run.py publishes.
+CAMERA: dict[str, Any] = {
+    "width": 640, "height": 480, "hz": 5, "hfov_deg": 69.0, "clip": [0.01, 50.0],
+    "topics": {"image": "/camera/image_raw", "depth": "/camera/depth/image_raw",
+               "camera_info": "/camera/camera_info", "depth_camera_info": "/camera/depth/camera_info"},
+    "frames": {"link": "camera_link", "optical": "camera_optical_frame"},
+}
+# Collider of the camera's housing, centred on the lens: [x, y, z] size [m]. It reaches farther than the near clip, so
+# the image cannot start inside a wall or door that the robot touches.
+CAMERA_HOUSING = (0.03, 0.09, 0.025)
+H_APERTURE = 20.955  # [mm] USD's default horizontal aperture; the focal length sets the field of view
+
+
+def camera_prim(spec: dict[str, Any]) -> str:
+    """Path of the camera prim of add-robot --camera for a robot `spec` (a row of ROBOTS)."""
+    return f"{ROBOT_PRIM}/{spec['camera_mount']['parent']}/{CAMERA_NAME}"
+
+
+def camera_lens(width: int, height: int, hfov_deg: float) -> tuple[float, float, float]:
+    """(focal length, horizontal aperture, vertical aperture) [mm] for hfov_deg with square pixels."""
+    focal = H_APERTURE / 2 / math.tan(math.radians(hfov_deg) / 2)
+    return focal, H_APERTURE, H_APERTURE * height / width
 
 
 def _frictionless(stage: Usd.Stage, rels: list[str]) -> None:
@@ -67,11 +129,42 @@ def _frictionless(stage: Usd.Stage, rels: list[str]) -> None:
                                                      "physics")
 
 
-def write_layer(scene_usd: str | Path, out: str | Path, model: str, x: float, y: float, yaw_deg: float,
-                z: float = 0.01) -> Path:
-    """Write `out` (a .usda) over scene_usd with `model` at (x, y, z) [m], turned yaw_deg about +Z.
-    scene_usd is only read. Overwrites out."""
-    spec = ROBOTS[model]
+def _camera(stage: Usd.Stage, spec: dict[str, Any]) -> None:
+    """The camera prim below the mount link: USD cameras look along -Z with +Y up, so rotate XYZ (90, 0, -90)
+    to look along the link's +X with +Z up (camera_link in ROS)."""
+    path = Sdf.Path(camera_prim(spec))
+    links = [p for p in path.GetParentPath().GetPrefixes() if p.pathElementCount > Sdf.Path(ROBOT_PRIM).pathElementCount]
+    cam = UsdGeom.Camera.Define(stage, path)
+    box = UsdGeom.Cube.Define(stage, path.GetParentPath().AppendChild(CAMERA_NAME + "_housing"))
+    for p in links:  # Define made the asset's links typeless defs: they stay overs on the referenced asset
+        stage.GetRootLayer().GetPrimAtPath(p).specifier = Sdf.SpecifierOver
+    focal, h_ap, v_ap = camera_lens(CAMERA["width"], CAMERA["height"], CAMERA["hfov_deg"])
+    cam.CreateFocalLengthAttr(focal)
+    cam.CreateHorizontalApertureAttr(h_ap)
+    cam.CreateVerticalApertureAttr(v_ap)
+    cam.CreateClippingRangeAttr(Gf.Vec2f(*CAMERA["clip"]))
+    cam.CreateProjectionAttr(UsdGeom.Tokens.perspective)
+    xf = UsdGeom.Xformable(cam)
+    xf.AddTranslateOp().Set(Gf.Vec3d(*spec["camera_mount"]["xyz"]))
+    xf.AddRotateXYZOp().Set(Gf.Vec3f(90.0, 0.0, -90.0))
+    box.CreateSizeAttr(1.0)
+    box.CreateExtentAttr([(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)])
+    box.CreatePurposeAttr(UsdGeom.Tokens.guide)  # not in the images
+    box.AddTranslateOp().Set(Gf.Vec3d(*spec["camera_mount"]["xyz"]))
+    box.AddScaleOp().Set(Gf.Vec3f(*CAMERA_HOUSING))
+    UsdPhysics.CollisionAPI.Apply(box.GetPrim())
+
+
+def asset_ref(spec: dict[str, Any]) -> str:
+    """The reference of a ROBOTS row: its asset below the assets root, as a URL."""
+    return materials.url(spec["asset"])
+
+
+def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], ref: str, x: float, y: float,
+                yaw_deg: float, z: float = 0.01, camera: bool = False) -> Path:
+    """Write `out` (a .usda) over scene_usd with the robot `spec` (a ROBOTS row: variants, frictionless,
+    camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
+    yaw_deg about +Z, with the camera of CAMERA when `camera`. scene_usd is only read. Overwrites out."""
     scene_usd, out = Path(scene_usd), Path(out)
     src = Sdf.Layer.FindOrOpen(str(scene_usd))
     if src is None:
@@ -90,13 +183,15 @@ def write_layer(scene_usd: str | Path, out: str | Path, model: str, x: float, y:
     xf.AddTranslateOp().Set(Gf.Vec3d(x, y, z))
     xf.AddRotateZOp().Set(float(yaw_deg))
     _frictionless(stage, spec.get("frictionless", []))
+    if camera:
+        _camera(stage, spec)
     layer.Save()
     del stage, layer, robot, xf
     # The reference and the variant selections go in on the layer, after the stage is gone: a stage would
     # compose the reference at once and open the remote asset (a Warning on stderr every time).
     layer = Sdf.Layer.FindOrOpen(str(out))
     pspec = layer.GetPrimAtPath(ROBOT_PRIM)
-    pspec.referenceList.Add(Sdf.Reference(materials.url(spec["asset"])))
+    pspec.referenceList.Add(Sdf.Reference(ref))
     for name, value in spec["variants"].items():  # selected here; the variant sets come from the asset
         pspec.variantSelections[name] = value
     layer.Save()

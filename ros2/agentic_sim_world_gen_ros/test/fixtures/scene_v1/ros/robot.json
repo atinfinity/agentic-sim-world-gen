@@ -15,7 +15,11 @@
   "tf_static": "/tf_static",
   "scan": "/scan",
   "odom": "/odom",
-  "cmd_vel": "/cmd_vel"
+  "cmd_vel": "/cmd_vel",
+  "camera_image": "/camera/image_raw",
+  "camera_depth": "/camera/depth/image_raw",
+  "camera_camera_info": "/camera/camera_info",
+  "camera_depth_camera_info": "/camera/depth/camera_info"
  },
  "frames": {
   "odom": "odom",
@@ -36,5 +40,22 @@
   "hz": 5,
   "intensity": 200.0
  },
- "odom_hz": 30
+ "odom_hz": 30,
+ "camera": {
+  "prim": "/World/Robot/Geometry/base_footprint/base_link/agentic_sim_world_gen_camera",
+  "width": 640,
+  "height": 480,
+  "hz": 10,
+  "hfov_deg": 69.0,
+  "topics": {
+   "image": "/camera/image_raw",
+   "depth": "/camera/depth/image_raw",
+   "camera_info": "/camera/camera_info",
+   "depth_camera_info": "/camera/depth/camera_info"
+  },
+  "frames": {
+   "link": "camera_link",
+   "optical": "camera_optical_frame"
+  }
+ }
 }

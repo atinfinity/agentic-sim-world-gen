@@ -37,6 +37,9 @@ SDG_SCRIPT = CHECK_SCRIPT.with_name("sdg.py")
 
 
 NAV_MAP_SCRIPT = CHECK_SCRIPT.with_name("nav_map.py")
+URDF_SCRIPT = CHECK_SCRIPT.with_name("import_urdf.py")
+# Part of the cache key of a converted URDF: the extension (Isaac Sim 6.1) and the importer settings import_urdf.py uses.
+URDF_IMPORTER = "isaacsim.asset.importer.urdf 3.11.10; fix_base=False merge_fixed_joints=False wheels=velocity"
 
 
 def isaac_python() -> Path | None:
@@ -91,6 +94,72 @@ def _isaac_failure(proc: subprocess.CompletedProcess) -> dict[str, Any]:
         lines = [x for x in out.strip().splitlines() if x.strip() and "Warning: in _ReportErrors" not in x]
         err["error"] = f"Isaac Sim exited with {proc.returncode}: {lines[-1][-300:] if lines else 'no output'}"
     return err
+
+
+def urdf_cache_root() -> Path:
+    return Path(os.environ.get("AGENTIC_SIM_WORLD_GEN_CACHE", "~/.cache/agentic-sim-world-gen")).expanduser() / "urdf"
+
+
+def urdf_cache_key(urdf: str | Path, uspec: Any, wheels: list[str], packages: dict[str, str]) -> str:
+    """sha256 of what the conversion depends on: URDF and mesh bytes (local and package:// ones), the wheel joints,
+    the package roots, the importer settings and import_urdf.py."""
+    from agentic_sim_world_gen.urdf_robot import hash_inputs
+
+    h = hashlib.sha256(hash_inputs(uspec, urdf).encode())
+    h.update(URDF_IMPORTER.encode())
+    h.update(URDF_SCRIPT.read_bytes() if URDF_SCRIPT.exists() else b"")
+    for w in wheels:
+        h.update(b"\0wheel:" + w.encode())
+    for name, root in sorted(packages.items()):
+        h.update(f"\0package:{name}".encode())
+        for m in sorted(uspec.meshes):
+            if m.startswith(f"package://{name}/"):
+                f = Path(root) / m[len(f"package://{name}/"):]
+                h.update(m.encode())
+                if f.is_file():
+                    h.update(f.read_bytes())
+    return h.hexdigest()
+
+
+def convert_urdf(urdf: str | Path, uspec: Any, wheels: list[str], packages: dict[str, str],
+                 timeout_s: int = 900) -> dict[str, Any]:
+    """Convert `urdf` to USD with import_urdf.py (Isaac Sim), or find it in AGENTIC_SIM_WORLD_GEN_CACHE/urdf/<key>/ (the same
+    URDF and meshes are not converted twice). Returns {"ok": True, "dir": <cache>/usd, "result": <import_urdf.py's
+    JSON>, "cached": bool} or {"ok": False, "error": ...}; nothing is left in the cache on a failure."""
+    from agentic_sim_world_gen import atomic
+
+    key = urdf_cache_key(urdf, uspec, wheels, packages)
+    final = urdf_cache_root() / key
+    done = final / "result.json"
+    if done.exists():
+        return {"ok": True, "dir": final / "usd", "result": json.loads(done.read_text()), "cached": True}
+    tmp = atomic.temp_for(final)
+    tmp.mkdir(parents=True)
+    try:
+        args = [str(Path(urdf).resolve()), "--usd-dir", str(tmp / "usd"), "--out", str(tmp / "result.json")]
+        for w in wheels:
+            args += ["--wheel-joint", w]
+        for name, root in packages.items():
+            args += ["--package", f"{name}={root}"]
+        proc, err = _run_isaac(URDF_SCRIPT, args, timeout_s)
+        if err:
+            return err
+        assert proc is not None
+        res_file = tmp / "result.json"
+        result = json.loads(res_file.read_text()) if res_file.exists() else None
+        if proc.returncode != 0 or not result or not result.get("ok"):
+            if result and result.get("error"):
+                return {"ok": False, "error": f"URDF conversion failed: {result['error']}",
+                        "stderr_tail": (proc.stdout + proc.stderr)[-3000:]}
+            return {"ok": False, **_isaac_failure(proc)}
+        try:
+            os.rename(tmp, final)
+        except OSError:  # another process converted the same URDF meanwhile: use its copy
+            if not done.exists():
+                raise
+        return {"ok": True, "dir": final / "usd", "result": result, "cached": False}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 LIVE_DEFAULT = "127.0.0.1:8226"

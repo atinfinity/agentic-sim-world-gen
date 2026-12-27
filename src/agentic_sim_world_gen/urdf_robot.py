@@ -1,0 +1,203 @@
+"""Read a user's URDF into one ROBOTS row. Pure: xml.etree only, no pxr and no Isaac.
+
+The URDF gives the drive joints, the wheel separation and radius (when the wheel's collision is a cylinder) and the
+frames. What it cannot give (radius, height, lidar, camera_mount) comes from the user's spec, a dict shaped like one
+ROBOTS row (a partial one). `urdf_spec` returns the row, or what is missing.
+"""
+from __future__ import annotations
+
+import hashlib
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+TOPICS = {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/scan", "odom": "/odom",
+          "cmd_vel": "/cmd_vel"}
+SCAN_LINKS = ("base_scan", "lidar", "laser", "scan", "lidar_link", "laser_link", "base_laser", "laser_frame")
+LIDAR_REQUIRED = ("rays", "range_min", "range_max", "hz")
+DEFAULT_INTENSITY = 200.0
+
+
+@dataclass
+class UrdfSpec:
+    name: str = ""  # the <robot name>
+    row: dict[str, Any] | None = None  # a ROBOTS row without asset / variants; None if `missing` is not empty
+    missing: list[str] = field(default_factory=list)  # keys (and why) that neither the URDF nor the spec gave
+    joints: dict[str, dict[str, Any]] = field(default_factory=dict)  # joint name -> type, parent, child, xyz
+    links: list[str] = field(default_factory=list)
+    packages: list[str] = field(default_factory=list)  # package names in package:// mesh paths
+    meshes: list[str] = field(default_factory=list)  # mesh filenames as written
+    inputs: list[str] = field(default_factory=list)  # local files whose bytes the conversion depends on
+
+    @property
+    def ok(self) -> bool:
+        return self.row is not None
+
+
+def _floats(text: str | None, n: int = 3) -> list[float]:
+    vals = [float(v) for v in (text or "").split()]
+    return (vals + [0.0] * n)[:n]
+
+
+def _num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def hash_inputs(spec: UrdfSpec, urdf_path: str | Path) -> str:
+    """sha256 over the URDF bytes and the local mesh files it names (package:// ones are not read here)."""
+    h = hashlib.sha256(Path(urdf_path).read_bytes())
+    for p in sorted(spec.inputs):
+        h.update(p.encode())
+        h.update(Path(p).read_bytes())
+    return h.hexdigest()
+
+
+def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) -> UrdfSpec:
+    """Parse `urdf_path`; fill a ROBOTS row from it and `user_spec` (the user's keys win). ValueError if the file is
+    not a URDF; a missing value is reported in `.missing` (with `.joints` to choose from), not raised."""
+    path = Path(urdf_path)
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError) as e:
+        raise ValueError(f"cannot read {path}: {e}") from e
+    if root.tag != "robot" or not root.get("name"):
+        raise ValueError(f"{path} is not a URDF (needs <robot name=...>)")
+    user = dict(user_spec or {})
+    out = UrdfSpec(name=root.get("name", ""))
+
+    links = {l.get("name", ""): l for l in root.findall("link")}
+    out.links = list(links)
+    for j in root.findall("joint"):
+        origin = j.find("origin")
+        parent, child = j.find("parent"), j.find("child")
+        out.joints[j.get("name", "")] = {
+            "type": j.get("type", ""), "parent": parent.get("link", "") if parent is not None else "",
+            "child": child.get("link", "") if child is not None else "",
+            "xyz": _floats(origin.get("xyz") if origin is not None else None)}
+    for m in root.iter("mesh"):
+        fn = m.get("filename", "")
+        if not fn:
+            continue
+        out.meshes.append(fn)
+        if fn.startswith("package://"):
+            pkg = fn[len("package://"):].split("/", 1)[0]
+            if pkg not in out.packages:
+                out.packages.append(pkg)
+        else:
+            local = Path(fn.removeprefix("file://"))
+            if not local.is_absolute():
+                local = path.parent / local
+            out.inputs.append(str(local))
+
+    missing = out.missing
+    names = ", ".join(f"{n} ({j['type']})" for n, j in out.joints.items()) or "none"
+
+    def wheel_radius(joint: str) -> float | None:
+        link = links.get(out.joints.get(joint, {}).get("child", ""))
+        if link is None:
+            return None
+        for c in link.findall("collision"):
+            cyl = c.find("geometry/cylinder")
+            if cyl is not None and cyl.get("radius"):
+                return float(cyl.get("radius"))
+        return None
+
+    # drive: the user's names, else the two continuous joints (left = the larger y)
+    drive = dict(user.get("drive") or {})
+    cont = [n for n, j in out.joints.items() if j["type"] == "continuous"]
+    if not (drive.get("left_joint") and drive.get("right_joint")):
+        if len(cont) == 2 and len({out.joints[n]["parent"] for n in cont}) > 1:
+            # y of a joint origin is in its parent's frame: with two parents it says nothing about left and right
+            missing.append("drive.left_joint / drive.right_joint (the two continuous joints hang on different parent "
+                           f"links, so which is left is not guessed; joints: {names})")
+        elif len(cont) == 2:
+            left, right = sorted(cont, key=lambda n: -out.joints[n]["xyz"][1])
+            drive.setdefault("left_joint", left)
+            drive.setdefault("right_joint", right)
+        else:
+            missing.append(f"drive.left_joint / drive.right_joint (continuous joints: {len(cont)}, need 2; joints: {names})")
+    bad = [f"drive.{k} {drive[k]!r} is not a joint (joints: {names})" for k in ("left_joint", "right_joint")
+           if drive.get(k) and drive[k] not in out.joints]
+    missing += bad
+    if drive.get("left_joint") and drive.get("right_joint") and not bad:
+        same_parent = out.joints[drive["left_joint"]]["parent"] == out.joints[drive["right_joint"]]["parent"]
+        if "wheel_separation" not in drive and not same_parent:
+            missing.append("drive.wheel_separation (the wheel joints hang on different parent links)")
+        elif "wheel_separation" not in drive:
+            sep = abs(out.joints[drive["left_joint"]]["xyz"][1] - out.joints[drive["right_joint"]]["xyz"][1])
+            if sep > 0:
+                drive["wheel_separation"] = round(sep, 6)
+            else:
+                missing.append("drive.wheel_separation (the two wheel joints are at the same y)")
+        if "wheel_radius" not in drive:
+            r = wheel_radius(drive["left_joint"])
+            if r:
+                drive["wheel_radius"] = r
+            else:
+                missing.append("drive.wheel_radius (the wheel's collision is not a cylinder)")
+
+    # frames
+    frames = dict(user.get("frames") or {})
+    frames.setdefault("odom", "odom")
+    if "base_link" not in frames:
+        if "base_link" in links:
+            frames["base_link"] = "base_link"
+        else:
+            missing.append(f"frames.base_link (no link named base_link; links: {', '.join(links)})")
+    if "base_scan" not in frames:
+        found = next((n for n in SCAN_LINKS if n in links), None)
+        if found:
+            frames["base_scan"] = found
+        else:
+            missing.append(f"frames.base_scan (no link named one of {', '.join(SCAN_LINKS)}; links: {', '.join(links)})")
+    for k in ("base_link", "base_scan"):
+        if k in frames and frames[k] not in links:
+            missing.append(f"frames.{k} {frames[k]!r} is not a link (links: {', '.join(links)})")
+
+    # what only the user knows
+    for k in ("radius", "height"):
+        if not isinstance(user.get(k), (int, float)) or user[k] <= 0:
+            missing.append(k)
+    lidar_in = user.get("lidar") or {}
+    if not isinstance(lidar_in, dict):
+        missing.append("lidar (must be an object)")
+        lidar_in = {}
+    lidar = dict(lidar_in)
+    missing += [f"lidar.{k}" for k in LIDAR_REQUIRED if k not in lidar]
+    for k in LIDAR_REQUIRED:
+        if k in lidar and not (_num(lidar[k]) and lidar[k] > 0):
+            missing.append(f"lidar.{k} (must be a positive number, got {lidar[k]!r})")
+    if all(_num(lidar.get(k)) for k in ("range_min", "range_max")) and lidar["range_min"] >= lidar["range_max"]:
+        missing.append("lidar.range_min (must be less than lidar.range_max)")
+    lidar.setdefault("intensity", DEFAULT_INTENSITY)
+    cam = user.get("camera_mount")
+    if cam is not None and not (isinstance(cam, dict) and isinstance(cam.get("parent"), str)
+                                and isinstance(cam.get("xyz"), (list, tuple)) and len(cam["xyz"]) == 3
+                                and all(_num(v) for v in cam["xyz"])):
+        missing.append("camera_mount (needs parent: str and xyz: 3 numbers)")
+    fl = user.get("frictionless")
+    if fl is not None and not (isinstance(fl, (list, tuple)) and all(isinstance(v, str) for v in fl)):
+        missing.append("frictionless (must be a list of link names)")
+    if user.get("packages") is not None and not isinstance(user["packages"], dict):
+        missing.append("packages (must be an object {name: folder})")
+
+    if missing:
+        return out
+    row: dict[str, Any] = {
+        "radius": user["radius"], "height": user["height"], "topics": _merge(TOPICS, user.get("topics") or {}),
+        "frames": frames, "drive": drive, "lidar": lidar, "frictionless": list(user.get("frictionless") or []),
+        "odom_hz": user.get("odom_hz", 30)}
+    if user.get("frame_prims"):
+        row["frame_prims"] = dict(user["frame_prims"])
+    if cam is not None:
+        row["camera_mount"] = cam
+    out.row = row
+    return out

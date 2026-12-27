@@ -104,6 +104,17 @@ def test_launch_py(scene):
 
 
 
+def test_urdf_robot_reached_through_scene_dir(scene):
+    """A URDF robot keeps its assets in <scene>/ros/urdf/, next to ros/robot.usda: sim:=true opens that usda
+    from scene_dir, so nothing of ros/urdf/ is copied into (or needed by) the package."""
+    (scene / "ros" / "urdf").mkdir(parents=True)
+    (scene / "ros" / "urdf" / "robot.usda").write_text("#usda 1.0\n")
+    service.ros2_package(scene)
+    pkg = scene / "ros2_pkg" / "cafe"
+    assert not any("urdf" in str(p.relative_to(pkg)) for p in pkg.rglob("*"))
+    assert 'scene / "ros" / "robot.usda"' in (pkg / "launch" / "bringup.launch.py").read_text()
+
+
 def _load_launch(path: Path, monkeypatch, share: Path):
     """The generated launch file with stand-in launch / launch_ros modules: each action records its arguments."""
     import sys
@@ -331,3 +342,37 @@ def test_rviz_view_fits_map(scene):
     assert x == pytest.approx(meta["origin"][0] + w / 2) and y == pytest.approx(meta["origin"][1] + h / 2)
     assert w * scale <= ros2_pkg.RVIZ_VIEW_PX[0] and h * scale <= ros2_pkg.RVIZ_VIEW_PX[1]
     assert max(w * scale / ros2_pkg.RVIZ_VIEW_PX[0], h * scale / ros2_pkg.RVIZ_VIEW_PX[1]) == pytest.approx(0.85)
+
+
+def _displays(scene, name="cafe"):
+    rviz = yaml.safe_load((scene / "ros2_pkg" / name / "rviz" / "world.rviz").read_text())
+    return rviz["Visualization Manager"]["Displays"]
+
+
+def test_rviz_camera_image_only_with_a_camera(tmp_path):
+    """an Image display of the camera topic when robot.json has a camera (add-robot --camera), else none."""
+    plain = make(tmp_path / "a")
+    assert service.ros2_package(plain)["ok"]
+    assert "rviz_default_plugins/Image" not in [d["Class"] for d in _displays(plain)]
+    cam = {"prim": "/World/Robot/x/agentic_sim_world_gen_camera", "width": 640, "height": 480, "hz": 10, "hfov_deg": 69.0,
+           "topics": {"image": "/cam/rgb", "depth": "/cam/depth", "camera_info": "/cam/info",
+                      "depth_camera_info": "/cam/depth_info"},
+           "frames": {"link": "camera_link", "optical": "camera_optical_frame"}}
+    d = make(tmp_path / "b", robot={**ROBOT, "topics": {**ROBOT["topics"], "camera_image": "/cam/rgb"}, "camera": cam})
+    assert service.ros2_package(d)["ok"]
+    (img,) = [x for x in _displays(d) if x["Class"] == "rviz_default_plugins/Image"]
+    assert img["Topic"]["Value"] == "/cam/rgb" and img["Enabled"] is True
+    assert [x["Class"] for x in _displays(d) if x["Class"] != "rviz_default_plugins/Image"] == \
+        [x["Class"] for x in _displays(plain)]
+
+
+def test_nova_carter_nav2_params(tmp_path):
+    """Nova Carter's radius from robot.json and its own inflation radius (3x 0.66 would close doorways)."""
+    robot = {**ROBOT, "model": "nova_carter", "radius": 0.66,
+             "frames": {"odom": "odom", "base_link": "base_link", "base_scan": "front_2d_lidar"}}
+    d = make(tmp_path, robot=robot)
+    service.ros2_package(d)
+    p = yaml.safe_load((d / "ros2_pkg" / "cafe" / "params" / "nav2_params.yaml").read_text())
+    for c in ("local_costmap", "global_costmap"):
+        prm = p[c][c]["ros__parameters"]
+        assert prm["robot_radius"] == 0.66 and prm["inflation_layer"]["inflation_radius"] == 1.0

@@ -25,6 +25,7 @@ FORMAT_VERSION = 1
 # per robot model: what the Nav2 parameters need that ROBOTS (usd/robot.py) does not say
 NAV2: dict[str, dict[str, float]] = {
     "turtlebot3_burger": {"inflation_radius": 0.3},  # [m]; about 3x the robot radius
+    "nova_carter": {"inflation_radius": 1.0},  # [m]; 3x its radius (0.66) would close most doorways
 }
 
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -113,10 +114,34 @@ def map_view(map_dir: str | Path) -> tuple[float, float, float]:
     return ox + w / 2, oy + h / 2, scale
 
 
+def _camera_display(robot: dict[str, Any]) -> str:
+    """An rviz Image display of the camera's color topic (robot.json "camera"), or "" without a camera."""
+    cam = robot.get("camera")
+    topic = cam.get("topics", {}).get("image") if isinstance(cam, dict) else None
+    if not isinstance(topic, str) or not topic:
+        return ""
+    return f"""    - Class: rviz_default_plugins/Image
+      Enabled: true
+      Max Value: 1
+      Median window: 5
+      Min Value: 0
+      Name: Camera
+      Normalize Range: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: "{topic}"
+      Value: true"""
+
+
 def rviz_config(robot: dict[str, Any], map_dir: str | Path | None = None) -> str:
-    """rviz/world.rviz with the robot's scan topic; with `map_dir`, the view is centered on the map and fits it."""
+    """rviz/world.rviz with the robot's scan topic (and its camera image, if it has a camera); with `map_dir`, the
+    view is centered on the map and fits it."""
     x, y, scale = map_view(map_dir) if map_dir is not None else (0.0, 0.0, 40.0)
-    tokens = {"SCAN_TOPIC": robot["topics"]["scan"], "VIEW_X": _num(x), "VIEW_Y": _num(y), "VIEW_SCALE": _num(scale)}
+    tokens = {"SCAN_TOPIC": robot["topics"]["scan"], "VIEW_X": _num(x), "VIEW_Y": _num(y), "VIEW_SCALE": _num(scale),
+              "CAMERA_DISPLAY": _camera_display(robot)}
     return _fill((DATA / "world.rviz").read_text(encoding="utf-8"), tokens, "world.rviz")
 
 

@@ -1518,6 +1518,8 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     SHOWN_JSON,
     SMALL_MOVE_M,
     SMALL_TURN_DEG,
+    URDF_IMPORTER,
+    URDF_SCRIPT,
     _apply_fit,
     _changed_rows,
     _check_in_isaac,
@@ -1550,6 +1552,7 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     _use_photo_aisle,
     check_in_isaac,
     compare_photo,
+    convert_urdf,
     fit_photos,
     front_stage,
     front_targets,
@@ -1562,6 +1565,8 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     nav_ja,
     nav_map,
     summarize_report,
+    urdf_cache_key,
+    urdf_cache_root,
 )
 from agentic_sim_world_gen.service.mutate import (  # noqa: F401
     _ITEM_WORDS,
