@@ -689,19 +689,11 @@
    }
   },
   {
-   "id": "basket_stand",
-   "query": "shopping basket stand",
-   "layout": {
-    "against_wall": "south",
-    "along": 0.752
-   }
-  },
-  {
    "id": "basket",
    "query": "shopping basket",
    "layout": {
-    "on": "basket_stand",
-    "on_height": 0.24
+    "against_wall": "south",
+    "along": 0.752
    }
   },
   {

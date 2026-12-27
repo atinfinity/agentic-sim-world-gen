@@ -707,7 +707,9 @@ def _solve_once(scene: ResolvedScene, order: list[str]) -> tuple[list[Issue], li
             (rx, ry), (fx, fy) = unit(tf + 90.0), unit(tf)  # right of a person facing its front; its front
             o.position = (round(t.position[0] + right * rx + front * fx, 4),
                           round(t.position[1] + right * ry + front * fy, 4))
-            o.z = round(t.z + (ta.size_m[2] if lay.on_height is None else lay.on_height), 4)
+            top = ta.size_m[2]  # no surface above it: a basket asked at 0.24 m over a 0.125 m stand hung in the air
+            on = top if lay.on_height is None else lay.on_height
+            o.z = round(t.z + (min(on, top) if top > 0 else on), 4)  # 0: the size is unknown
             o.yaw_deg = yaw_for_facing(a, o, tf)
         elif lay.in_front_of or lay.next_to:
             tid = lay.in_front_of or lay.next_to

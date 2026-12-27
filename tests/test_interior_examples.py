@@ -108,6 +108,13 @@ def test_konbini_thin_products_lie_flat_and_wall_pieces_hang():
     assert "corn_soup" not in objs  # the hot case has no usable shelf
 
 
+@pytest.mark.parametrize("name", ["hundred_yen_shop.json", "drugstore.json", "konbini_site.json"])
+def test_shop_baskets_stand_on_the_floor(name):
+    """the catalogue has no basket stand; the search gave a 12 cm spray gun holder and the basket fell off it."""
+    objs = {o.id: o for o in _spec(name).objects}
+    assert "basket_stand" not in objs and objs["basket"].layout.against_wall == "south"
+
+
 def test_konbini_pasta_packs_lie_across_the_board():
     """The pasta packs (Palatial D00747, 25 cm long) stood front to back slid apart in the check (156 of 194):
     turned a quarter, they lie along the board, 2 rows deep, and stay put."""

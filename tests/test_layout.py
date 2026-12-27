@@ -324,6 +324,15 @@ def test_on_offset_off_the_support(tmp_path):
     assert ("unsupported", ["lamp", "desk"]) in [(i["kind"], i["objects"]) for i in st["issues"]]
 
 
+def test_on_height_stops_at_the_support_top(tmp_path):
+    """a surface asked for above the support's top left the object in the air (the basket fell 0.5 m)."""
+    st = scene(tmp_path, [
+        {"id": "desk", "query": "desk", "layout": {"center": True}},
+        {"id": "lamp", "query": "desk lamp", "layout": {"on": "desk", "on_height": 1.5}},
+    ])
+    assert objs(st)["lamp"]["z"] == pytest.approx(0.74)
+
+
 def test_on_height_needs_on():
     from agentic_sim_world_gen.scene.spec import Layout
 

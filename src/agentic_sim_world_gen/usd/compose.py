@@ -614,6 +614,18 @@ def _stock_merge(uri: str | None) -> list[dict]:
     return reset_parts.scan_merge(uri, reset_parts.cache_dir())
 
 
+def _stock_one_body(uri: str | None) -> list[dict]:
+    """How to make a stocked product of several rigid bodies one body ([] for the others). Its parts burst on the
+    shelf: a soap's liquid and cap are fixed to the bottle but not to each other, and as boxes they overlap; a food
+    box's lid lies loose with 1.5 g latches on it. The parts flew across the shop, and PhysX's invalid transforms
+    spread to products that stand still when alone (hundred_yen_shop: 422 unstable, 2 with one body each)."""
+    if not uri or uri.startswith(("polyhaven:", "generic:")):
+        return []
+    from agentic_sim_world_gen.usd import reset_parts
+
+    return reset_parts.scan_one_body(uri, reset_parts.cache_dir())
+
+
 def _stock_com(stage: Usd.Stage, path: str, uri: str | None) -> None:
     """A simulated product whose body has no centerOfMass while its collider mesh has one: the body gets the
     collider's bbox centre (an override in the scene layer, like the box colliders). PhysX doubles the mesh's value
@@ -886,6 +898,9 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
         merge = _stock_merge(uri) if o.fill is not None else []
         if merge and paths:
             group.SetCustomDataByKey("agentic_sim_world_gen:merged_colliders", len(merge))
+        no_physics = any(k.lower() == "physics" and v.lower() == "none"
+                         for k, v in {**a.variant_selections, **o.variants}.items())  # a body without colliders falls
+        whole = [] if o.fill is None or no_physics or scene.is_fixed(o) else _stock_one_body(uri)
         for path, inst in zip(paths, insts):
             _add_asset(stage, path, a, uri, o, inst)
             if sdf:
@@ -898,6 +913,13 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 reset_parts.merge_colliders(stage, f"{path}/{ASSET_CHILD}", merge)
             if o.fill is not None and not o.fill.simulated(inst.id.split(".", 1)[1]):
                 _make_static(stage, path, uri)
+            elif whole:
+                from agentic_sim_world_gen.usd import reset_parts
+
+                reset_parts.one_body(stage, f"{path}/{ASSET_CHILD}", whole[0])
+                stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:one_body", len(whole[0]["bodies"]))
+                if o.fill.lay_flat and whole[0]["com"]:  # as _stock_com does for a single body
+                    reset_parts.set_com(stage, f"{path}/{ASSET_CHILD}", [{"path": ".", "com": whole[0]["com"]}])
             elif o.fill is not None and o.fill.lay_flat and not scene.is_fixed(o):
                 _stock_com(stage, path, uri)
             elif o.fill is None and _hung(o):
