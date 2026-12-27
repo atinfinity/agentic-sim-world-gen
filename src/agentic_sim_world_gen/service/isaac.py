@@ -1396,7 +1396,7 @@ def generate_data(scene: str | Path, sdg: SdgSpec | dict[str, Any] | None = None
     if dry_run:
         return {"ok": True, **head, "sample_frames": pl["frames"][:3]}
     core.compose_scene(d)
-    for sub in ("basic", "coco", "kitti"):
+    for sub in ("basic", "coco", "kitti", "bag"):  # bag: made from basic by sdg_bag
         shutil.rmtree(out / sub, ignore_errors=True)
     for f in ("summary.json", "sheet.jpg", "frames.json"):
         (out / f).unlink(missing_ok=True)

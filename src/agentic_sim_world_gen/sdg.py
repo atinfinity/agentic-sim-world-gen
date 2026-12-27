@@ -296,7 +296,10 @@ def plan(scene: ResolvedScene, sdg: SdgSpec | None = None) -> dict:
         if pose is None:  # nowhere to stand around the targets: room center, looking at a target
             failed += 1
             t = rng.choice(targets)
-            pose = {"position": [round(room_c[0], 4), round(room_c[1], 4), round(_r(rng, cam.height), 4)],
+            x, y = room_c
+            if math.dist((x, y), t.center[:2]) < 0.05:  # right above it: straight down has no "up" for the picture
+                x += 0.05
+            pose = {"position": [round(x, 4), round(y, 4), round(_r(rng, cam.height), 4)],
                     "look_at": [round(v, 4) for v in t.center], "target": t.id}
         pose["hfov_deg"] = round(_r(rng, cam.hfov_deg), 3)
         f = {"camera": pose}
