@@ -87,6 +87,19 @@ def test_cameras_stand_in_free_space(tmp_path):
         assert "light_scale" in f and "color_temp_k" in f and "floor_color" not in f
 
 
+@pytest.mark.parametrize("x", [1.5, 1.52, 1.55, 1.46])
+def test_fallback_camera_does_not_look_straight_down(tmp_path, x):
+    """Nowhere to stand: the camera goes to the room center, but not exactly above an object there."""
+    spec = {"name": "tight", "room": {"width": 3.0, "depth": 3.0, "height": 2.5},
+            "objects": [{"id": "table", "query": "coffee table", "position": [x, 1.5]}]}
+    _, s = make(tmp_path, spec)
+    pl = plan(s, SdgSpec(frames=5, camera={"distance": [5.0, 6.0]}))
+    cams = [f["camera"] for f in pl["frames"]]
+    assert "room center" in pl["warnings"][0]  # the fallback pose
+    assert all(math.dist(c["position"][:2], (1.5, 1.5)) < 0.11 for c in cams)
+    assert all(math.dist(c["position"][:2], c["look_at"][:2]) > 0.04 for c in cams)
+
+
 def test_targets_randomize_and_warnings(tmp_path):
     _, s = make(tmp_path)
     sdg = SdgSpec(frames=8, camera={"targets": ["sofa", "nope"]}, classes={"ghost": "x"},
@@ -137,9 +150,13 @@ def test_generate_data_dry_run_and_no_isaac(tmp_path, monkeypatch):
     assert service.load(d).spec.sdg.seed == 2  # settings saved with the scene
     assert service.status(d)["sdg"]["frames"] == 5
 
+    (d / "sdg" / "bag").mkdir()  # made from the last pictures (agentic_sim_world_gen_ros sdg_bag)
+    service.generate_data(d, dry_run=True)
+    assert (d / "sdg" / "bag").exists()  # the pictures are still there
     monkeypatch.setenv("ISAACSIM_PYTHON", str(tmp_path / "missing"))
     r = service.generate_data(d)
     assert not r["ok"] and "Isaac Sim not found" in r["error"]
+    assert not (d / "sdg" / "bag").exists()
 
 
 def test_mcp_generate_data(tmp_path):

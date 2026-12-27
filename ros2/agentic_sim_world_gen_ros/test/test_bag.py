@@ -44,6 +44,12 @@ def test_topics_for_uses_robot_scan(tmp_path):
     (tmp_path / "ros" / "robot.json").write_text(json.dumps({"topics": {"scan": "/lidar"}}))
     t = bag.topics_for(tmp_path)
     assert t[-1] == "/lidar" and "/odom" in t and "/tf_static" in t and "/scan" not in t
+    with pytest.raises(OutputsError, match="no camera"):
+        bag.topics_for(tmp_path, camera=True)
+    (tmp_path / "ros" / "robot.json").write_text(json.dumps(
+        {"topics": {"scan": "/lidar", "camera_image": "/camera/image_raw", "camera_depth": "/camera/depth/image_raw"}}))
+    assert bag.topics_for(tmp_path)[-1] == "/lidar"
+    assert bag.topics_for(tmp_path, camera=True)[-3:] == ["/lidar", "/camera/image_raw", "/camera/depth/image_raw"]
 
 
 def test_start_stop_writes_closed_bag(env, tmp_path):

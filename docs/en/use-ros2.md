@@ -741,6 +741,7 @@ Register it in your MCP client's config; replace `<repo>`, `<venv>` and `<scenes
 | `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time. `sim=true` needs `isaac_python`, and `bringup_start` warns when `scene.usda` is older than the scene. Starting the running scene again returns `already_running` (with or without `isaac_python`). `bringup_stop`, and `bringup_start` after a launch that ended without `bringup_stop`, also stop what is left of that launch (Isaac Sim, Nav2, rviz2) |
 | `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` (and the camera's topics, if the robot has one) have a publisher and a message arrived, and what is wrong with their contents (see [When a topic looks wrong](#when-a-topic-looks-wrong)) |
 | `nav2_eval` | send the scene's places to the running Nav2 as goals, one by one, and write `<scene>/nav2_eval/eval.json` |
+| `sdg_bag` | turn synthetic data (`agentic-sim-world-gen sdg`) into a rosbag2; needs no simulator and no launch (see [Synthetic data as a rosbag2](#synthetic-data-as-a-rosbag2)) |
 
 The usual order is `bringup_start` (`sim=true`, `nav2=true`), `check_topics` until it is ok, then `nav2_eval`.
 `nav2_eval` waits for Nav2 to accept goals; when it returns `nav2: "not_ready"`, call it again. Per place it
@@ -748,7 +749,7 @@ reports a `status` (`reached`, `off_goal`, `stuck`, `timeout`, `nav_failed`, `pl
 did not get there, the objects near where it stopped. Move them (`move_object`), run `compose_scene` (edits
 do not rewrite `scene.usda`, and the robot layer uses it), `nav_map` and `ros2_package` again, restart with `bringup_stop` and `bringup_start`, and run `nav2_eval` again.
 
-Two more arguments of `nav2_eval`:
+More arguments of `nav2_eval`:
 
 - `reset_start=true` puts the robot back at its start (the pose in `robot.json`) before each goal. By default it drives on
   from where the last goal ended, so the result of one place depends on the one before; use `reset_start` to compare
@@ -757,9 +758,36 @@ Two more arguments of `nav2_eval`:
 - `record=true` records the run to `<scene>/nav2_eval/bag/` with rosbag2 (MCAP), replacing the last one: `/clock`, `/tf`,
   `/tf_static`, `/odom`, `/cmd_vel`, `/plan`, `/amcl_pose`, `/speed_limit`, `/map` and the scan, not the camera. Play it with
   `ros2 bag play <scene>/nav2_eval/bag`.
+- `record_camera=true` records the camera's topics too (color, depth and their camera_info; the robot must be made with
+  `add-robot --camera`). It records without `record` as well. 17.5 seconds at 640×480 and 5 Hz made 184 MiB, so use it for
+  short runs.
 
 `reset_start` works with Isaac Sim, where `ros_run.py` listens to `/reset_pose`, and not with `loopback:=true`. A package made
 before this feature does not have it: run `ros2-pkg` again.
+
+### Synthetic data as a rosbag2
+
+`sdg_bag(scene)` turns the pictures, depth and labels that `agentic-sim-world-gen sdg` (`generate_data`) wrote into a bag
+that ROS 2 perception nodes can read. Run `sdg` first; that step needs Isaac Sim, `sdg_bag` does not.
+
+| Topic | Type | Content |
+|---|---|---|
+| `/camera/image_raw` | sensor_msgs/Image (rgb8) | color |
+| `/camera/depth/image_raw` | sensor_msgs/Image (32FC1) | depth in meters from the image plane; inf where there is nothing |
+| `/camera/camera_info`, `/camera/depth/camera_info` | sensor_msgs/CameraInfo | pinhole without distortion; color and depth are the same camera |
+| `/camera/semantic/image_raw` | sensor_msgs/Image (mono16) | class id, 0 = no label; the ids are the same in all frames |
+| `/camera/label_info` | vision_msgs/LabelInfo | class ids and names, one message at the start (transient_local) |
+| `/camera/detections` | vision_msgs/Detection2DArray | 2D boxes; `class_id` is the class name, `id` the prim path of the object. Walls and the floor have boxes too |
+| `/tf` | tf2_msgs/TFMessage | `map` → `camera_optical_frame`, the pose of the camera |
+
+- Play it with `ros2 bag play <scene>/sdg/bag --delay 3 --clock`. `--delay` gives the subscribers time to connect before the
+  first frame.
+- The frames are single pictures from different places, not a video. Each frame has one time stamp, `1/hz` seconds after the
+  last (default 1 second).
+- What was not rendered (left out of `annotators`) gets no topic and is listed in `off`. `missing` has the numbers of frames
+  without a file. Frames whose camera looks straight down are left out and listed in `skipped`: which way is up in the picture is not defined.
+- A new bag replaces the last one; when it fails, the last one stays. Running `sdg` again deletes the bag.
+- Size: 10 frames of 1280×720 make 79 MiB.
 
 ### When a topic looks wrong
 

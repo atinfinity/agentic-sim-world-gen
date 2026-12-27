@@ -39,17 +39,18 @@ def _pid_path(scene_dir: str | Path) -> Path:
     return Path(scene_dir) / EVAL_DIR / PID_FILE
 
 
-def topics_for(scene_dir: str | Path) -> list[str]:
-    """TOPICS plus the scan topic of <scene>/ros/robot.json (default /scan)."""
-    scan = "/scan"
+def topics_for(scene_dir: str | Path, camera: bool = False) -> list[str]:
+    """TOPICS plus the scan topic of <scene>/ros/robot.json (default /scan). camera: the robot's camera topics too."""
     try:
         data = json.loads((Path(scene_dir) / "ros" / "robot.json").read_text(encoding="utf-8"))
-        t = data.get("topics", {}).get("scan")
-        if isinstance(t, str) and t.startswith("/"):
-            scan = t
+        topics = data.get("topics", {}).items()
     except (OSError, ValueError, AttributeError):
-        pass
-    return [*TOPICS, scan]
+        topics = ()
+    named = {k: t for k, t in topics if isinstance(t, str) and t.startswith("/")}
+    cams = [t for k, t in named.items() if k.startswith("camera_")]
+    if camera and not cams:
+        raise OutputsError("the scene's robot has no camera: run agentic-sim-world-gen add-robot with --camera")
+    return [*TOPICS, named.get("scan", "/scan"), *(cams if camera else [])]
 
 
 def _wait(pgid: int, seconds: float, proc: subprocess.Popen | None = None) -> bool:

@@ -585,6 +585,7 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 | `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ。`sim=true`では`isaac_python`が必須で、`scene.usda`がシーンより古いと`bringup_start`が warning を返す。動いているシーンをもう一度起動すると(`isaac_python`が無くても)`already_running`を返す。`bringup_stop`と、`bringup_stop`なしで終わった launch のあとの`bringup_start`は、その launch の残り(Isaac Sim・Nav2・rviz2)も止める |
 | `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`(カメラがあればそのトピックも)に publisher がいて、メッセージが届いたか。中身のおかしい所も返す([トピックがおかしいとき](#トピックがおかしいとき)) |
 | `nav2_eval` | 動いている Nav2 にシーンの場所を順に目的地として渡し、`<scene>/nav2_eval/eval.json`に書く |
+| `sdg_bag` | 合成データ(`agentic-sim-world-gen sdg`)を rosbag2 に変換する。シミュレーターも launch も要らない([合成データを rosbag2 にする](#合成データを-rosbag2-にする)) |
 
 ふつうは`bringup_start`(`sim=true`、`nav2=true`)→ ok になるまで`check_topics` → `nav2_eval`の順に呼ぶ。
 `nav2_eval`は Nav2 が目的地を受け付けるまで待つ。`nav2: "not_ready"`が返ったら、もう一度呼ぶ。場所ごとに`status`(`reached`・`off_goal`・`stuck`・`timeout`・`nav_failed`・`plan_failed`)を返し、着かなかったときは止まった所の近くの物体を挙げる。
@@ -594,8 +595,29 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 
 - `reset_start=true`: 目的地ごとに、ロボットを出発点(`robot.json`の pose)へ戻してから走らせる。既定は、前の目的地で止まった所から次へ向かう。そのままだと、ある場所の結果が前の場所の終わり方に左右されるので、置き場所を比べるときはこちらを使う。戻すのは出発点だけ。戻せなかったときは`reset: "failed"`、AMCL が落ち着かないときは`localization: "not_converged"`を返し、残りの場所は`not_run`に入る。
 - `record=true`: 評価の間のトピック(`/clock`・`/tf`・`/tf_static`・`/odom`・`/cmd_vel`・`/plan`・`/amcl_pose`・`/speed_limit`・`/map`と scan)を、rosbag2(MCAP)で`<scene>/nav2_eval/bag/`に記録する(前の記録は置き換える)。カメラは記録しない。`ros2 bag play <scene>/nav2_eval/bag`で再生する。
+- `record_camera=true`: カメラのトピック(カラー・深度・それぞれの camera_info)も記録する(`add-robot --camera`で作ったロボットが要る)。`record`を付けなくても記録する。640×480・5 Hz で 17.5 秒が 184 MiB だったので、短い走行に使う。
 
 `reset_start`は Isaac Sim で動かしているときに使える(`ros_run.py`が`/reset_pose`を受ける。`loopback:=true`では使えない)。この機能より前に作ったパッケージは、`ros2-pkg`を実行し直す。
+
+### 合成データを rosbag2 にする
+
+`sdg_bag(scene)`は、`agentic-sim-world-gen sdg`(`generate_data`)が書いた画像・深度・ラベルを、ROS 2 の認識ノードで読める bag にする。先に`sdg`を実行しておく(`sdg`には Isaac Sim が要る。`sdg_bag`には要らない)。
+
+| トピック | 型 | 内容 |
+|---|---|---|
+| `/camera/image_raw` | sensor_msgs/Image(rgb8) | カラー |
+| `/camera/depth/image_raw` | sensor_msgs/Image(32FC1) | 深度 [m](画像面からの距離。何も無い所は inf) |
+| `/camera/camera_info`、`/camera/depth/camera_info` | sensor_msgs/CameraInfo | 歪みなしのピンホール。カラーと深度は同じカメラ |
+| `/camera/semantic/image_raw` | sensor_msgs/Image(mono16) | クラス番号。0 はラベルなし。番号は全フレームで同じ |
+| `/camera/label_info` | vision_msgs/LabelInfo | クラス番号と名前。最初に 1 件(transient_local) |
+| `/camera/detections` | vision_msgs/Detection2DArray | 2D の枠。`class_id`はクラス名、`id`は物体の prim path。壁と床の枠も入る |
+| `/tf` | tf2_msgs/TFMessage | `map` → `camera_optical_frame`(カメラの位置と向き) |
+
+- 再生は`ros2 bag play <scene>/sdg/bag --delay 3 --clock`。`--delay`は、受け取る側がつながる前に最初のフレームが流れるのを防ぐ。
+- フレームは動画ではなく、別々の場所から撮った画像。1 フレームに 1 つの時刻を付け、間隔は`1/hz`秒(既定 1 秒)。
+- 撮らなかった種類(`annotators`から外したもの)のトピックは作らず、結果の`off`に入る。ファイルの無いフレームの番号は`missing`に入る。真下を向いたカメラのフレームは、画像の上の向きが決まらないので飛ばし、`skipped`に入れる。
+- 作り直すと前の bag を置き換える。失敗したときは前の bag が残る。`sdg`をやり直すと bag は消える。
+- 大きさ: 1280×720 の 10 フレームで 79 MiB。
 
 ### トピックがおかしいとき
 

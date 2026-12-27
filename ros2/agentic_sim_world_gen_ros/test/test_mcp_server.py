@@ -36,7 +36,7 @@ def data(result):
     return out
 
 
-def test_eight_tools_registered():
+def test_nine_tools_registered():
     tools = asyncio.run(mcp_server.mcp.list_tools())
     assert sorted(t.name for t in tools) == [
         "bringup_start",
@@ -47,6 +47,7 @@ def test_eight_tools_registered():
         "list_scenes",
         "nav2_eval",
         "nav_inputs",
+        "sdg_bag",
     ]
 
 
@@ -54,7 +55,7 @@ def test_nav2_eval_schema():
     tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
     t = tools["nav2_eval"]
     assert set(t.input_schema["properties"]) == {
-        "scene", "places", "plan_only", "reset_start", "max_goals", "budget_s", "record"}
+        "scene", "places", "plan_only", "reset_start", "max_goals", "budget_s", "record", "record_camera"}
     assert t.input_schema["required"] == ["scene"]
     assert len(t.description) <= 600
     assert len(t.description.split("\n\n")[0]) <= 120
@@ -137,11 +138,12 @@ def test_nav2_eval_record_stops_recorder_on_error(root, monkeypatch):
     from agentic_sim_world_gen_ros import bag, nav2_client
 
     _with_package(root)
-    events = []
+    events, recorded = [], []
 
     class Rec:
-        def __init__(self, scene):
+        def __init__(self, scene, topics):
             events.append("init")
+            recorded[:] = topics
 
         def start(self):
             events.append("start")
@@ -181,6 +183,17 @@ def test_nav2_eval_record_stops_recorder_on_error(root, monkeypatch):
     monkeypatch.setattr(mcp_server, "evaluate", lambda *a, **k: {"warnings": []})
     out = data(call("nav2_eval", scene="s1", record=True))
     assert out["bag"] == "/b" and events == ["init", "start", "stop"]
+    assert "/odom" in recorded and "/camera/image_raw" not in recorded
+
+    events.clear()  # record_camera alone records too, but only when the robot has a camera
+    (root / "s1" / "ros" / "robot.json").write_text(json.dumps({"format_version": 1, "topics": {"scan": "/scan"}}))
+    with pytest.raises(ToolError, match="no camera"):
+        call("nav2_eval", scene="s1", record_camera=True)
+    assert events == []
+    (root / "s1" / "ros" / "robot.json").write_text(json.dumps(
+        {"format_version": 1, "topics": {"scan": "/scan", "camera_image": "/camera/image_raw"}}))
+    call("nav2_eval", scene="s1", record_camera=True)
+    assert events == ["init", "start", "stop"] and recorded[-1] == "/camera/image_raw"
 
     events.clear()
     monkeypatch.setattr(ne, "check_map_fresh", lambda *a: (_ for _ in ()).throw(ne.EvalError("stale")))
@@ -201,7 +214,7 @@ def test_nav2_eval_record_unclosed_bag_is_warning(root, monkeypatch):
     _with_package(root)
 
     class Rec:
-        def __init__(self, scene):
+        def __init__(self, scene, topics):
             pass
 
         def start(self):

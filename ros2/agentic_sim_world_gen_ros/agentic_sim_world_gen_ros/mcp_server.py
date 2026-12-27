@@ -25,7 +25,8 @@ INSTRUCTIONS = (
     "and are not read-only; check_topics then confirms the robot's topics deliver data and says what is wrong with "
     "them (also when the robot misbehaves later). nav2_eval drives the "
     "running Nav2 to the scene's places and reports which fail and which objects are near. check_topics ok does "
-    "not mean Nav2 is ready: nav2_eval waits up to 60 s; on nav2 not_ready rerun it."
+    "not mean Nav2 is ready: nav2_eval waits up to 60 s; on nav2 not_ready rerun it. sdg_bag turns synthetic "
+    "data into a rosbag2 (no simulator, no bringup)."
 )
 
 
@@ -142,6 +143,7 @@ def nav2_eval(
     max_goals: int = 5,
     budget_s: float = 240.0,
     record: bool = False,
+    record_camera: bool = False,
 ) -> dict[str, Any]:
     """Drive the running Nav2 to a scene's places and report which fail.
 
@@ -149,15 +151,15 @@ def nav2_eval(
     status: reached, plan_failed, nav_failed, timeout, stuck, off_goal. Failures list objects (near) to
     move. places = ids (default all but start); plan_only skips driving; reset_start returns the
     robot to its start before each goal; stops after max_goals or budget_s, rest in not_run. Writes
-    eval.json. Errors if the package map is stale. record=true also writes a rosbag2 (mcap) to
-    nav2_eval/bag."""
+    eval.json. Errors if the package map is stale. record: rosbag2 in nav2_eval/bag;
+    record_camera adds camera topics."""
     from .nav2_client import Nav2Client
 
     pkg = outputs.ros2_package(scene)
     pkg_map = Path(pkg["path"]) / "maps" / "map.pgm"
     kwargs = dict(pkg_map=pkg_map, places=places, plan_only=plan_only, reset_start=reset_start,
                   max_goals=max_goals, budget_s=budget_s)
-    if not record:
+    if not (record or record_camera):
         with Nav2Client(scene) as c:
             return evaluate(scene, c, **kwargs)
     # check the inputs before recording: a stale map or a wrong place must not replace the last bag
@@ -166,7 +168,7 @@ def nav2_eval(
     info = outputs.eval_inputs(scene)
     check_map_fresh(info["nav_map"], pkg_map)
     _pick_places(info["places"], places)
-    rec = bag.Recorder(info["scene"]).start()
+    rec = bag.Recorder(info["scene"], topics=bag.topics_for(info["scene"], record_camera)).start()
     result: dict[str, Any] | None = None
     try:
         with Nav2Client(scene) as c:
@@ -178,6 +180,18 @@ def nav2_eval(
     if not info_bag["ok"]:
         result.setdefault("warnings", []).append(info_bag["problem"])
     return result
+
+
+@mcp.tool()
+def sdg_bag(scene: str, hz: float = 1.0) -> dict[str, Any]:
+    """Turn a scene's synthetic data (agentic-sim-world-gen generate_data) into a rosbag2 (mcap) at <scene>/sdg/bag.
+
+    Color, depth [m], class ids, class names, 2D boxes and the camera pose in the map (/tf), one stamp per
+    frame, 1/hz s apart. No simulator needed; replaces the last bag. Returns messages per topic, classes
+    (name -> id), off (topics without data), missing (frames without a file), skipped (camera straight down)."""
+    from .sdg_bag import convert
+
+    return convert(scene, hz)
 
 
 def main() -> None:

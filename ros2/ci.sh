@@ -74,7 +74,7 @@ try:
     send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tools = sorted(t["name"] for t in recv(2)["result"]["tools"])
     print("tools:", tools)
-    assert len(tools) == 8, tools
+    assert len(tools) == 9, tools
 finally:
     p.kill()
     p.wait()
