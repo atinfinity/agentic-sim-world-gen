@@ -145,6 +145,27 @@ env OMNI_KIT_ACCEPT_EULA=YES RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH
 
 `agentic-sim-world-gen-mcp`の MCP ツール`sim_start`・`sim_status`・`sim_stop`も、同じことを裏で行う。`sim:=true`と同時には使わない(Isaac Sim が 2 つになる)。
 
+### 自動ドア
+
+シーンに自動ドア(`style: "auto_sliding"`の開口)があると、Isaac Sim がドアごとに次を出す。`<id>`はドアの prim 名で、開口の id の記号を`_`に替えたもの(`entry-1`なら`entry_1`)。
+
+| 名前 | 型 | 内容 |
+|---|---|---|
+| `/doors/<id>/open` | サービス`std_srvs/srv/SetBool` | `true`で開けたまま、`false`で閉めたままにする。センサーの前に何があっても変わらない |
+| `/doors/<id>/auto` | サービス`std_srvs/srv/Trigger` | センサーで開く動き(起動したときの状態)に戻す |
+| `/doors/<id>/position` | トピック`std_msgs/msg/Float32` | シミュレーションの時刻で 10 Hz。0 が全閉、1 が全開。2 枚のうち開きの小さいほう |
+
+```bash
+ros2 service list | grep doors
+ros2 service call /doors/entry_1/open std_srvs/srv/SetBool "{data: true}"
+ros2 topic echo /doors/entry_1/position
+ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
+```
+
+- サービスは指示を受けたところで返る。ドアが動き終わるまでシミュレーションの時刻で約 1 秒かかる(幅 1.5 m のドア)ので、`position`を見て待つ。
+- `false`は挟み込みを見ない。ドアの間にロボットがいても、閉まろうとして押す。
+- この機能より前に作ったパッケージには入っていない。`ros2-pkg`を実行し直す。
+
 ### コンテナの中で
 
 コンテナの中で`sim:=true`にするには Vulkan が要る。`--gpus all`、`NVIDIA_DRIVER_CAPABILITIES`に`graphics`(または`all`)、イメージに NVIDIA の Vulkan ICD を置く(`vulkaninfo`で確かめる)。

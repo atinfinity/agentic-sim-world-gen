@@ -14,6 +14,10 @@ of sim time (Replicator annotators rgb and distance_to_image_plane on a render p
   /camera/image_raw (rgb8), /camera/depth/image_raw (32FC1, m), /camera/camera_info, /camera/depth/camera_info
   frame camera_optical_frame; /tf_static gets base_link -> camera_link -> camera_optical_frame. The annotators
   return the scene as it was RENDER_LAG main-loop updates ago, and the stamp is the sim time of that update.
+For every automatic door of the scene (style auto_sliding), <id> being its prim name (entry-1 -> entry_1):
+  /doors/<id>/open            std_srvs/SetBool: true holds it open, false holds it shut, whatever its sensor sees
+  /doors/<id>/auto            std_srvs/Trigger: back to the sensor
+  /doors/<id>/position        std_msgs/Float32, 10 Hz of sim time: 0 shut .. 1 open, of the panel that is open less
 Names, frames and rates come from robot.json next to the usd (the prims of base_link and base_scan are found by
 name below --prim, through robot.json "frame_prims" when the asset names them otherwise). The main loop renders at
 --render-hz and never runs faster than real time.
@@ -255,6 +259,20 @@ def due(t: float, last: float | None, hz: float) -> bool:
     return math.floor(t * hz + eps) > math.floor(last * hz + eps)
 
 
+DOOR_HZ = 10.0
+
+
+def door_constants(mode: str, travel: float) -> tuple[float, float]:
+    """(open, shut): what the door's sensor graph writes to the drives when it sees something / nothing.
+    The same value twice holds the door there."""
+    return {"open": (travel, travel), "shut": (0.0, 0.0), "auto": (travel, 0.0)}[mode]
+
+
+def door_position(moved, travel: float) -> float:
+    """0 shut .. 1 open from the distance [m] each panel is from its shut position."""
+    return min(max(min(moved) / travel, 0.0), 1.0)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("usd", help="robot.usda")
@@ -304,6 +322,7 @@ def main() -> None:
     from isaacsim.core.utils.extensions import enable_extension
 
     enable_extension("isaacsim.ros2.bridge")
+    enable_extension("omni.physx.graph")  # the automatic doors' sensor nodes; must be on before the stage opens
     for _ in range(10):
         app.update()
     import omni.kit.app
@@ -325,6 +344,8 @@ def main() -> None:
         from rclpy.signals import SignalHandlerOptions
         from rosgraph_msgs.msg import Clock
         from sensor_msgs.msg import CameraInfo, Image, LaserScan
+        from std_msgs.msg import Float32
+        from std_srvs.srv import SetBool, Trigger
         from tf2_msgs.msg import TFMessage
     except ImportError as e:
         finish(2, f"rclpy did not import ({e}): {env_hint}")
@@ -432,6 +453,22 @@ def main() -> None:
     if viewport is not None:
         viewport.updates_enabled = False
 
+    doors = []  # before play: the panels are shut
+    for p in stage.Traverse():
+        d = p.GetCustomDataByKey("agentic_sim_world_gen:door")
+        if d:
+            panels = [stage.GetPrimAtPath(f"{p.GetPath()}/Panel_{s}") for s in "LR"]
+            consts = [stage.GetPrimAtPath(f"{p.GetPath()}/Sensor/{n}").GetAttribute("inputs:value") for n in ("open", "shut")]
+            doors.append({"id": p.GetName(), "travel": float(d["travel"]), "panels": panels, "consts": consts, "req": None})
+
+    def panel_positions(door: dict) -> list:
+        c = UsdGeom.XformCache(Usd.TimeCode.Default())
+        return [c.GetLocalToWorldTransform(q).ExtractTranslation() for q in door["panels"]]
+
+    for d in doors:
+        d["shut"] = panel_positions(d)
+    result["doors"] = [d["id"] for d in doors]
+
     result["start"] = position()
     omni.timeline.get_timeline_interface().play()
     app.update()
@@ -473,6 +510,20 @@ def main() -> None:
 
     node.create_subscription(Twist, topics["cmd_vel"], _on_cmd, 10)
 
+    def _door_services(d: dict) -> None:  # the main loop applies d["req"]: no USD edits inside a physics step
+        def _ask(mode: str, res):
+            d["req"] = mode
+            res.success, res.message = True, mode
+            return res
+
+        name = f"/doors/{d['id']}"
+        node.create_service(SetBool, f"{name}/open", lambda q, res: _ask("open" if q.data else "shut", res))
+        node.create_service(Trigger, f"{name}/auto", lambda _q, res: _ask("auto", res))
+        d["pub"] = node.create_publisher(Float32, f"{name}/position", 10)
+
+    for d in doors:
+        _door_services(d)
+
     def to_time(t: float):
         sec, nsec = stamp(t)
         return Time(sec=sec, nanosec=nsec)
@@ -503,7 +554,7 @@ def main() -> None:
     root_path = args.prim.rstrip("/")
     scan_every, odom_every = every(physics_hz, float(lidar["hz"])), every(physics_hz, float(robot["odom_hz"]))
     st = {"t": 0.0, "k": 0, "p0": None, "prev": None, "scan_s": 0.0, "nscan": 0, "cam_t": None, "cam_s": 0.0,
-          "ncam": 0, "tilt": 0.0}
+          "ncam": 0, "tilt": 0.0, "door_t": None}
 
     def publish_camera(t_img: float) -> None:
         """The annotators' data as Image + CameraInfo, stamped with t_img, the sim time it shows."""
@@ -608,8 +659,18 @@ def main() -> None:
     while not stop and (args.seconds <= 0 or time.time() - t0 < args.seconds):
         if not stop:
             rclpy.spin_once(node, timeout_sec=0)
+        for d in doors:
+            if d["req"]:
+                for a, v in zip(d["consts"], door_constants(d["req"], d["travel"])):
+                    a.Set(v)
+                d["req"] = None
         app.update()
         result["frames"] += 1
+        if doors and not stop and due(st["t"], st["door_t"], DOOR_HZ):
+            st["door_t"] = st["t"]
+            for d in doors:
+                moved = [(a - b).GetLength() for a, b in zip(panel_positions(d), d["shut"])]
+                d["pub"].publish(Float32(data=door_position(moved, d["travel"])))
         if cam and not stop:
             times.append(st["t"])
             t_img = render_time(times)

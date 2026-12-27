@@ -176,6 +176,29 @@ env OMNI_KIT_ACCEPT_EULA=YES RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH
 The MCP tools `sim_start`, `sim_status` and `sim_stop` of `agentic-sim-world-gen-mcp` do the same in the
 background. Do not run them together with `sim:=true`: that starts a second Isaac Sim.
 
+### Automatic doors
+
+For every automatic door of the scene (an opening with `style: "auto_sliding"`), Isaac Sim offers these. `<id>` is the door's
+prim name: the opening's id with symbols replaced by `_` (`entry-1` becomes `entry_1`).
+
+| Name | Type | What |
+|---|---|---|
+| `/doors/<id>/open` | service, `std_srvs/srv/SetBool` | `true` holds the door open, `false` holds it shut, whatever is in front of its sensor |
+| `/doors/<id>/auto` | service, `std_srvs/srv/Trigger` | back to opening by the sensor, as at the start |
+| `/doors/<id>/position` | topic, `std_msgs/msg/Float32` | 10 Hz in simulation time: 0 is shut, 1 is fully open. Of the two panels, the one that is open less |
+
+```bash
+ros2 service list | grep doors
+ros2 service call /doors/entry_1/open std_srvs/srv/SetBool "{data: true}"
+ros2 topic echo /doors/entry_1/position
+ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
+```
+
+- A service answers as soon as it has the request. The door needs about 1 s of simulation time to move (1.5 m wide), so wait for
+  `position`.
+- `false` does not look for anything in the way: with a robot in the doorway the door still pushes to shut.
+- A package made before this feature does not have it: run `ros2-pkg` again.
+
 ### In a container
 
 `sim:=true` inside a container needs Vulkan: `--gpus all`, `NVIDIA_DRIVER_CAPABILITIES` with `graphics` (or
