@@ -303,6 +303,21 @@ def room_sky(room) -> str | None:
     return sky_url(room.sky if room.sky is not None else LIGHTING[room.lighting].get("sky"))
 
 
+def _dome(stage: Usd.Stage, root: str, preset: dict, own: str | None, intensity: float, base_dir: Path | None) -> str:
+    """The dome with the sky image `own` (Room.sky / Site.sky), or the preset's when it is None. The preset's own
+    image is turned by sky_rotate, so that its sun stands where the Sun light is; another image is not."""
+    name = own if own is not None else preset.get("sky")
+    dome = UsdLux.DomeLight.Define(stage, f"{root}/Dome")
+    if sky := sky_url(name):
+        dome.CreateTextureFileAttr(Sdf.AssetPath(_resolve_tex(sky, base_dir)))
+        dome.CreateTextureFormatAttr(UsdLux.Tokens.latlong)
+        dome.GetPrim().SetCustomDataByKey("agentic_sim_world_gen:sky", name)
+        if preset.get("sky_rotate") and name == preset.get("sky"):
+            UsdGeom.XformCommonAPI(dome).SetRotate(Gf.Vec3f(0.0, 0.0, preset["sky_rotate"]))
+    dome.CreateIntensityAttr(intensity)
+    return str(dome.GetPath())
+
+
 SITE_FIXTURES = "office"  # the ceiling lights of a room with a site whose preset has none (studio, daylight; #33)
 SITE_LIGHT = 0.5  # a room's site: its sky and sun at half the outdoor preset, else the sidewalk and road
 # burned out next to a room lit by its fixtures (Isaac Sim 6.1: paving 231 → 207, asphalt 143 → 95 of 255)
@@ -323,13 +338,7 @@ def build_lights(stage: Usd.Stage, room, root: str = "/World/Lights", base_dir: 
     if site is not None:
         prim.SetCustomDataByKey("agentic_sim_world_gen:site_lighting", site.lighting)
         sp = LIGHTING[site.lighting]
-        dome = UsdLux.DomeLight.Define(stage, f"{root}/Dome")
-        if sky:
-            dome.CreateTextureFileAttr(Sdf.AssetPath(_resolve_tex(sky, base_dir)))
-            dome.CreateTextureFormatAttr(UsdLux.Tokens.latlong)
-            dome.GetPrim().SetCustomDataByKey("agentic_sim_world_gen:sky", site.sky or sp.get("sky", ""))
-        dome.CreateIntensityAttr((sp["dome"] if sky else PLAIN_DOME) * SITE_LIGHT)
-        out.append(str(dome.GetPath()))
+        out.append(_dome(stage, root, sp, site.sky, (sp["dome"] if sky else PLAIN_DOME) * SITE_LIGHT, base_dir))
         if sp.get("sun"):
             sun = UsdLux.DistantLight.Define(stage, f"{root}/Sun")
             sun.CreateIntensityAttr(sp["sun"] * SITE_LIGHT)
@@ -344,14 +353,9 @@ def build_lights(stage: Usd.Stage, room, root: str = "/World/Lights", base_dir: 
             p = {k2: v for k2, v in LIGHTING[SITE_FIXTURES].items() if k2 not in ("dome", "sun", "sky", "note")}
             prim.SetCustomDataByKey("agentic_sim_world_gen:fixtures_from", SITE_FIXTURES)
     if p.get("dome"):
-        dome = UsdLux.DomeLight.Define(stage, f"{root}/Dome")
-        if sky:
-            dome.CreateTextureFileAttr(Sdf.AssetPath(_resolve_tex(sky, base_dir)))
-            dome.CreateTextureFormatAttr(UsdLux.Tokens.latlong)
-            dome.GetPrim().SetCustomDataByKey("agentic_sim_world_gen:sky", room.sky or p.get("sky", ""))
         # an outdoor preset's dome value scales its sky image; with sky "none" a plain dome of PLAIN_DOME
-        dome.CreateIntensityAttr((p["dome"] if sky or not p.get("sky") else PLAIN_DOME) * k)
-        out.append(str(dome.GetPath()))
+        intensity = (p["dome"] if sky or not p.get("sky") else PLAIN_DOME) * k
+        out.append(_dome(stage, root, p, room.sky, intensity, base_dir))
     if p.get("sun"):
         sun = UsdLux.DistantLight.Define(stage, f"{root}/Sun")
         sun.CreateIntensityAttr(p["sun"] * k)

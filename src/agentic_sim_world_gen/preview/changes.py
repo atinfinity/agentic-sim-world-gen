@@ -27,7 +27,7 @@ PRESETS_JA = {
     "ceiling_board": "白い石膏ボード", "ceiling_tile": "システム天井", "metal_deck": "折板（鉄骨むき出し）",
     "trim_white": "白い巾木", "trim_wood": "木の巾木",
     "studio": "スタジオ", "daylight": "昼光", "home": "家庭の照明", "office": "オフィス", "warehouse": "倉庫",
-    "night": "夜", "sun": "晴れ", "overcast": "曇り", "dusk": "夕方", "street_night": "夜の街灯",
+    "night": "夜", "morning": "朝", "sun": "晴れ", "overcast": "曇り", "dusk": "夕方", "street_night": "夜の街灯",
 }
 
 

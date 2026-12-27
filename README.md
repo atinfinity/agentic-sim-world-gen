@@ -246,7 +246,7 @@ With `room.outdoor=true`, width × depth becomes the site. You can place two kin
 - areas: roads, sidewalks, grass and so on. They work as zones for placing against an edge (a sidewalk has curb height; nothing is placed on a road)
 - buildings: buildings (boxes)
 
-Lighting is sun / overcast / dusk / street_night, and the sky uses an HDRI bundled with Isaac Sim (pass a path in `sky` to use your own HDR). Example: `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/outdoor_yard`.
+Lighting is morning / sun (midday) / overcast / dusk (evening) / street_night, and the sky uses an HDRI bundled with Isaac Sim (pass a path in `sky` to use your own HDR). Example: `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/outdoor_yard`.
 
 ### People: walking and sitting
 

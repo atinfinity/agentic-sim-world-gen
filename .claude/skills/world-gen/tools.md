@@ -1013,13 +1013,13 @@ next for the purpose (nav_map for amr, things to grasp for manipulation, generat
 
 ## set_room
 
-Change the room; only the fields given change, and the layout is solved again. Fields: place (home, office, shop,
+Change the room; only given fields change, the layout is solved again. Fields: place (home, office, shop,
 convenience_store, supermarket, drugstore, home_center, hundred_yen_shop, bookstore, electronics_store,
 apparel_store, bakery, variety_store, florist, greengrocer, toy_store, pet_shop, garden_center, shoe_store,
 optician, liquor_store, bicycle_shop, wagashi_shop, record_store, sporting_goods_store, cosmetics_store,
 furniture_store, asian_grocery, dispensing_pharmacy, cafe, restaurant, factory, warehouse, datacenter, lab, hospital, school, station,
 public, outdoor, other), size, floor / walls / ceiling, lighting (studio, daylight, home, office, warehouse, night;
-outdoor sun, overcast, dusk, street_night), lighting_scale, light_kelvin, density (sparse / normal / lived_in),
+outdoor morning, sun, overcast, dusk, street_night), lighting_scale, light_kelvin, density (sparse, normal, lived_in),
 openings, plan_file, zone_floors, wainscot, baseboard, fixtures, ceiling_features, levels, stairs, columns,
 floor_areas, site, outdoor areas / buildings / sky.
 Surfaces: a preset (floor wood_light, wood_dark, tatami, carpet_gray, tile_white, concrete, epoxy_gray,
@@ -1034,7 +1034,7 @@ correction=true when the user asked for this change (not your own adjustment): l
 floor and walls are remembered per place and become defaults once 2+ scenes agree (get_preferences).
 Change the room: place (what the space is: home, office, shop, convenience_store, supermarket, drugstore,
 home_center, hundred_yen_shop, bookstore, electronics_store, apparel_store, bakery, variety_store, florist, greengrocer, toy_store, pet_shop, garden_center, shoe_store, optician, liquor_store, bicycle_shop, wagashi_shop, record_store, sporting_goods_store, cosmetics_store, furniture_store, asian_grocery, dispensing_pharmacy, cafe, restaurant, factory, warehouse, datacenter, lab, hospital, school, station, public, outdoor, other), size, floor/walls surface (preset name or {preset, color, roughness, texture, tile_m,
-mdl, static_friction}), lighting preset (studio, daylight, home, office, warehouse, night; outdoor: sun,
+mdl, static_friction}), lighting preset (studio, daylight, home, office, warehouse, night; outdoor: morning, sun,
 overcast, dusk, street_night), lighting_scale, light_kelvin (color temperature of the fixtures and the sun
 [K] instead of the preset's: warm 2700, neutral 4000, cool 6500), ceiling. Floor presets: wood_light, wood_dark, tatami,
 carpet_gray, tile_white, concrete, epoxy_gray, raised_floor (outdoor ground: grass, asphalt, paving,
@@ -1064,10 +1064,10 @@ Words search target "floor:<zone id>" (synonyms in zone_floor_alt_queries[zone i
 Outdoor site (outdoor=true; width x depth = the site): areas replaces the ground areas
 [{id, kind road|sidewalk|crosswalk|parking|plaza|path|grass|gravel|soil|water|other, name, rect [x0,y0,x1,y1]
 or polygon, surface, height, keep_clear}], buildings replaces the blocks [{id, name, rect|polygon, height,
-surface}]. sky: clear, partly_cloudy, overcast, evening, night, none, or an HDRI path/URL.
+surface}]. sky: clear, partly_cloudy, overcast, morning, sunset, evening, night, none, or an HDRI path/URL.
 site (外まわり): the outside around an indoor room, for a shop with its sidewalk, road and parking or a house
 with its garden: {rect [x0,y0,x1,y1] in room coordinates (may be negative; default the room grown by around 8 m),
-ground (asphalt), areas and buildings as for outdoor, lighting sun|overcast|dusk|street_night (the sky and sun;
+ground (asphalt), areas and buildings as for outdoor, lighting morning|sun|overcast|dusk|street_night (the sky and sun;
 the room keeps its own lighting inside: use home / office, not studio), sky}; false removes it. Objects outside
 take zone = an area id or "outside"; against_wall "outside:south" stands with its back to the room's south outer
 wall (a vending machine by the entrance), "<building>:<side>" by a neighbor. Doors in the room's walls connect
@@ -1763,7 +1763,7 @@ One thing the user asked for, matched against the result after generating.
 - `walls`?: str|Surface|{str: str|Surface} — preset (paint_white, paint_beige, drywall_gray, brick, metal_panel, concrete) or a surface object; or a surface per wall {wall id: surface, '*': the other walls} (S/N/W/E, or plan wall ids) for an accent wall
 - `wainscot`?: Wainscot — 腰壁: {height 0.9, surface wood_light, color, thickness 0.01, walls} (true = defaults)
 - `baseboard`?: Baseboard — 巾木: {height 0.06, thickness 0.01, surface trim_white, color, walls} (true = defaults)
-- `lighting`?: str — studio, daylight, home, office, warehouse, night; outdoor: sun, overcast, dusk, street_night
+- `lighting`?: str — studio, daylight, home, office, warehouse, night; outdoor: morning, sun, overcast, dusk, street_night
 - `lighting_scale`?: num — multiplies every light intensity
 - `light_kelvin`?: num — color temperature of the fixtures and the sun [K] instead of the preset's (warm 2700, neutral 4000, cool 6500); the dome / sky keeps its color
 - `ceiling`?: bool|str|Surface — add a ceiling slab (blocks the dome light; fixtures still light the room): true (by place: ceiling_board for home / cafe / restaurant, metal_deck for warehouse / factory / home_center, ceiling_tile for other indoor places; without a place by lighting), or its own surface: a preset (ceiling_board, ceiling_tile, metal_deck, paint_white, ...) or a surface object. The ceiling no longer takes the wall surface
@@ -1778,7 +1778,7 @@ One thing the user asked for, matched against the result after generating.
 - `plan`?: FloorPlan — arbitrary walls + zones instead of a rectangle
 - `zone_floors`?: {str: str|Surface} — plan zone id -> its floor (preset or surface object; 'room' = Room.floor). Overrides the plan zone's own floor and the guess from its name (和室 -> tatami, 洗面 / トイレ / 玄関 -> tile_white)
 - `plan_file`?: str — floor plan file (.json / .dxf / .ifc) to import into plan + openings (kept as a record)
-- `sky`?: str — dome sky image: clear, partly_cloudy, overcast, evening, night (Isaac Sim skies), a path/URL to a lat-long HDR, or none; default from the lighting preset
+- `sky`?: str — dome sky image: clear, partly_cloudy, overcast, morning, sunset, evening, night (Isaac Sim skies), a path/URL to a lat-long HDR, or none; default from the lighting preset
 - `density`?: sparse|normal|lived_in — how lived-in the room looks: sparse = only the objects asked for, normal = a few small things added per desk / sofa / table / shelf (books, plant, cushions, monitor, products on every shelf), lived_in = more; the added objects have decor=true and are re-made when this changes (agentic_sim_world_gen.scene.decor)
 - `goods`?: [str] — a shop of a kind not in the place list (sporting goods, wagashi, records ...): what its fixtures hold with density, as English product queries ("soccer ball", "tennis racket"); used in place of the place's own products, and a stocked product must name one of their words (or goods_words), and its own query's head noun plus its qualifier ("ball" and "soccer" of "soccer ball") or a goods_words word. Sets place to shop when there is none
 - `goods_words`?: [str] — more words a product stocked from goods may name instead (the kind: "sports", "wagashi")
@@ -1923,7 +1923,7 @@ walls connect inside and outside.
 - `ground_margin`?: num — ground extends this far beyond the site [m]
 - `areas`?: [Area] — road / sidewalk / parking / grass ... (zones)
 - `buildings`?: [Building] — neighboring buildings (closed blocks)
-- `lighting`?: sun|overcast|dusk|street_night — the sky and sun outside (the room keeps its own lighting inside: its preset's ceiling lights, or the office's panels when it has none - studio, daylight)
+- `lighting`?: morning|sun|overcast|dusk|street_night — the sky and sun outside (the room keeps its own lighting inside: its preset's ceiling lights, or the office's panels when it has none - studio, daylight)
 - `sky`?: str — sky image (as Room.sky); default from the lighting
 
 ## Stairs

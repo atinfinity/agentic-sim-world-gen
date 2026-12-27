@@ -87,7 +87,8 @@ zone name: 和室 -> tatami, 洗面 / 浴室 / トイレ / 玄関 -> tile_white)
 (and the room size) later. Pick presets that fit the place: home -> wood_light/tatami + home,
 office -> carpet_gray + office, warehouse -> epoxy_gray/concrete + metal_panel + warehouse.
 Outdoor (yards, streets, parking lots): room {"outdoor": true, width, depth = the site, areas (road,
-sidewalk, grass ... as zones), buildings (closed blocks)}; lighting sun / overcast / dusk / street_night.
+sidewalk, grass ... as zones), buildings (closed blocks)}; lighting morning (朝) / sun (昼) /
+overcast / dusk (夕方) / street_night (夜).
 Areas are zones: zone=<area id> + against_wall "north" etc. uses that area's edges; against_wall
 "<building id>:south" stands against a building. Roads keep clear unless the object's zone is the road.
 The overlap check is 3D (stacked objects are fine; nothing overlaps what it rests on through layout.on / fill.on)
@@ -688,13 +689,13 @@ def set_room(
     zone_floor_alt_queries: dict[str, list[str]] | None = None,
     correction: bool = False,
 ) -> dict[str, Any]:
-    """Change the room; only the fields given change, and the layout is solved again. Fields: place (home, office, shop,
+    """Change the room; only given fields change, the layout is solved again. Fields: place (home, office, shop,
     convenience_store, supermarket, drugstore, home_center, hundred_yen_shop, bookstore, electronics_store,
     apparel_store, bakery, variety_store, florist, greengrocer, toy_store, pet_shop, garden_center, shoe_store,
     optician, liquor_store, bicycle_shop, wagashi_shop, record_store, sporting_goods_store, cosmetics_store,
     furniture_store, asian_grocery, dispensing_pharmacy, cafe, restaurant, factory, warehouse, datacenter, lab, hospital, school, station,
     public, outdoor, other), size, floor / walls / ceiling, lighting (studio, daylight, home, office, warehouse, night;
-    outdoor sun, overcast, dusk, street_night), lighting_scale, light_kelvin, density (sparse / normal / lived_in),
+    outdoor morning, sun, overcast, dusk, street_night), lighting_scale, light_kelvin, density (sparse, normal, lived_in),
     openings, plan_file, zone_floors, wainscot, baseboard, fixtures, ceiling_features, levels, stairs, columns,
     floor_areas, site, outdoor areas / buildings / sky.
     Surfaces: a preset (floor wood_light, wood_dark, tatami, carpet_gray, tile_white, concrete, epoxy_gray,
@@ -709,7 +710,7 @@ def set_room(
     floor and walls are remembered per place and become defaults once 2+ scenes agree (get_preferences).
     Change the room: place (what the space is: home, office, shop, convenience_store, supermarket, drugstore,
     home_center, hundred_yen_shop, bookstore, electronics_store, apparel_store, bakery, variety_store, florist, greengrocer, toy_store, pet_shop, garden_center, shoe_store, optician, liquor_store, bicycle_shop, wagashi_shop, record_store, sporting_goods_store, cosmetics_store, furniture_store, asian_grocery, dispensing_pharmacy, cafe, restaurant, factory, warehouse, datacenter, lab, hospital, school, station, public, outdoor, other), size, floor/walls surface (preset name or {preset, color, roughness, texture, tile_m,
-    mdl, static_friction}), lighting preset (studio, daylight, home, office, warehouse, night; outdoor: sun,
+    mdl, static_friction}), lighting preset (studio, daylight, home, office, warehouse, night; outdoor: morning, sun,
     overcast, dusk, street_night), lighting_scale, light_kelvin (color temperature of the fixtures and the sun
     [K] instead of the preset's: warm 2700, neutral 4000, cool 6500), ceiling. Floor presets: wood_light, wood_dark, tatami,
     carpet_gray, tile_white, concrete, epoxy_gray, raised_floor (outdoor ground: grass, asphalt, paving,
@@ -739,10 +740,10 @@ def set_room(
     Outdoor site (outdoor=true; width x depth = the site): areas replaces the ground areas
     [{id, kind road|sidewalk|crosswalk|parking|plaza|path|grass|gravel|soil|water|other, name, rect [x0,y0,x1,y1]
     or polygon, surface, height, keep_clear}], buildings replaces the blocks [{id, name, rect|polygon, height,
-    surface}]. sky: clear, partly_cloudy, overcast, evening, night, none, or an HDRI path/URL.
+    surface}]. sky: clear, partly_cloudy, overcast, morning, sunset, evening, night, none, or an HDRI path/URL.
     site (外まわり): the outside around an indoor room, for a shop with its sidewalk, road and parking or a house
     with its garden: {rect [x0,y0,x1,y1] in room coordinates (may be negative; default the room grown by around 8 m),
-    ground (asphalt), areas and buildings as for outdoor, lighting sun|overcast|dusk|street_night (the sky and sun;
+    ground (asphalt), areas and buildings as for outdoor, lighting morning|sun|overcast|dusk|street_night (the sky and sun;
     the room keeps its own lighting inside: use home / office, not studio), sky}; false removes it. Objects outside
     take zone = an area id or "outside"; against_wall "outside:south" stands with its back to the room's south outer
     wall (a vending machine by the entrance), "<building>:<side>" by a neighbor. Doors in the room's walls connect
