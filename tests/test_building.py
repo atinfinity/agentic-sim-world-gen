@@ -354,3 +354,10 @@ def test_go_to_floor_finds_its_data_in_a_symlink_install(made):
     """colcon build --symlink-install: the program is a link into the source, so it must be executable there."""
     script = Path(made[1]["files"]["package"]) / "scripts" / "go_to_floor.py"
     assert script.stat().st_mode & 0o111 and "resolve()." not in script.read_text()
+
+
+def test_only_the_glass_doors_are_marked_for_the_lidar(made, rr):
+    """agentic_sim_world_gen:scan of ros_run.py --optics: the panels of an automatic door, not the steel of a lift."""
+    root, _ = made
+    got = rr.optical(Usd.Stage.Open(str(root / "f2" / "scene.usda")))
+    assert sorted(got) == [f"/World/Room/Doors/entry_1/Panel_{s}/Collider" for s in "LR"] and set(got.values()) == {"glass"}

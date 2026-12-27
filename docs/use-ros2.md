@@ -110,6 +110,8 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `rviz` | `false` | rviz2 を起動する |
 | `isaac_python` | なし | pip パッケージ`isaacsim`の入った venv の python。`sim:=true`では必須で、省くと理由を出して launch を終える |
 | `scene_dir` | パッケージを作ったときのシーンのパス | シーンのフォルダ |
+| `optics` | `false` | `true`で、`/scan`がガラスを通り抜け、鏡で反射する。`sim:=true`のときだけ効く(下の「ガラスと鏡を LiDAR が見誤る場合を試す」) |
+| `glass_seen_deg` | `0` | `optics:=true`のとき、法線からこの角度 [°] 以内で当たる光線にはガラスが見える |
 | `seconds` | `0` | Isaac Sim を動かす秒数(0 は止めるまで)。Isaac Sim が終わると(時間切れでも、落ちても)launch ごと終わる |
 
 `sim:=true`では、Isaac Sim を環境を作り直して起動する。`ROS_DISTRO`・`AMENT_PREFIX_PATH`・`PYTHONPATH`は渡さず、`LD_LIBRARY_PATH`は同梱の Jazzy のライブラリ、`RMW_IMPLEMENTATION=rmw_fastrtps_cpp`、`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`にする。`ROS_DOMAIN_ID`は引き継ぐ。
@@ -311,6 +313,69 @@ uv run agentic-sim-world-gen slam-eval <scene> --map <path>/slam.yaml    # --isa
 - `slam:=true`の`map`の原点はロボットの出発点で、シーンの座標ではない。`places.json`の座標はそのままでは目的地にできない。立ち入り禁止と速度制限のマスクも起動しない。`nav2_eval`は AMCL の自己位置を待つので使えない。
 - slam_toolbox 2.8.5(Jazzy の apt)は、地図の +x・+y の端にある壁を落とすことがある。その壁は`missing_objects`に出る。
 - Isaac Sim の`/odom`には誤差が無い。点数は、実機で同じ設定を使ったときより良く出る。
+
+### ガラスと鏡を LiDAR が見誤る場合を試す
+
+`/scan`は、ふだんはガラスも鏡も普通の壁と同じように見える。`optics:=true`で起動すると、光線がガラスを通り抜けて向こう側の物までの距離になり、鏡では反射した先の物までの距離になる(鏡の奥に部屋が続いているように見える)。
+
+```bash
+ros2 launch <package> bringup.launch.py nav2:=true optics:=true
+```
+
+- 前に作ったパッケージの launch はこの引数を読まない。`ros2-pkg`と`colcon build`をやり直す。
+- `ros_run.py`を直接起動するとき(`sim:=false`など)は、`--optics`と`--glass-seen-deg`を付ける。MCP の`sim_start`・`bringup_start`には、この引数は無い。
+- 対象は、属性`agentic_sim_world_gen:scan`(`"glass"`か`"mirror"`)が付いた prim と、その下のコライダー。見た目の材質からは決めない。生成した自動ドア(`auto_sliding`)と窓のガラスには付いている(前に作ったシーンは`compose`からやり直す)。窓や扉をアセットで埋めた場合は付かない。
+- `glass_seen_deg:=5`のようにすると、ガラスに正面から当たる光線(法線からの角度がこの値以内)だけはガラスまでの距離を返す。既定の 0 は、まったく見えない。
+- 通り抜けと反射は、1 本の光線につき合計 8 回まで。当たる物が無ければ`inf`。
+
+自分のガラスや鏡には、次のように付ける。`add-robot`をやり直すと`ros/robot.usda`は作り直されるので、そのたびに実行する。
+
+```python
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+
+stage = Usd.Stage.Open("out/study/ros/robot.usda")
+wall = UsdGeom.Cube.Define(stage, "/World/GlassWall")  # 厚み 2 cm、幅 3.6 m、高さ 2 m
+wall.CreateSizeAttr(1.0)
+wall.AddTranslateOp().Set(Gf.Vec3d(3.5, 3.2, 1.0))
+wall.AddScaleOp().Set(Gf.Vec3f(0.02, 3.6, 2.0))
+UsdPhysics.CollisionAPI.Apply(wall.GetPrim())
+wall.GetPrim().CreateAttribute("agentic_sim_world_gen:scan", Sdf.ValueTypeNames.Token).Set("glass")  # 鏡は "mirror"
+stage.GetRootLayer().Save()
+```
+
+LiDAR に見えないガラスは、costmap の障害物にもならない。対策は、ガラスのある場所を keepout マスクに入れること。`nav-map`の後、`ros2-pkg`の前に実行する(`nav-map`をやり直すとマスクも書き直される。この例は、シーンの keepout と速度制限のマスクを置き換える)。
+
+```python
+import json
+from pathlib import Path
+from agentic_sim_world_gen import nav
+
+d = Path("out/study/nav")
+j = json.loads((d / "nav.json").read_text())
+(nx, ny), (ox, oy) = j["size"], j["origin"]
+g = nav.Grid(ox, oy, j["resolution"], nx, ny, [[nav.FREE] * nx for _ in range(ny)], source="keepout")
+for i, k in g.cells_in([(3.45, 1.4), (3.55, 1.4), (3.55, 5.0), (3.45, 5.0)]):  # ガラスの床の範囲 [m]
+    g.cells[k][i] = nav.OCCUPIED
+nav.write_masks({"keepout": (g, {"areas": [{"id": "glass"}], "cells": g.count(nav.OCCUPIED)})}, d)
+```
+
+Isaac Sim 6.1.0・TurtleBot3 Burger・Nav2 で、7 × 5 m の部屋に、地図に無いガラスの壁(南に 1.4 m のすき間)と、南の壁に幅 5 m の鏡を置き、ガラスの向こうの目的地へ 3 回ずつ走らせた結果(Nav2 の最高速度を 0.22 m/s に下げる前の 0.5 m/s で測った)。
+
+| `/scan` | 対策 | 着いた | かかった時間(sim) | ガラスと車体の中心の最小距離 | AMCL の誤差の最大 |
+|---|---|---|---|---|---|
+| 既定(ガラスが見える) | なし | 3/3 | 31〜35 秒 | 0.36〜0.38 m | 0.10〜0.12 m |
+| `optics:=true` | なし | 0/3 | 90 秒で打ち切り | 0.04 m(車体が当たっている) | 0.04〜0.06 m |
+| `optics:=true` | keepout マスクにガラス | 3/3 | 30〜31 秒 | 0.32〜0.38 m | 0.06〜0.11 m |
+
+- ガラスが見えないと、経路はガラスを突き抜けて引かれる。ロボットはガラスに当たって止まり、costmap に何も現れないので、計画し直しても同じところへ向かう。
+- keepout マスクに入れると、ガラスが見えないままでも南のすき間を回って着く。
+- 鏡があると、`/scan`の 360 本のうち最大 139 本が壁の裏側の点になった。この部屋では裏側が地図の壁の外なので、経路にも自己位置にも影響しなかった。通路の途中や部屋の角にある鏡は試していない。
+- どの条件でも実時間の 1.0 倍で動いた。`/scan` 1 回の計算は、8〜11 ms から 21〜27 ms に増えた。
+
+言えないこと:
+
+- 実際の LiDAR がどのくらいガラスを見落とすかは、機種・波長・角度・汚れで変わり、ここでは測っていない。`optics:=true`は「まったく見えない」という最悪の場合を試すためのもの。
+- ガラスの表面での弱い反射、屈折、くもった鏡、強度(intensity)は再現しない。カメラの深度画像も変わらない。
 
 ### ラグの縁やケーブルを越えられるか
 

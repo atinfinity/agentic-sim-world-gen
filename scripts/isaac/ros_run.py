@@ -7,7 +7,8 @@ listed in the log; OmniGraphs elsewhere, e.g. the doors, keep running). The phys
   /clock                      every physics step (sim time)
   /odom, /tf (odom->base_link) robot.json "odom_hz", pose relative to the start pose
   /tf_static (base_link->base_scan) once, transient local
-  /scan                       robot.json "lidar": PhysX raycasts (collision shapes only, the robot itself is skipped)
+  /scan                       robot.json "lidar": PhysX raycasts (collision shapes only, the robot itself is skipped).
+                              --optics: rays pass through glass and bounce off mirrors
   /cmd_vel                    -> wheel velocity targets (differential drive from robot.json "drive"); a zero
                               already set is not written again, so the idle robot can sleep and does not creep
 With robot.json "camera" (add-robot --camera) the main loop also publishes, after each render, at camera.hz
@@ -187,6 +188,80 @@ def clip_ranges(d, rmin: float, rmax: float) -> np.ndarray:
     """Distances outside [rmin, rmax] become inf."""
     d = np.asarray(d, float)
     return np.where((d >= rmin) & (d <= rmax), d, math.inf)
+
+
+OPTICS_ATTR = "agentic_sim_world_gen:scan"  # on a collider: "glass" or "mirror", used with --optics
+MAX_PASSES = 8  # panes and mirrors one ray may meet
+
+
+def trace(org, d, rmax: float, cast, kind, seen_deg: float) -> float:
+    """Length [m] of the ray's path to the first surface that sends it back, inf if none within rmax. cast(org, dir,
+    length, own, skip) gives the nearest hit as (distance, collider path, unit normal) or None; own is False until the
+    ray has met a mirror (the robot does not see its own body, but does see its reflection), skip holds the panes the
+    ray is through (PhysX reports a box again, at distance 0, for a ray that starts inside it). kind(path) is "glass",
+    "mirror" or "". Glass is seen only within seen_deg of its normal and is passed otherwise; a mirror always
+    reflects, so the scan shows what stands in front of it as if behind it."""
+    o, d, gone, own, skip = np.asarray(org, float), np.asarray(d, float), 0.0, False, set()
+    for _ in range(MAX_PASSES + 1):
+        h = cast(o, d, rmax - gone, own, skip)
+        if h is None:
+            return math.inf
+        dist, path, nrm = h
+        k, nrm = kind(path), np.asarray(nrm, float)
+        facing = abs(float(d @ nrm))
+        if k not in ("glass", "mirror") or (k == "glass" and dist > 0 and seen_deg > 0 and facing >= math.cos(math.radians(seen_deg))):
+            return gone + dist
+        o = o + d * dist
+        if k == "mirror":
+            d, own = d - 2 * float(d @ nrm) * nrm, True
+            o, gone, skip = o + d * 1e-3, gone + 1e-3, set()  # off the surface
+        else:
+            skip.add(path)
+        gone += dist
+        if gone >= rmax:
+            return math.inf
+    return math.inf
+
+
+def nearest_hit(sq, root_path: str, o, d, length: float, own: bool, skip: set):
+    """cast() of trace() with the PhysX scene query sq: hits on the robot under root_path count only if own."""
+    best = [None]
+
+    def hit(h) -> bool:
+        if h.collision not in skip and (own or not is_self_hit(h.rigid_body, root_path)) and (
+                best[0] is None or h.distance < best[0][0]):
+            best[0] = (h.distance, h.collision, (h.normal[0], h.normal[1], h.normal[2]))
+        return True
+
+    sq.raycast_all(tuple(map(float, o)), tuple(map(float, d)), float(length), hit)
+    return best[0]
+
+
+def optical(stage) -> dict[str, str]:
+    """{collider path: "glass" or "mirror"} of the colliders at or below a prim with OPTICS_ATTR (the nearest one counts).
+    The metal frame of a generated glass door gets colliders here: without --optics the
+    pane's collider, which is as large, stands for it, and a LiDAR does see it."""
+    from pxr import Usd, UsdPhysics
+
+    out: dict[str, str] = {}
+    for p in Usd.PrimRange(stage.GetPseudoRoot(), Usd.TraverseInstanceProxies()):
+        v = p.GetAttribute(OPTICS_ATTR).Get() if p.HasAttribute(OPTICS_ATTR) else None
+        if v is None:
+            continue
+        found = [q for q in Usd.PrimRange(p, Usd.TraverseInstanceProxies()) if q.HasAPI(UsdPhysics.CollisionAPI)]
+        if v not in ("glass", "mirror") or not found:
+            print(f"ros_run: --optics: {p.GetPath()}: {OPTICS_ATTR} = {v!r} has no effect: "
+                  + ("it is not glass or mirror" if found else "no collider"), file=sys.stderr, flush=True)
+        out.update({str(q.GetPath()): v for q in found})
+        door = p.GetParent().GetParent()
+        if v == "glass" and door and door.GetCustomDataByKey("agentic_sim_world_gen:door"):
+            for f in p.GetParent().GetChildren():
+                if f.GetName().startswith("Frame_") and f.IsInstanceProxy():
+                    print(f"ros_run: --optics: {f.GetPath()} is in an instance and gets no collider: /scan misses this "
+                          "metal frame too", file=sys.stderr, flush=True)
+                elif f.GetName().startswith("Frame_"):
+                    UsdPhysics.CollisionAPI.Apply(f)
+    return {k: v for k, v in out.items() if v in ("glass", "mirror")}
 
 
 def scan_intensities(ranges, rmin: float, rmax: float, value: float) -> np.ndarray:
@@ -398,6 +473,10 @@ def main() -> None:
     ap.add_argument("--out", help="also write the JSON here")
     ap.add_argument("--prim", default="/World/Robot", help="robot prim whose position is reported")
     ap.add_argument("--render-hz", type=float, default=30, help="main loop (render) rate; 0 = every physics step")
+    ap.add_argument("--optics", action="store_true", help="/scan passes through glass and is reflected by mirrors: "
+                    f'colliders with {OPTICS_ATTR} = "glass" or "mirror" (automatic glass doors have it)')
+    ap.add_argument("--glass-seen-deg", type=float, default=0.0,
+                    help="with --optics: glass is still seen within this angle [deg] of its normal (0 = never)")
     args = ap.parse_args()
     args.usd = os.path.abspath(args.usd)  # Kit does not find the sublayer ../scene.usda of a relative path
 
@@ -605,6 +684,9 @@ def main() -> None:
     result["elevators"] = [e["id"] for e in lifts]
 
     result["start"] = position()
+    optics = optical(stage) if args.optics else {}
+    if args.optics:
+        print(f"ros_run: --optics: {optics or 'no glass or mirror in the scene'}", file=sys.stderr, flush=True)
     omni.timeline.get_timeline_interface().play()
     app.update()
 
@@ -713,6 +795,10 @@ def main() -> None:
     local = ray_dirs(n) @ scan_rot.T  # rays in base_link
     sq = get_physx_scene_query_interface()
     root_path = args.prim.rstrip("/")
+
+    def cast(o, d, length: float, own: bool, skip: set):
+        return nearest_hit(sq, root_path, o, d, length, own, skip)
+
     scan_every, odom_every = every(physics_hz, float(lidar["hz"])), every(physics_hz, float(robot["odom_hz"]))
     st = {"t": 0.0, "k": 0, "p0": None, "prev": None, "targets": None, "scan_s": 0.0, "nscan": 0, "cam_t": None,
           "cam_s": 0.0, "ncam": 0, "tilt": 0.0, "door_t": None, "pos": None}
@@ -806,6 +892,9 @@ def main() -> None:
             o3 = (float(org[0]), float(org[1]), float(org[2]))
             dist = np.full(n, math.inf)
             for i in range(n):
+                if optics:
+                    dist[i] = trace(org, dirs[i], rmax, cast, lambda p: optics.get(p, ""), args.glass_seen_deg)
+                    continue
                 best = [math.inf]
 
                 def hit(h, best=best) -> bool:
