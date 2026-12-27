@@ -1,4 +1,4 @@
-"""Automatic sliding doors (Opening.style = "auto_sliding").
+"""Sliding doors (Opening.style = "auto_sliding" or "elevator").
 
 Two glass panels hang on the outside face of the wall, one on each half of the opening. Each panel
 is a rigid body on a prismatic joint to the world with a linear drive; positive travel opens it
@@ -10,6 +10,9 @@ it): every playback tick, three PhysX box overlap queries look at the inside, th
 outside. If any of them touches a collider, both drive targets are set to the open travel, else 0.
 Isaac Sim runs it while the timeline plays; omni.physx.graph must be enabled (it is in the full
 app; check_scene enables it when the stage has doors).
+
+An elevator's landing door has steel panels and no Sensor: scripts/isaac/ros_run.py drives it. A sill in front
+of it carries the floor to the car (agentic_sim_world_gen.elevator), which only a building has (agentic_sim_world_gen.usd.building).
 
     /World/Room/Doors/<id>            Xform, customData agentic_sim_world_gen:door {opening, wall, travel, sensor}
                                       (<id>: the opening id made a valid prim name, prim_name)
@@ -24,8 +27,10 @@ import math
 
 from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics, UsdShade
 
+from agentic_sim_world_gen import elevator
 from agentic_sim_world_gen.layout.room import RoomGeometry, Wall
 from agentic_sim_world_gen.scene.plan import Opening
+from agentic_sim_world_gen.usd.look import prism_mesh
 
 PANEL_T = 0.04  # collider thickness [m]
 GLASS_T = 0.012
@@ -106,8 +111,8 @@ def door_frame(geom: RoomGeometry, w: Wall, o: Opening) -> dict:
 
 
 def build_doors(stage: Usd.Stage, geom: RoomGeometry, root: str, label) -> list[str]:
-    """Author every auto_sliding door of the room. Returns the door prim paths."""
-    doors = [(w, o) for w in geom.walls for o in w.openings if o.style == "auto_sliding"]
+    """Author every auto_sliding and elevator door of the room. Returns the door prim paths."""
+    doors = [(w, o) for w in geom.walls for o in w.openings if o.style != "open"]
     if not doors:
         return []
     UsdGeom.Xform.Define(stage, f"{root}/Doors")
@@ -122,6 +127,7 @@ def build_doors(stage: Usd.Stage, geom: RoomGeometry, root: str, label) -> list[
         dp.SetCustomDataByKey("agentic_sim_world_gen:door", {"opening": o.id, "wall": w.id, "travel": f["travel"],
                                                  "sensor": o.sensor, "style": o.style})
         label(dp, "door")
+        lift = o.style == "elevator"
         yaw, mid = f["yaw"], (f["u0"] + f["u1"]) / 2
         z0, z1 = f["sill"] + FLOOR_GAP, f["top"] - 0.005
         zc, ph = (z0 + z1) / 2, z1 - z0
@@ -144,7 +150,7 @@ def build_doors(stage: Usd.Stage, geom: RoomGeometry, root: str, label) -> list[
             col = _cube(stage, f"{base}/Panel_{side}/Collider", (0, 0, 0), (f["panel_w"], PANEL_T, ph), collider=True)
             col.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
             g = _cube(stage, f"{base}/Panel_{side}/Glass", (0, 0, 0), (f["panel_w"] - STILE, GLASS_T, ph - STILE))
-            _bind(g.GetPrim(), glass)
+            _bind(g.GetPrim(), alu if lift else glass)
             hw, hh = f["panel_w"] / 2, ph / 2
             for name, c, s in (("Frame_B", (0, 0, -hh + STILE), (2 * hw, FRAME_T, 2 * STILE)),
                                ("Frame_T", (0, 0, hh - STILE / 2), (2 * hw, FRAME_T, STILE)),
@@ -168,7 +174,14 @@ def build_doors(stage: Usd.Stage, geom: RoomGeometry, root: str, label) -> list[
             d.CreateStiffnessAttr(STIFFNESS)
             d.CreateDampingAttr(DAMPING)
             d.CreateTargetPositionAttr(0.0)
-        _sensor_graph(stage, f"{base}/Sensor", w, o, f)
+        if lift:
+            c = elevator.car_frame(geom, w, o)
+            # a triangle mesh like the room's floor: a caster leaving a box hits its end face and brakes the robot
+            sill = prism_mesh(stage, f"{base}/Sill", c["sill"], -geom.room.wall_thickness, 0.0,
+                              approx=UsdPhysics.Tokens.none)
+            _bind(sill.GetPrim(), alu)
+        else:
+            _sensor_graph(stage, f"{base}/Sensor", w, o, f)
         paths.append(base)
     return paths
 

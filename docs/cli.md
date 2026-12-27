@@ -272,6 +272,19 @@ agentic-sim-world-gen ros2-pkg scene [--name NAME] [--maintainer MAINTAINER] [--
 - `--maintainer MAINTAINER` — package.xml maintainer, 'Name <email>' (default: agentic-sim-world-gen <maintainer@example.com>, a placeholder)
 - `--json` — print the whole result
 
+## agentic-sim-world-gen building
+
+stack finished scenes as floors joined by elevators (building.usda, ros/, ros2_pkg/)
+
+```
+agentic-sim-world-gen building building [--name NAME] [--maintainer MAINTAINER] [--json]
+```
+
+- `building` — building.json or its folder
+- `--name NAME` — package name (default: the building's name; made [a-z][a-z0-9_]*)
+- `--maintainer MAINTAINER` — package.xml maintainer, 'Name <email>'
+- `--json` — print the whole result
+
 ## agentic-sim-world-gen measure-photo
 
 room and aisle widths as the photo's camera sees them

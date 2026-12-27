@@ -470,6 +470,19 @@ origin, version and hash (also in LICENSES.md).
 - `scene_dir`: str
 - `full`?: bool
 
+## make_building
+
+Stack finished scenes as floors joined by elevators (robots ride them in Isaac Sim + Nav2).
+
+building: a building.json (or its folder) {"name", "start": "F1", "floors": [{"name": "F1", "scene": "<scene dir>"},
+...]} from the ground up. Each scene needs a door {"id": "lift", "style": "elevator"} on an outside wall, at the
+same place on every floor; first run compose_scene and nav_map on all and add_robot on the start floor.
+Writes building.usda, ros/ and ros2_pkg/<name>/ next to building.json; problems says what does not fit.
+
+- `building`: str
+- `name`?: str
+- `maintainer`?: str
+
 ## make_variants
 
 Make `count` variations of a finished scene in <scene>/variants/NN/ (RL / synthetic data): vary any of
@@ -1648,8 +1661,9 @@ How one object is placed in a layout option: only the fields given are changed.
 - `height`?: num — default: door 2.0, window 1.1, opening = wall height
 - `sill`?: num — bottom height; default: window 0.9, else 0
 - `clearance`?: num — doors/openings: keep this depth free on both sides (default = width, max 0.9)
-- `style`?: open|auto_sliding — open: an empty hole. auto_sliding: two glass panels on prismatic joints that slide apart while anything with a collider is within `sensor` of the doorway (Isaac Sim playback, OmniGraph)
+- `style`?: open|auto_sliding|elevator — open: an empty hole. auto_sliding: two glass panels on prismatic joints that slide apart while anything with a collider is within `sensor` of the doorway (Isaac Sim playback, OmniGraph). elevator: the landing door of an elevator whose car is behind this (outside) wall; it stays shut until the ROS 2 bridge opens it, and the car is there in a building (agentic-sim-world-gen building)
 - `sensor`?: num — auto_sliding: detection depth on each side [m]
+- `car`?: [num,num] — elevator: inside of the car, width (along the wall) and depth [m]
 
 ## OpeningGuess
 

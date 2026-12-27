@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from agentic_sim_world_gen import elevator
 from agentic_sim_world_gen.layout.room import point_in_polygon
 
 if TYPE_CHECKING:
@@ -215,6 +216,9 @@ def _extent(geom) -> tuple[float, float, float, float]:
     for w in geom.walls:
         for x, y in w.rect(-w.ext_a, w.length + w.ext_b, -w.thickness / 2, w.thickness / 2):
             x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+    for w, o in elevator.openings(geom):
+        for x, y in elevator.car_frame(geom, w, o)["outline"]:
+            x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
     return x0, y0, x1, y1
 
 
@@ -269,6 +273,10 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
     for w, o, sill, low in _doorways(geom, res, raised):
         if sill - low <= band[0] + 1e-9:
             fill(w.rect(*w.interval(o), -w.thickness / 2 - res, w.thickness / 2 + res), FREE)
+    cars = [(o, elevator.car_frame(geom, w, o)) for w, o in elevator.openings(geom)]
+    for _, f in cars:  # an elevator's car is free, as if it stood here with its door open
+        fill(f["doorway"], FREE)
+        fill(f["interior"], FREE)
     # occupied: walls, outdoor buildings / water / curb edges, objects
     for w in geom.walls:
         for u0, u1, z0, z1, _ in w.pieces():
@@ -282,6 +290,9 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
                 if any(_overlaps((z0 - f, z1 - f), (band[0] + 1e-9, band[1])) for f in floors):
                     g.cells[j][i] = OCCUPIED
                     g.owner[(i, j)] = f"wall:{w.id}"
+    for o, f in cars:
+        for poly in f["walls"]:
+            fill(poly, OCCUPIED, f"elevator:{o.id}", res / 2)
 
     drive_at = drive_floor(geom, res) if raised else floor_at
 

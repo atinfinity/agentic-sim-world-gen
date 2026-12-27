@@ -271,6 +271,17 @@ def cmd_ros2_pkg(a: argparse.Namespace) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_building(a: argparse.Namespace) -> int:
+    r = service.make_building(a.building, a.name, a.maintainer)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(r.get("summary") or r.get("error"))
+        for w in r.get("warnings", []):
+            print("!", w)
+    return 0 if r["ok"] else 1
+
+
 def cmd_place_photos(a: argparse.Namespace) -> int:
     outlines = json.loads(Path(a.outlines).read_text()) if a.outlines else None
     r = service.place_from_photos(a.scene, a.objects or None, not a.dry_run, outlines)
@@ -612,6 +623,13 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--maintainer", help="package.xml maintainer, 'Name <email>' (default: agentic-sim-world-gen <maintainer@example.com>, a placeholder)")
     rp.add_argument("--json", action="store_true", help="print the whole result")
     rp.set_defaults(fn=cmd_ros2_pkg)
+
+    bu = sub.add_parser("building", help="stack finished scenes as floors joined by elevators (building.usda, ros/, ros2_pkg/)")
+    bu.add_argument("building", help="building.json or its folder")
+    bu.add_argument("--name", help="package name (default: the building's name; made [a-z][a-z0-9_]*)")
+    bu.add_argument("--maintainer", help="package.xml maintainer, 'Name <email>'")
+    bu.add_argument("--json", action="store_true", help="print the whole result")
+    bu.set_defaults(fn=cmd_building)
 
     mp = sub.add_parser("measure-photo", help="room and aisle widths as the photo's camera sees them")
     mp.add_argument("scene", help="scene directory")

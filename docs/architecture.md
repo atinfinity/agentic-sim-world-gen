@@ -513,8 +513,11 @@ depth ┌──────────── Wall_N ─────────
 - [src/agentic_sim_world_gen/usd/actors.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/actors.py)：`author`・`navmesh_volume`・`add_sit`・`order_spots`。人（omni.anim.behavior）が歩いて座るための`NavMeshVolume`と`Sit`エフェクター。`compose.py`の`_note_seat`が`seat`の席を覚えて最後に渡します
 - [src/agentic_sim_world_gen/usd/look.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/look.py)：マテリアルと照明（`build_lights`）
 - [src/agentic_sim_world_gen/materials.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/materials.py)・[pbr.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/pbr.py)・[scene/moods.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/moods.py)：床・壁の材質の検索、雰囲気の見本
+- [src/agentic_sim_world_gen/building.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/building.py)・[elevator.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/elevator.py)・[usd/building.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/building.py)：複数の階をエレベーターでつなぐ
+  - building.py：`building.json`の読み込みと、階どうしが合うかの検査。elevator.py：かごと乗り場の形（`nav.py`の地図・`preview`の配置図・USDで共通）
+  - usd/building.py：各階の`scene.usda`を参照で積む。ドアのJointとセンサーはworld座標を持つので、その値だけ上書きする
 - [src/agentic_sim_world_gen/usd/door.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/door.py)・[window.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/window.py)・[screen.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/screen.py)：
-  - door.py：自動ドア
+  - door.py：自動ドアとエレベーターの乗り場の扉
   - window.py：アセットの無い窓の枠とガラス
   - screen.py：画面に画像
     - 宣言の無いテレビは、光るテクスチャのマテリアルを画面とみなす

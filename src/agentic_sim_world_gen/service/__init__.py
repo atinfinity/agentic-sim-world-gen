@@ -1406,6 +1406,7 @@ from agentic_sim_world_gen.service import isaac as _isaac  # noqa: F401
 from agentic_sim_world_gen.service import mutate as _mutate
 from agentic_sim_world_gen.service import photos as _photos
 from agentic_sim_world_gen.service import read as _read
+from agentic_sim_world_gen.service.building import make_building  # noqa: F401
 from agentic_sim_world_gen.service.edits import (  # noqa: F401
     _MAX_ROOM_HEIGHT_M,
     _MAX_ROOM_M,

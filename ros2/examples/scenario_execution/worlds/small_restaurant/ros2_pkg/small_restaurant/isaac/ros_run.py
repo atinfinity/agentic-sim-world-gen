@@ -19,6 +19,11 @@ For every automatic door of the scene (style auto_sliding), <id> being its prim 
   /doors/<id>/open            std_srvs/SetBool: true holds it open, false holds it shut, whatever its sensor sees
   /doors/<id>/auto            std_srvs/Trigger: back to the sensor
   /doors/<id>/position        std_msgs/Float32, 10 Hz of sim time: 0 shut .. 1 open, of the panel that is open less
+In a building (agentic-sim-world-gen building) a door's <id> starts with its floor (F1_entry_1), and for every elevator:
+  /elevators/<id>/<floor>/call std_srvs/Trigger: the car goes there and opens its door (which stays open until the next
+                              call). It waits while something is in the doorway; refused while it moves elsewhere
+  /elevators/<id>/status      std_msgs/String, 10 Hz of sim time, JSON: floor, target, phase (idle, closing, moving,
+                              opening, open), door (0 shut .. 1 open), robot_floor, robot_in_car
 Names, frames and rates come from robot.json next to the usd (the prims of base_link and base_scan are found by
 name below --prim, through robot.json "frame_prims" when the asset names them otherwise). The main loop renders at
 --render-hz and never runs faster than real time.
@@ -317,6 +322,75 @@ def door_position(moved, travel: float) -> float:
     return min(max(min(moved) / travel, 0.0), 1.0)
 
 
+def door_id(path: str) -> str:
+    """A door prim's name in the topics: its own, with the floor in front in a building."""
+    parts = path.strip("/").split("/")
+    return f"{parts[2]}_{parts[-1]}" if parts[:2] == ["World", "Floors"] else parts[-1]
+
+
+DOORWAY = 0.35  # [m] depth of the box that is looked at before an elevator door shuts
+CAR_ACCEL = 0.72  # [m/s2] peak of a ride: 3 m in 5 s, which a TurtleBot3 rides without sliding
+
+
+def ride_seconds(dz: float) -> float:
+    """Duration of a ride over dz [m] whose peak acceleration (6 dz / T^2, see ride_z) is CAR_ACCEL."""
+    return math.sqrt(6 * abs(dz) / CAR_ACCEL)
+
+
+def ride_z(z0: float, z1: float, t: float) -> float:
+    """Height of the car t [s] after it left z0 for z1, starting and stopping smoothly."""
+    u = min(max(t / ride_seconds(z1 - z0), 0.0), 1.0)
+    return z0 + (z1 - z0) * u * u * (3 - 2 * u)
+
+
+class ElevatorState:
+    """One elevator car: which floor it is on, its height, and whether the door of that floor should be open."""
+
+    SHUT, OPEN = 0.02, 0.98  # door position that counts as shut / open
+
+    def __init__(self, zs: list[float], start: int = 0) -> None:
+        self.zs, self.floor, self.target, self.z = list(zs), start, start, float(zs[start])
+        self.phase, self.want_open, self.t = "idle", False, 0.0
+
+    def call(self, k: int) -> tuple[bool, str]:
+        if self.phase == "moving":
+            return k == self.target, "coming" if k == self.target else "the car is moving; call again when it has stopped"
+        self.target = k
+        if k != self.floor:
+            self.phase, self.want_open = "closing", False
+        elif self.phase in ("idle", "closing"):
+            self.phase, self.want_open = "opening", True
+        return True, "opening" if k == self.floor else "coming"
+
+    def step(self, dt: float, door: float, blocked: bool) -> None:
+        """door: 0 shut .. 1 open of this floor's door; blocked: something is in its doorway."""
+        if self.phase == "closing":
+            self.want_open = blocked
+            if not blocked and door <= self.SHUT:
+                self.phase, self.t = "moving", 0.0
+        elif self.phase == "moving":
+            self.t += dt
+            self.z = ride_z(self.zs[self.floor], self.zs[self.target], self.t)
+            if self.t >= ride_seconds(self.zs[self.target] - self.zs[self.floor]):
+                self.floor, self.z = self.target, float(self.zs[self.target])
+                self.phase, self.want_open = "opening", True
+        elif self.phase == "opening" and door >= self.OPEN:
+            self.phase = "open"
+
+
+def in_car(pos, center, yaw_deg: float, size, z: float, height: float) -> bool:
+    """The point pos = (x, y, z) is in the car: size = (width, depth), its floor at z, yaw_deg from the door inwards."""
+    a = math.radians(yaw_deg)
+    dx, dy = pos[0] - center[0], pos[1] - center[1]
+    u, v = math.cos(a) * dx + math.sin(a) * dy, -math.sin(a) * dx + math.cos(a) * dy
+    return abs(u) <= size[1] / 2 and abs(v) <= size[0] / 2 and -0.1 <= pos[2] - z <= height
+
+
+def floor_at(z: float, zs) -> int:
+    """Index of the floor (rising heights zs) that something at height z is on: the highest at most 0.1 m above it."""
+    return max((k for k, f in enumerate(zs) if f <= z + 0.1), default=0)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("usd", help="robot.usda")
@@ -388,7 +462,7 @@ def main() -> None:
         from rclpy.signals import SignalHandlerOptions
         from rosgraph_msgs.msg import Clock
         from sensor_msgs.msg import CameraInfo, Image, LaserScan
-        from std_msgs.msg import Empty, Float32
+        from std_msgs.msg import Empty, Float32, String
         from std_srvs.srv import SetBool, Trigger
         from tf2_msgs.msg import TFMessage
     except ImportError as e:
@@ -397,7 +471,7 @@ def main() -> None:
     import carb
     import omni.timeline
     import omni.usd
-    from pxr import Usd, UsdGeom, UsdPhysics
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
 
     try:
         robot = load_robot(args.usd)
@@ -459,8 +533,6 @@ def main() -> None:
     base_off, base_q = pose_in(xc.GetLocalToWorldTransform(base_prim), xc.GetLocalToWorldTransform(tracked))
     result["base_in_tracked"] = [round(float(v), 5) for v in (*base_off, *base_q)]
     if cam:
-        from pxr import Gf
-
         crel = xc.GetLocalToWorldTransform(cam_prim) * xc.GetLocalToWorldTransform(base_prim).GetInverse()
         cam_off = np.array(crel.ExtractTranslation(), float)  # camera_link in base_link
         rows = camera_link_rows([list(crel.GetRow3(i)) for i in range(3)])
@@ -498,13 +570,27 @@ def main() -> None:
     if viewport is not None:
         viewport.updates_enabled = False
 
-    doors = []  # before play: the panels are shut
+    doors, lifts = [], []  # before play: the panels are shut
     for p in stage.Traverse():
         d = p.GetCustomDataByKey("agentic_sim_world_gen:door")
-        if d:
+        if d and d["style"] != "elevator":
             panels = [stage.GetPrimAtPath(f"{p.GetPath()}/Panel_{s}") for s in "LR"]
             consts = [stage.GetPrimAtPath(f"{p.GetPath()}/Sensor/{n}").GetAttribute("inputs:value") for n in ("open", "shut")]
-            doors.append({"id": p.GetName(), "travel": float(d["travel"]), "panels": panels, "consts": consts, "req": None})
+            doors.append({"id": door_id(str(p.GetPath())), "travel": float(d["travel"]), "panels": panels, "consts": consts, "req": None})
+
+        if e := p.GetCustomDataByKey("agentic_sim_world_gen:elevator"):  # JSON text from agentic_sim_world_gen building
+            e = json.loads(e)
+            for f in e["floors"]:
+                f["panels"] = [stage.GetPrimAtPath(f"{f['door']}/Panel_{s}") for s in "LR"]
+                f["drives"] = [stage.GetPrimAtPath(f"{f['door']}/Joint_{s}").GetAttribute(
+                    "drive:linear:physics:targetPosition") for s in "LR"]
+                f["open"] = False
+            e["car"] = stage.GetPrimAtPath(f"{p.GetPath()}/Car").GetAttribute("xformOp:translate")
+            e["state"] = ElevatorState([f["z"] for f in e["floors"]], e["start"])
+            e["door"], e["blocked"] = 0.0, False
+            lifts.append(e)
+    building_floors = sorted(({"name": p.GetName(), "z": p.GetAttribute("xformOp:translate").Get()[2]}
+                              for p in stage.GetPrimAtPath("/World/Floors").GetChildren()), key=lambda f: f["z"]) if lifts else []
 
     def panel_positions(door: dict) -> list:
         c = UsdGeom.XformCache(Usd.TimeCode.Default())
@@ -513,6 +599,10 @@ def main() -> None:
     for d in doors:
         d["shut"] = panel_positions(d)
     result["doors"] = [d["id"] for d in doors]
+    for e in lifts:
+        for f in e["floors"]:
+            f["shut"] = panel_positions(f)
+    result["elevators"] = [e["id"] for e in lifts]
 
     result["start"] = position()
     omni.timeline.get_timeline_interface().play()
@@ -583,6 +673,18 @@ def main() -> None:
 
     node.create_subscription(Empty, topics.get("reset_pose", "/reset_pose"), _on_reset, 10)
 
+    def _lift_services(e: dict) -> None:
+        def _call(k: int, res):
+            res.success, res.message = e["state"].call(k)
+            return res
+
+        for k, f in enumerate(e["floors"]):
+            node.create_service(Trigger, f"/elevators/{e['id']}/{f['name']}/call", lambda _q, res, k=k: _call(k, res))
+        e["pub"] = node.create_publisher(String, f"/elevators/{e['id']}/status", 10)
+
+    for e in lifts:
+        _lift_services(e)
+
     def to_time(t: float):
         sec, nsec = stamp(t)
         return Time(sec=sec, nanosec=nsec)
@@ -613,7 +715,7 @@ def main() -> None:
     root_path = args.prim.rstrip("/")
     scan_every, odom_every = every(physics_hz, float(lidar["hz"])), every(physics_hz, float(robot["odom_hz"]))
     st = {"t": 0.0, "k": 0, "p0": None, "prev": None, "targets": None, "scan_s": 0.0, "nscan": 0, "cam_t": None,
-          "cam_s": 0.0, "ncam": 0, "tilt": 0.0, "door_t": None}
+          "cam_s": 0.0, "ncam": 0, "tilt": 0.0, "door_t": None, "pos": None}
 
     def publish_camera(t_img: float) -> None:
         """The annotators' data as Image + CameraInfo, stamped with t_img, the sim time it shows."""
@@ -653,6 +755,14 @@ def main() -> None:
             apply_reset(art, reset["w0"], len(dof))
             cmd["v"] = cmd["w"] = 0.0
             st["prev"], st["targets"] = None, [0.0] * len(dof)  # apply_reset wrote zeros
+        for e in lifts:
+            s = e["state"]
+            s.step(dt, e["door"], e["blocked"])
+            if s.phase == "moving" or s.z != e.get("z"):
+                e["z"] = s.z
+                e["car"].Set(Gf.Vec3d(*e["center"], s.z))  # a kinematic body: PhysX moves it there in this step
+                if st["pos"] is not None and in_car(st["pos"], e["center"], e["yaw_deg"], e["size"], s.z, e["height"]):
+                    wake()
         wl, wr = wheel_targets(cmd["v"], cmd["w"], radius, sep)
         tg = [0.0] * len(dof)
         tg[iL], tg[iR] = wl, wr
@@ -667,6 +777,7 @@ def main() -> None:
         pub_clock.publish(Clock(clock=to_time(t)))
         pos, q = (a.numpy()[0].astype(float) for a in art.get_world_poses())  # q: w, x, y, z
         pos, q = link_pose(pos, q, base_off, base_q)  # of base_link
+        st["pos"] = pos
         yaw = yaw_of(q)
         st["tilt"] = max(st["tilt"], tilt_deg(q))
         if st["p0"] is None:
@@ -716,6 +827,46 @@ def main() -> None:
             st["scan_s"] += time.perf_counter() - c0
             st["nscan"] += 1
 
+    def doorway_blocked(e: dict) -> bool:
+        """Something other than the elevator is between the room and the car on the car's floor."""
+        f, a = e["floors"][e["state"].floor], math.radians(e["yaw_deg"])
+        back = e["size"][1] / 2 + DOORWAY / 2 - 0.05  # from just inside the car over the sill into the wall
+        own = (f["door"], f"/World/Elevators/{e['id']}")
+        found = []
+
+        def hit(h) -> bool:
+            if h.rigid_body and not any(is_self_hit(h.rigid_body, p) for p in own) and "/Doors/" not in h.rigid_body:
+                found.append(h.rigid_body)
+            return not found
+
+        sq.overlap_box((DOORWAY / 2, f["door_width"] / 2 - 0.02, 0.65),
+                       (e["center"][0] - math.cos(a) * back, e["center"][1] - math.sin(a) * back, f["z"] + 0.70),
+                       (0.0, 0.0, math.sin(a / 2), math.cos(a / 2)), hit, False)  # x, y, z, w
+        return bool(found)
+
+    def update_lifts() -> None:  # between physics steps: the doors, and what the state machines look at
+        for e in lifts:
+            s = e["state"]
+            for k, f in enumerate(e["floors"]):
+                want = s.want_open and k == s.floor
+                if want != f["open"]:
+                    f["open"] = want
+                    for a in f["drives"]:
+                        a.Set(f["travel"] if want else 0.0)
+            f = e["floors"][s.floor]
+            e["door"] = door_position([(a - b).GetLength() for a, b in zip(panel_positions(f), f["shut"])], f["travel"])
+            e["blocked"] = s.phase == "closing" and doorway_blocked(e)
+
+    def publish_lifts() -> None:
+        pos = st["pos"]
+        for e in lifts:
+            s = e["state"]
+            e["pub"].publish(String(data=json.dumps({
+                "floor": e["floors"][s.floor]["name"], "target": e["floors"][s.target]["name"], "phase": s.phase,
+                "door": round(e["door"], 3),
+                "robot_floor": building_floors[floor_at(pos[2], [f["z"] for f in building_floors])]["name"],
+                "robot_in_car": bool(in_car(pos, e["center"], e["yaw_deg"], e["size"], s.z, e["height"]))})))
+
     cbs = [SimulationManager.register_callback(on_pre, SimulationEvent.PHYSICS_PRE_STEP),
            SimulationManager.register_callback(on_post, SimulationEvent.PHYSICS_POST_STEP)]
     cleanup.insert(0, lambda: [SimulationManager.deregister_callback(c) for c in cbs])
@@ -730,13 +881,17 @@ def main() -> None:
                 for a, v in zip(d["consts"], door_constants(d["req"], d["travel"])):
                     a.Set(v)
                 d["req"] = None
+        if lifts and not stop:
+            update_lifts()
         app.update()
         result["frames"] += 1
-        if doors and not stop and due(st["t"], st["door_t"], DOOR_HZ):
+        if (doors or lifts) and not stop and due(st["t"], st["door_t"], DOOR_HZ):
             st["door_t"] = st["t"]
             for d in doors:
                 moved = [(a - b).GetLength() for a, b in zip(panel_positions(d), d["shut"])]
                 d["pub"].publish(Float32(data=door_position(moved, d["travel"])))
+            if st["pos"] is not None:
+                publish_lifts()
         if cam and not stop:
             times.append(st["t"])
             t_img = render_time(times)

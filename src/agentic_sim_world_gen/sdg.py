@@ -91,7 +91,7 @@ def stuff_classes(room) -> list[str]:
         return list(dict.fromkeys(["ground", *(a.kind for a in room.areas), *(["building"] if room.buildings else [])]))
     # auto_sliding doors are labelled "door" too (agentic_sim_world_gen.usd.door); left out of COCO's categories they were
     # CocoWriter's fallback "other"
-    door = any(o.style == "auto_sliding" for w in RoomGeometry(room).walls for o in w.openings)
+    door = any(o.style != "open" for w in RoomGeometry(room).walls for o in w.openings)
     return ["floor", "wall", *(["ceiling"] if room.ceiling else []), *(["door"] if door else []),
             *(["column"] if room.columns else [])]
 
