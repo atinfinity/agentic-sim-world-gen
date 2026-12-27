@@ -306,6 +306,20 @@ def cmd_rmf_map(a: argparse.Namespace) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_moveit_scene(a: argparse.Namespace) -> int:
+    r = service.moveit_scene(a.scene, a.at, a.within, a.skip, a.max_triangles)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(r.get("summary") or r.get("error"))
+        for o in r.get("objects", []):
+            print(f"  {o['id']}: {o['triangles']} triangles"
+                  + (f" (of {o['triangles_before']}, points moved by up to {o['moved_up_to'] * 1000:.0f} mm)" if "moved_up_to" in o else ""))
+        for w in r.get("warnings", []):
+            print("!", w)
+    return 0 if r["ok"] else 1
+
+
 def cmd_place_photos(a: argparse.Namespace) -> int:
     outlines = json.loads(Path(a.outlines).read_text()) if a.outlines else None
     r = service.place_from_photos(a.scene, a.objects or None, not a.dry_run, outlines)
@@ -670,6 +684,16 @@ def build_parser() -> argparse.ArgumentParser:
                     "waits in front of a door forever; the simulated ones also open by themselves)")
     rm.add_argument("--json", action="store_true", help="print the whole result")
     rm.set_defaults(fn=cmd_rmf_map)
+
+    ms = sub.add_parser("moveit-scene", help="the composed scene as collision objects of MoveIt 2 (moveit/<name>.scene)")
+    ms.add_argument("scene", help="scene directory")
+    ms.add_argument("--at", type=float, nargs=4, metavar=("X", "Y", "Z", "YAW"), help="base of the arm in the scene (m, "
+                    "deg): the file is in its frame, with only the things near it (default: everything, in the scene's frame)")
+    ms.add_argument("--within", type=float, help="with --at: how near, in m (default 2)")
+    ms.add_argument("--skip", nargs="+", default=[], metavar="ID", help="objects to leave out (one, a unit of a row or the row)")
+    ms.add_argument("--max-triangles", type=int, default=20000, help="per object; one with more is made coarser, by 14 mm at most")
+    ms.add_argument("--json", action="store_true", help="print the whole result")
+    ms.set_defaults(fn=cmd_moveit_scene)
 
     mp = sub.add_parser("measure-photo", help="room and aisle widths as the photo's camera sees them")
     mp.add_argument("scene", help="scene directory")

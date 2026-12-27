@@ -417,7 +417,7 @@ outdoor_yard and small_restaurant of `examples/`):
 
 ```bash
 uv run agentic-sim-world-gen rmf-map <scene>       # after nav-map: <scene>/nav/<name>.building.yaml and rmf_map.png
-uv run agentic-sim-world-gen rmf-map two_floors    # a folder with a building.json: a level per floor, elevators as lifts
+uv run agentic-sim-world-gen rmf-map out/two_floors    # a folder with a building.json, after nav-map on each floor: a level per floor, elevators as lifts
 ros2 run rmf_building_map_tools building_map_generator nav <name>.building.yaml nav_graphs   # nav_graphs/0.yaml: the navigation graph
 ```
 
@@ -444,6 +444,55 @@ ros2 run rmf_building_map_tools building_map_generator nav <name>.building.yaml 
   twice the direct way, and more than 1 m longer). Check them in `rmf_map.png` and edit by hand what you do not like. A
   large scene can take tens of seconds.
 - After you change the scene, start again from `nav-map` (you get a warning if the map is old).
+
+### Collision objects for MoveIt 2
+
+To move a robot arm on a desk or a cart with MoveIt 2, `moveit-scene` writes the room and the furniture as collision
+objects. It does not need Isaac Sim, only `usd-core`.
+
+```bash
+# after compose: writes <scene>/moveit/<name>.scene
+uv run agentic-sim-world-gen moveit-scene <scene> --at 1.2 2.4 0.76 -90   # base of the arm: x y z [m] and yaw [degrees]
+ros2 run moveit_ros_planning moveit_publish_scene_from_text --scene <scene>/moveit/<name>.scene
+```
+
+Run the second line after `move_group` has started, where the same `robot_description` can be seen.
+
+- With `--at` the origin is the base of the arm, and only things within 2 m of it (`--within`) are in the file. If a thing
+  has several parts, only the near parts are. Without `--at` everything is in the file, in the coordinates of the scene
+  (those of `map` in `nav/map.yaml`).
+- MoveIt reads the file in its planning frame (the parent of the virtual joint in the SRDF, such as `world` for a fixed
+  arm). If the origin of that frame is not the base, give the position of that origin to `--at`.
+- Each thing is one collision object, named by its id in the scene (`desk`). The units of a row are separate, such as
+  `racks/racks_r0c0`. The room is `Room/Floor`, `Room/Wall_N`, `Room/Doors/<id>` and so on. `--skip desk racks_r0c0`
+  leaves things out, such as what you will grasp or the table the arm is mounted on; `racks` is the whole row. If a thing
+  and a part of the room have the same name, only the thing is left out.
+- The shape is the visible mesh, not a bounding box, so a hand can reach between the boards of a shelf. Automatic doors
+  are closed.
+- A thing with more than 20,000 triangles (`--max-triangles`) is made coarser by merging points that are near each other.
+  The old and the new surface are at most 14 mm apart, and thin parts such as rods stay. The value used is printed for
+  each thing. A thing that still has too many is written as it is, with a warning. Leave a margin for this distance when
+  you plan through a narrow gap.
+- A thing for which the search found no asset, or whose asset did not load, is not in the file, and a warning names it.
+  The planner takes that place as free, so choose another asset or add a collision object by hand.
+- A mesh is only a surface: a part of the arm that is completely inside a thick thing is not in collision.
+- If you load another file, the things of the first one stay (only those of the same name are replaced). After you change
+  the scene, run compose and this command again. Positions after things have settled in the physics are not in the file.
+
+Tried with MoveIt 2.12.4 on Jazzy, the model of the Panda and a study room:
+
+| Pose | Result |
+|---|---|
+| Fingertips about 9 cm deep between two boards of a bookshelf (a gap of about 25 cm) | free; in collision if the bookshelf is a bounding box |
+| The hand at the height of a board, the hand below the top of the desk | in collision, with `bookshelf` and `desk` |
+| OMPL plan from the home pose to between the boards | found. A straight line in joint space hits the bookshelf; 160 points checked on the plan do not |
+| The base at the height of the desk top (z of `--at`) | the home pose is free |
+
+A file of 10 MB with 370,000 triangles (a factory without `--at`) also loads, in about 5 seconds. A scene with many dense
+meshes takes time and memory to write: a datacenter took about 1 minute and 14 GB, and its file without `--at` has 269 MB.
+Use `--at` for large scenes.
+
+![A hand between the boards of a bookshelf. Left: this file, right: a bounding box](../images/moveit_scene.png)
 
 ### Make a SLAM map and score it
 

@@ -113,7 +113,7 @@ The order is the language, `issues`, `open_hints`, new hints, then the rest (`us
 Of the hints that get read past, windows onto nothing and the photo comparison stop `finish` (`stopped`), and what the report needs (the usability count and kinds, substitutes, skipped small items, windows / curtains with no asset, furniture the photos could not locate) is listed in `finish`'s `report_must_include`.
 
 Related files
-- [src/agentic_sim_world_gen/service/](https://github.com/atinfinity/agentic-sim-world-gen/tree/main/src/agentic_sim_world_gen/service): operations shared by the CLI and MCP. A package: the shared parts are in `__init__.py` (`_save`, `compose_scene`, etc.), the rest in `mutate.py` (`create_scene`, `start_scene`, `finish`, etc.), `isaac.py` (`check_in_isaac`, etc.), `edits.py`, `fixes.py`, `photos.py`, `read.py` and `map3d.py` (`map_3d`)
+- [src/agentic_sim_world_gen/service/](https://github.com/atinfinity/agentic-sim-world-gen/tree/main/src/agentic_sim_world_gen/service): operations shared by the CLI and MCP. A package: the shared parts are in `__init__.py` (`_save`, `compose_scene`, etc.), the rest in `mutate.py` (`create_scene`, `start_scene`, `finish`, etc.), `isaac.py` (`check_in_isaac`, etc.), `edits.py`, `fixes.py`, `photos.py`, `read.py`, `map3d.py` (`map_3d`) and `moveit_scene.py` (`moveit_scene`)
 - [src/agentic_sim_world_gen/mcp_server.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/mcp_server.py): MCP server (the tools only call service functions)
 - [src/agentic_sim_world_gen/cli.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/cli.py): CLI (`agentic-sim-world-gen ...`)
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md): the procedure Claude follows
@@ -232,6 +232,7 @@ A scene is "the directory that contains `scene.resolved.json`". The main files c
   inputs/               input photos (source in <stem>.source.json)
   photo_fit.json / compare.png   results of estimating from photos, and the side-by-side
   nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml), keepout_mask and speed_mask (pgm, yaml; only with such areas); slam_truth (pgm, yaml) and slam_eval (json, png), the score of a SLAM map; world.sdf, a Gazebo world of the same things; map3d (pcd, bt, json), the 3D point cloud and OctoMap; `<name>.building.yaml` and rmf_map.png, the Open-RMF building map (`rmf-map`)
+  moveit/               `<name>.scene`, the collision objects for MoveIt 2 (`moveit-scene`)
   variants/             scene variations (make_variants); each with its own nav/ if the scene has one, without the isaac=true map
   sdg/                  synthetic data
 ```

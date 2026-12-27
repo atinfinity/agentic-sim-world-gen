@@ -318,7 +318,7 @@ Nav2 で走らせた結果(2026-12、Gazebo 8.15、GPU なしのコンテナ、T
 
 ```bash
 uv run agentic-sim-world-gen rmf-map <scene>          # 先に nav-map。<scene>/nav/<名前>.building.yaml と rmf_map.png
-uv run agentic-sim-world-gen rmf-map two_floors       # building.json のフォルダー。階がレベル、エレベーターが lift になる
+uv run agentic-sim-world-gen rmf-map out/two_floors   # building.json のフォルダー。先に各階のシーンで nav-map。階がレベル、エレベーターが lift になる
 ros2 run rmf_building_map_tools building_map_generator nav <名前>.building.yaml nav_graphs   # nav_graphs/0.yaml が経路グラフ
 ```
 
@@ -339,6 +339,40 @@ ros2 run rmf_building_map_tools building_map_generator nav <名前>.building.yam
 - 行き来できない場所があると、つながりごとに分けて警告する。lane が 1 本も付かない場所は、経路グラフには出ない。
 - 通路は、近い場所どうしをつないだうえで、遠回り(まっすぐ行く道の 2 倍を超え、差が 1 m を超える)になるところに近道を足したもの。`rmf_map.png`で確かめ、気になるところは手で直す。大きいシーンでは数十秒かかることがある。
 - シーンを直したら`nav-map`からやり直す(古い地図のままなら警告する)。
+
+### MoveIt 2 の planning scene にする
+
+机の上や台車の上のロボットアームを MoveIt 2 で動かすとき、部屋と家具を衝突物として読ませるファイルを作る。Isaac Sim は要らない(`usd-core`が要る)。
+
+```bash
+# 先に compose。<scene>/moveit/<名前>.scene を書く
+uv run agentic-sim-world-gen moveit-scene <scene> --at 1.2 2.4 0.76 -90   # アームの台座の位置 x y z [m] と向き [度]
+ros2 run moveit_ros_planning moveit_publish_scene_from_text --scene <scene>/moveit/<名前>.scene
+```
+
+2 行目は`move_group`を起動した後に、同じ`robot_description`が見えるところで実行する。
+
+- `--at`を付けると、座標は台座が原点になり、台座から 2 m(`--within`)以内の物だけが入る。物が複数の部品でできているときは、近い部品だけが入る。付けないと全部がシーンの座標(`nav/map.yaml`の`map`と同じ)で入る。
+- MoveIt はこのファイルを計画の座標系(SRDF の virtual joint の親。固定したアームなら`world`など)で読む。その原点が台座と違うときは、`--at`にはその原点の位置を渡す。
+- 1 つの物が 1 つの衝突物になり、名前はシーンの id(`desk`など)。並べた物は 1 個ずつ別で、`racks/racks_r0c0`のようになる。部屋は`Room/Floor`・`Room/Wall_N`・`Room/Doors/<id>`など。`--skip desk racks_r0c0`で外せる(つかむ物、アームが付いている台など。`racks`なら並び全体。物と部屋の部品が同じ名前のときは物だけ)。
+- 形は見えている形のメッシュで、外形の箱ではない。棚の段の間に手を入れられる。自動ドアは閉じた形で入る。
+- 細かいメッシュ(1 つの物で 2 万三角形より多い。`--max-triangles`)は、近い点をまとめて粗くする。元の表面と粗くした表面の離れは最大 14 mm で、細い棒なども消えずに残る。使った値は物ごとに表示する。そこまで粗くしても多い物は、そのまま入れて警告する。隙間をぎりぎり通す計画では、このずれの分の余裕を取る。
+- 検索で見つからなかった物や、アセットを読めなかった物はファイルに入らず、警告に名前が出る。計画ではそこが空いている扱いになるので、別のアセットに替えるか、手で衝突物を足す。
+- メッシュは表面だけなので、アームの部品が厚い物の内側に完全に入った姿勢は衝突にならない。
+- 続けて別のファイルを読ませても、前の物は残る(同じ名前の物だけ置き換わる)。シーンを変えたら、compose とこのコマンドをやり直す。物理で落ち着いた後の位置は入らない。
+
+確かめたこと(Jazzy の MoveIt 2.12.4、Panda のモデル、見本の書斎)：
+
+| 姿勢 | 結果 |
+|---|---|
+| 本棚の段の間(高さ約 25 cm の隙間)に指先を約 9 cm 入れる | 衝突なし。本棚を外形の箱に替えると衝突 |
+| 棚板の高さに手を置く、手先を机の天板より下げる | 衝突(相手の名前は`bookshelf`、`desk`) |
+| 初期姿勢から段の間まで OMPL で計画 | 成功。関節をまっすぐ補間すると本棚に当たるが、計画した経路は 160 点を調べて当たる点なし |
+| 台座を机の天板と同じ高さに置く(`--at`の z = 天板の高さ) | 初期姿勢は衝突なし |
+
+10 MB・37 万三角形のファイル(工場の見本、`--at`なし)も読めて、読み込みを始めてから 5 秒ほどで入った。細かいメッシュの多いシーンは書き出しに時間とメモリを使う(データセンターの見本で約 1 分、14 GB。`--at`なしだとファイルも 269 MB になる)。広いシーンでは`--at`を付ける。
+
+![本棚の段の間に手を入れた姿勢。左がこのファイル、右が外形の箱](images/moveit_scene.png)
 
 ### SLAM の地図を作って採点する
 
