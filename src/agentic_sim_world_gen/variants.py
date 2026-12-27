@@ -201,6 +201,7 @@ def write_index(out: Path, source: ResolvedScene, rows: list[dict[str, Any]], ba
         items = "".join(f"<li><b>{KIND_JA[x['kind']]}</b> {html.escape(x['text'])}</li>" for x in r["changes"]) \
             or "<li>変更なし</li>"
         err = f'<p class="bad">USD の書き出しに失敗：{html.escape(r["compose_error"])}</p>' if "compose_error" in r else ""
+        err += f'<p class="bad">ナビ地図の作成に失敗：{html.escape(r["nav_error"])}</p>' if "nav_error" in r else ""
         cards.append(f'<section><h2>{n} {flag}</h2><a href="{n}/preview.html"><img src="{n}/layout.svg" '
                      f'alt="バリエーション {n} の上面図"></a><ul>{items}</ul>{err}</section>')
     page = f"""<!doctype html>

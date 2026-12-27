@@ -231,8 +231,8 @@ A scene is "the directory that contains `scene.resolved.json`". The main files c
   plan.json / plan.svg  when a floor plan was imported
   inputs/               input photos (source in <stem>.source.json)
   photo_fit.json / compare.png   results of estimating from photos, and the side-by-side
-  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml), keepout_mask and speed_mask (pgm, yaml; only with such areas); slam_truth (pgm, yaml) and slam_eval (json, png), the score of a SLAM map; map3d (pcd, bt, json), the 3D point cloud and OctoMap
-  variants/             scene variations (make_variants)
+  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml), keepout_mask and speed_mask (pgm, yaml; only with such areas); slam_truth (pgm, yaml) and slam_eval (json, png), the score of a SLAM map; world.sdf, a Gazebo world of the same things; map3d (pcd, bt, json), the 3D point cloud and OctoMap
+  variants/             scene variations (make_variants); each with its own nav/ if the scene has one, without the isaac=true map
   sdg/                  synthetic data
 ```
 

@@ -289,6 +289,29 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 - 出発点や目的地が禁止区域の中にあると、`nav-map`が warning を出す。Nav2 はそこへ行かない。
 - シーンの区域を変えたら`nav-map`と`ros2-pkg`をやり直し、ビルドし直す。
 
+### Gazebo のワールド
+
+`nav_map`(`agentic-sim-world-gen nav-map`)は、地図と同じ材料から Gazebo(Harmonic、SDFormat 1.11)のワールド`nav/world.sdf`も書く。GPU の無いマシンで Nav2 を試すためのもの。Isaac Sim も`compose`も要らない。
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene> --radius 0.22 --height 0.5
+gz sim <scene>/nav/world.sdf
+```
+
+- 入るもの: 壁(ドアと窓は穴)、柱、階段(1 段ずつ)、手すり(棒と柱)、段差のある床、エレベーターのかご、屋外の建物と縁石、物 1 つにつき外接箱 1 つ。どれも動かない。ほかに地面と光。
+- 座標は`map.yaml`の`map`と同じ。ロボットは`nav/places.json`の`x`・`y`・`yaw_deg`に出し、高さはその場所の床の高さ`z`に 1 cm ほど足す(`z`は、段差のある床や歩道の上では 0 でない)。
+- 室内の部屋に`site`があるときは、外に置いた物(自動販売機など)だけが入り、歩道・縁石・隣の建物は入らない。地図は壁までなので、ロボットは室内だけで使う。
+- 入らないもの: 地図と同じく、ラグ、カーテン、ドアの板(開いた扱い)、天井の物、`--min-height`より低い物、2 cm 以下の段差。棚の上の商品も入らない。
+- 地図と違うところ: ロボットより高い物(壁の棚、ドアの上の壁)も実際の高さで入る。水(池など)は地図では塗るが、ワールドには何も無い。避けさせるには keepout マスクを使う。`isaac=true`の地図(collider から作る方)とは、机の下などが合わない。
+- ロボットは入っていない。`gpu_lidar`と IMU の計算に要るプラグインは入れてあるので、ロボットのモデルを足して`ros_gz_bridge`でつなぐ。`ros2-pkg`の launch は Gazebo を起動しない。
+- 物を動かしたら`nav-map`をやり直す(地図と一緒に書き直される)。`agentic-sim-world-gen variants`は、元のシーンに`nav/`があれば、バリエーションごとに同じロボットの大きさで`nav/`(地図・goals・`world.sdf`)を作る。`isaac=true`の地図は作らない。作れなかったものは`nav_error`と warning に出て、残りは続ける。
+
+Nav2 で走らせた結果(2026-12、Gazebo 8.15、GPU なしのコンテナ、TurtleBot3 Waffle、nav2_bringup、`examples/`の restaurant・outdoor_yard・small_restaurant):
+
+- **地図との一致**: 自己位置に真値を使い、目的地を 5 か所ずつ回らせて、15 か所すべてに着いた。着いた所の LiDAR の点は、室内の 2 つでは全部が地図の占有セルから 0.1 m 以内。屋外では 86〜100 %で、LiDAR が 12 m 以上先の地面を拾うことがある。
+- **AMCL の設定**: nav2_bringup の標準の`alpha1`〜`alpha5`(0.2)では、自己位置が数 m ずれて着けないことがある。同じ 4 か所を各 1 回回らせると、0.2 では restaurant 3/4・outdoor_yard 1/4、0.05 ではどちらも 4/4 着いた。`ros2-pkg`が作る`params/nav2_params.yaml`は 0.05 なので、これを使う。
+- **実時間比**: Core i7-9800X で 1.0(Gazebo の既定の上限)。上限を外すと(`<world>`の中に`<physics type="ode"><max_step_size>0.001</max_step_size><real_time_factor>0</real_time_factor></physics>`を足す)、走行中は restaurant 1.7、outdoor_yard 2.4、small_restaurant 2.4。
+
 ### SLAM の地図を作って採点する
 
 slam_toolbox などで作った地図を、シーンから作った正解の地図と比べて点数にする。

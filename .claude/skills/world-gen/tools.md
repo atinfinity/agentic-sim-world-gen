@@ -498,6 +498,8 @@ and wall presets usual for Room.place (custom surfaces are kept), and the room s
 layout issues than the source is drawn again; `more_issues` marks one that still has more. Each variant has
 scene.usda (compose=true) and LICENSES.md; show the user variants/index.html (open it in a browser, or the
 preview server's /<scene>/variants/index.html). Same seed, same variants; a new call replaces the folder.
+When the source has a nav map, each variant gets its own nav/ (map, goals, world.sdf) for the same robot,
+without the isaac=true map.
 
 - `scene_dir`: str
 - `count`?: int
@@ -624,7 +626,8 @@ the doors, a goal per zone and a docking pose in front of each floor object, wit
 nav/goals.json with a Nav2 template (nav/nav2/launch.py, run_goals.py, goals.yaml); the picture then shows
 the paths (blue lines) and poses (rings with a heading: blue start, orange zone, purple dock). Also writes
 nav/places.json (named places, no paths) and nav/robot.json (the robot's size) for other tools; every
-nav/ JSON has an integer format_version. robot_radius defaults to the purpose's robot_radius (set_purpose).
+nav/ JSON has an integer format_version. nav/world.sdf is a Gazebo world of what the bounding-box map shows,
+in the map's frame, without a robot. robot_radius defaults to the purpose's robot_radius (set_purpose).
 map_3d=true (raised floors, stairs, outdoor sites): a point cloud and an OctoMap of the visible geometry of
 scene.usda in the same frame, without Isaac Sim, voxels of `resolution`; the result is under `map_3d`. Its free
 space is worked out from the geometry (not what a sensor saw); insides of solids and under the floor are unknown;

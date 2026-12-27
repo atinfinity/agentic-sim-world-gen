@@ -20,6 +20,7 @@ import heapq
 import json
 import math
 import re
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -329,9 +330,10 @@ def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
 
 
-def places(ps: dict[str, Any]) -> list[dict[str, Any]]:
+def places(ps: dict[str, Any], ground_z: Callable[[Pt], float] = lambda p: 0.0) -> list[dict[str, Any]]:
     """Named places for nav/places.json: the starts and the reachable goals of `poses()`, without paths.
-    `name` is unique and matches ^[a-z][a-z0-9_]*$ (a ROS-friendly name); `label` is for people."""
+    `name` is unique and matches ^[a-z][a-z0-9_]*$ (a ROS-friendly name); `label` is for people;
+    `z` is the floor's height there (a raised floor or a curb)."""
     rows: list[tuple[str, dict[str, Any]]] = [("start", s) for s in ps["starts"]]
     rows += [(g["kind"], g) for g in ps["goals"] if not ("path" in g and g["path"] is None)]
     out: list[dict[str, Any]] = []
@@ -348,14 +350,14 @@ def places(ps: dict[str, Any]) -> list[dict[str, Any]]:
         used.add(name)
         label = p.get("name") if kind == "zone" else p.get("query") if kind == "object" else None
         out.append({"name": name, "id": p["id"], "kind": kind, "of": p.get("of"), "label": label or p["id"],
-                    "x": p["x"], "y": p["y"], "yaw_deg": p["yaw_deg"]})
+                    "x": p["x"], "y": p["y"], "z": round(ground_z((p["x"], p["y"])), 4), "yaw_deg": p["yaw_deg"]})
     return out
 
 
-def write_places(ps: dict[str, Any], robot: Robot, out_dir: Path) -> dict[str, str]:
+def write_places(ps: dict[str, Any], robot: Robot, out_dir: Path, ground_z: Callable[[Pt], float]) -> dict[str, str]:
     """out_dir/places.json and out_dir/robot.json: what a ROS 2 side reads, without Nav2-specific content."""
     pj, rj = out_dir / "places.json", out_dir / "robot.json"
-    pj.write_text(json.dumps({"format_version": NAV_FORMAT_VERSION, "frame": ps["frame"], "places": places(ps)},
+    pj.write_text(json.dumps({"format_version": NAV_FORMAT_VERSION, "frame": ps["frame"], "places": places(ps, ground_z)},
                              ensure_ascii=False, indent=1))
     rj.write_text(json.dumps({"format_version": NAV_FORMAT_VERSION, "shape": "circle", "radius": robot.radius,
                               "height": robot.height, "min_height": robot.min_height, "step": robot.step}, indent=1))

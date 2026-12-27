@@ -474,6 +474,8 @@ def _nav_args(nav_dir: Path) -> dict[str, Any]:
         rep = json.loads((nav_dir / "nav.json").read_text())
     except (OSError, ValueError):
         return {}
+    if not isinstance(rep, dict):
+        return {}
     rb = rep.get("robot") or {}
     out: dict[str, Any] = {arg: v for arg, v in (("robot_radius", rb.get("radius")), ("robot_height", rb.get("height")),
                                                  ("min_height", rb.get("min_height")), ("step", rb.get("step")),
@@ -1083,14 +1085,30 @@ def _compare_state(s: ResolvedScene, d: Path) -> dict[str, Any]:
 NAV_DIR = "nav"
 
 
+def _stamp_nav(js: Path, made: str | None) -> None:
+    """Set nav.json's made_from (the scene it was made from), or take it out: then the map counts as stale."""
+    from agentic_sim_world_gen import atomic
+
+    try:
+        body = json.loads(js.read_text())
+        body.pop("made_from", None)
+    except (OSError, ValueError, AttributeError, TypeError):  # none yet, or broken: about to be written
+        if made is not None:
+            raise
+        return
+    atomic.write(js, json.dumps({**body, **({"made_from": made} if made else {})}, indent=1))  # ASCII: nav.write uses the locale's encoding
+
+
 def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: float = 1.2, min_height: float = 0.05,
             resolution: float = 0.05, start: tuple[float, float] | None = None, isaac: bool = False,
             step: float = 0.02, timeout_s: int = 900) -> dict[str, Any]:
     """A navigation map for a robot: <scene>/nav/map.{pgm,yaml,png} + nav.json from the objects' bounding
     boxes, and with isaac=true also map_isaac.* + nav_isaac.json from Isaac Sim (PhysX overlap boxes against the
     colliders; needs scene.usda). Reports where a robot of that size reaches from the doors (or start).
+    Also world.sdf, the bbox map's things as a Gazebo world.
     robot_radius: explicit value, else spec.purpose.robot_radius, else DEFAULT_ROBOT_RADIUS."""
-    from agentic_sim_world_gen import nav, nav_goals
+    from agentic_sim_world_gen import atomic, gazebo, nav, nav_goals
+    from agentic_sim_world_gen.layout.room import RoomGeometry
     from agentic_sim_world_gen.preview.page import scene_hash
 
     d = core._resolved_path(scene).parent
@@ -1103,25 +1121,30 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
     out = d / NAV_DIR
     made = scene_hash(d)
     rep = nav.reach(g, s, robot, start)
-    rep["made_from"] = made
     # the arguments as given (resolution is coarsened for a large room), so that a refresh for the purpose
     # checks makes the map the same way
     rep["resolution_arg"] = resolution
     if start is not None:
         rep["start_arg"] = [float(start[0]), float(start[1])]
-    files = nav.write(g, rep, out)
     # keepout / speed masks for Nav2's costmap filters: only when the scene has keep-clear areas or speed limits
     mk = nav.masks(g, s)
+    # start / goal poses, paths and the Nav2 template, on the bbox map (also with isaac=true)
+    ps = nav_goals.poses(g, s, rep, robot)
+    sdf = gazebo.world(s, robot)  # the same things as boxes, for Gazebo
+    # everything is worked out before the first write, and nav.json has no made_from (= stale) until after the last
+    # one, so a write that fails cannot leave a mix of old and new files that looks fresh
+    _stamp_nav(out / "nav.json", None)
+    files = nav.write(g, rep, out)
     files.update(nav.write_masks(mk, out))
+    files["sdf"] = str(out / "world.sdf")
+    atomic.write(files["sdf"], sdf)
     result: dict[str, Any] = {"ok": True, "summary": nav.summary(rep), "files": files,
                               "robot_radius": robot_radius,
                               **{k: v for k, v in rep.items()
                                  if not k.startswith("_") and k not in ("made_from", "start_arg", "resolution_arg")},
                               **{k: v[1] for k, v in mk.items()}}
-    # start / goal poses, paths and the Nav2 template, on the bbox map (also with isaac=true)
-    ps = nav_goals.poses(g, s, rep, robot)
     files.update(nav_goals.write_nav2(ps, out, Path(files["yaml"]).name))
-    files.update(nav_goals.write_places(ps, robot, out))
+    files.update(nav_goals.write_places(ps, robot, out, RoomGeometry(s.spec.room).ground_z))
     if ps["starts"]:
         from PIL import Image
 
@@ -1129,6 +1152,7 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
         nav_goals.draw(im, g, ps, max(1, 900 // max(g.nx, g.ny)))
         im.save(out / "goals.png")
         files["goals_png"] = str(out / "goals.png")
+    _stamp_nav(out / "nav.json", made)
     result["goals"] = {"summary": nav_goals.summary(ps), "starts": ps["starts"],
                        "goals": [{k: v for k, v in x.items() if k != "path"} for x in ps["goals"]],
                        **{k: ps[k] for k in ("no_dock", "more_objects", "no_paths") if k in ps}}
