@@ -1,0 +1,356 @@
+{
+ "format_version": 1,
+ "frame": "map",
+ "places": [
+  {
+   "name": "start_door",
+   "id": "door",
+   "kind": "start",
+   "of": null,
+   "label": "door",
+   "x": 0.925,
+   "y": 0.275,
+   "yaw_deg": 37.9
+  },
+  {
+   "name": "room",
+   "id": "room",
+   "kind": "zone",
+   "of": "room",
+   "label": "room",
+   "x": 1.575,
+   "y": 1.575,
+   "yaw_deg": 63.4
+  },
+  {
+   "name": "dock_racks_r0c0",
+   "id": "dock:racks.r0c0",
+   "kind": "object",
+   "of": "racks.r0c0",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 2.094,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r0c1",
+   "id": "dock:racks.r0c1",
+   "kind": "object",
+   "of": "racks.r0c1",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 2.924,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r0c2",
+   "id": "dock:racks.r0c2",
+   "kind": "object",
+   "of": "racks.r0c2",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 3.755,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r0c3",
+   "id": "dock:racks.r0c3",
+   "kind": "object",
+   "of": "racks.r0c3",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 4.585,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r0c4",
+   "id": "dock:racks.r0c4",
+   "kind": "object",
+   "of": "racks.r0c4",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 5.415,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r0c5",
+   "id": "dock:racks.r0c5",
+   "kind": "object",
+   "of": "racks.r0c5",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 6.245,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r0c6",
+   "id": "dock:racks.r0c6",
+   "kind": "object",
+   "of": "racks.r0c6",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 7.076,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r0c7",
+   "id": "dock:racks.r0c7",
+   "kind": "object",
+   "of": "racks.r0c7",
+   "label": "server rack cabinet",
+   "x": 4.92,
+   "y": 7.906,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r1c0",
+   "id": "dock:racks.r1c0",
+   "kind": "object",
+   "of": "racks.r1c0",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 2.094,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r1c1",
+   "id": "dock:racks.r1c1",
+   "kind": "object",
+   "of": "racks.r1c1",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 2.924,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r1c2",
+   "id": "dock:racks.r1c2",
+   "kind": "object",
+   "of": "racks.r1c2",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 3.755,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r1c3",
+   "id": "dock:racks.r1c3",
+   "kind": "object",
+   "of": "racks.r1c3",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 4.585,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r1c4",
+   "id": "dock:racks.r1c4",
+   "kind": "object",
+   "of": "racks.r1c4",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 5.415,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r1c5",
+   "id": "dock:racks.r1c5",
+   "kind": "object",
+   "of": "racks.r1c5",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 6.245,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r1c6",
+   "id": "dock:racks.r1c6",
+   "kind": "object",
+   "of": "racks.r1c6",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 7.076,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r1c7",
+   "id": "dock:racks.r1c7",
+   "kind": "object",
+   "of": "racks.r1c7",
+   "label": "server rack cabinet",
+   "x": 5.32,
+   "y": 7.906,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r2c0",
+   "id": "dock:racks.r2c0",
+   "kind": "object",
+   "of": "racks.r2c0",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 2.094,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r2c1",
+   "id": "dock:racks.r2c1",
+   "kind": "object",
+   "of": "racks.r2c1",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 2.924,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r2c2",
+   "id": "dock:racks.r2c2",
+   "kind": "object",
+   "of": "racks.r2c2",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 3.755,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r2c3",
+   "id": "dock:racks.r2c3",
+   "kind": "object",
+   "of": "racks.r2c3",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 4.585,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r2c4",
+   "id": "dock:racks.r2c4",
+   "kind": "object",
+   "of": "racks.r2c4",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 5.415,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r2c5",
+   "id": "dock:racks.r2c5",
+   "kind": "object",
+   "of": "racks.r2c5",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 6.245,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r2c6",
+   "id": "dock:racks.r2c6",
+   "kind": "object",
+   "of": "racks.r2c6",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 7.076,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r2c7",
+   "id": "dock:racks.r2c7",
+   "kind": "object",
+   "of": "racks.r2c7",
+   "label": "server rack cabinet",
+   "x": 9.68,
+   "y": 7.906,
+   "yaw_deg": -180.0
+  },
+  {
+   "name": "dock_racks_r3c0",
+   "id": "dock:racks.r3c0",
+   "kind": "object",
+   "of": "racks.r3c0",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 2.094,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r3c1",
+   "id": "dock:racks.r3c1",
+   "kind": "object",
+   "of": "racks.r3c1",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 2.924,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r3c2",
+   "id": "dock:racks.r3c2",
+   "kind": "object",
+   "of": "racks.r3c2",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 3.755,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r3c3",
+   "id": "dock:racks.r3c3",
+   "kind": "object",
+   "of": "racks.r3c3",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 4.585,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r3c4",
+   "id": "dock:racks.r3c4",
+   "kind": "object",
+   "of": "racks.r3c4",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 5.415,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r3c5",
+   "id": "dock:racks.r3c5",
+   "kind": "object",
+   "of": "racks.r3c5",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 6.245,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r3c6",
+   "id": "dock:racks.r3c6",
+   "kind": "object",
+   "of": "racks.r3c6",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 7.076,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_racks_r3c7",
+   "id": "dock:racks.r3c7",
+   "kind": "object",
+   "of": "racks.r3c7",
+   "label": "server rack cabinet",
+   "x": 10.08,
+   "y": 7.906,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_extinguisher",
+   "id": "dock:extinguisher",
+   "kind": "object",
+   "of": "extinguisher",
+   "label": "portable fire extinguisher",
+   "x": 4.237,
+   "y": 0.529,
+   "yaw_deg": -90.0
+  }
+ ]
+}

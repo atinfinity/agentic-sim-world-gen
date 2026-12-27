@@ -93,7 +93,7 @@ and one shelf, then `service.nav_map(dir, robot_radius=0.25)`. Copy only the fil
 ## Generated package fixture
 
 `ros2/test_fixtures/world_fixture/` is a package written by `agentic-sim-world-gen ros2-pkg` (`package.xml`, `CMakeLists.txt`,
-`launch/bringup.launch.py`, `maps/`, `params/nav2_params.yaml`, `rviz/world.rviz`, `isaac/ros_run.py`,
+`launch/`, `maps/`, `params/`, `rviz/world.rviz`, `isaac/ros_run.py`,
 `agentic_sim_world_gen.json`). `tests/test_ros2_pkg_fixture.py` checks that it matches what the generator writes now. To
 regenerate it after changing the generator or its data:
 
@@ -103,6 +103,10 @@ uv run python tests/test_ros2_pkg_fixture.py
 
 `ros2/ci.sh` builds it with `colcon build` and launches it with a stub `isaac_python` to check the arguments,
 the environment and the map to odom transform.
+
+The sample worlds of [examples/scenario_execution](examples/scenario_execution/README.md) (drive to named places of
+several worlds with scenario_execution and `loopback:=true`) hold such packages too; regenerate them with
+`uv run python tests/test_ros2_scenario_example.py`.
 
 ## CI
 

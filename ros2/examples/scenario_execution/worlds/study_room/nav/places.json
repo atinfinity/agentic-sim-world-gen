@@ -1,0 +1,36 @@
+{
+ "format_version": 1,
+ "frame": "map",
+ "places": [
+  {
+   "name": "start_open_area",
+   "id": "open_area",
+   "kind": "start",
+   "of": null,
+   "label": "open_area",
+   "x": 0.805,
+   "y": 0.805,
+   "yaw_deg": 28.9
+  },
+  {
+   "name": "room",
+   "id": "room",
+   "kind": "zone",
+   "of": "room",
+   "label": "room",
+   "x": 0.805,
+   "y": 0.805,
+   "yaw_deg": 0.0
+  },
+  {
+   "name": "dock_bookshelf",
+   "id": "dock:bookshelf",
+   "kind": "object",
+   "of": "bookshelf",
+   "label": "bookshelf",
+   "x": 2.963,
+   "y": 1.365,
+   "yaw_deg": 0.0
+  }
+ ]
+}

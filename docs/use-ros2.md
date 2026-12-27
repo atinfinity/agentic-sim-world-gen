@@ -131,6 +131,8 @@ Nav2 に付属する nav2_loopback_sim が、`cmd_vel`のとおりにロボッ�
 - `map_server`や`loopback_simulator`が落ちると、理由を出して全体が終わる。`ros2 launch`の終了コードはそのときも 0 なので、スクリプトからは目的地に着いたかで判断する。止めるときは SIGINT(Ctrl-C)を送る。SIGTERM だとノードが残る。
 - Fast DDS の設定`params/fastdds.xml`を環境変数`FASTRTPS_DEFAULT_PROFILES_FILE`で渡す。送信バッファが足りなくなったら増やす設定で、これが無いと、CPU が混んでいるとき Nav2 が起動中に止まったままになることがある。この変数を自分で設定しているときは上書きしない(作業フォルダの`DEFAULT_FASTRTPS_PROFILES.xml`も優先される)。そのときは、自分のプロファイルに`send_buffers`の`dynamic`を足す。
 
+3 つのワールドで名前の場所まで走らせ、結果を JUnit 形式の`test.xml`に残すことを 1 コマンドで行う例(scenario_execution の OpenSCENARIO 2)が [ros2/examples/scenario_execution](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/examples/scenario_execution/README.md)(英語)にある。同じフォルダに、Isaac Sim で自動ドアをロボットの目の前で閉め、また開ける例もある。
+
 ### トピック
 
 | トピック | 内容 |

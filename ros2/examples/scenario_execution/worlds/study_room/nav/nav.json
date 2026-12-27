@@ -1,0 +1,38 @@
+{
+ "format_version": 1,
+ "robot": {
+  "radius": 0.3,
+  "height": 1.2,
+  "min_height": 0.05
+ },
+ "from": "largest open area",
+ "starts": [
+  {
+   "id": "open_area",
+   "at": [
+    0.805,
+    0.805
+   ]
+  }
+ ],
+ "free_m2": 7.26,
+ "reachable_m2": 6.49,
+ "reachable": 0.894,
+ "made_from": "9375b00026abc213",
+ "resolution_arg": 0.05,
+ "source": "bbox",
+ "resolution": 0.05,
+ "origin": [
+  -0.17,
+  -0.17
+ ],
+ "size": [
+  80,
+  62
+ ],
+ "files": {
+  "pgm": "map.pgm",
+  "yaml": "map.yaml",
+  "png": "map.png"
+ }
+}

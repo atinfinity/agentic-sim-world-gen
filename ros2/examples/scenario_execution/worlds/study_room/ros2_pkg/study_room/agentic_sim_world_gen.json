@@ -1,0 +1,7 @@
+{
+ "format_version": 1,
+ "scene_dir": "/path/to/scenes/study_room",
+ "made_from": "9375b00026abc213",
+ "model": "turtlebot3_burger",
+ "name": "study_room"
+}

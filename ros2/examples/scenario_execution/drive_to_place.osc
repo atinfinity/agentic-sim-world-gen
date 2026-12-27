@@ -1,0 +1,23 @@
+# Drive the robot of a generated world to one of its named places (Nav2 with its loopback simulator, no GPU).
+import osc.helpers
+import osc.nav2
+import osc.ros
+
+struct places:
+    def pose(path: string, name: string) -> pose_3d is external agentic_sim_world_gen_places.pose()
+
+scenario drive_to_place:
+    timeout(180s)
+    package: string = "study_room"                                  # from `agentic-sim-world-gen ros2-pkg`: map, Nav2, launch
+    places_json: string = "worlds/study_room/nav/places.json"       # from `agentic-sim-world-gen nav-map`
+    goal: string = "dock_bookshelf"                                 # a name in places_json
+    robot: differential_drive_robot
+    # Ends when the robot is there: the launch counts as done once started, and is stopped with SIGINT at the end.
+    # No `emit end`: scenario_execution 1.10.0 misses it when the parameter file has several documents.
+    do parallel:
+        ros_launch(package, "bringup.launch.py", [key_value("loopback", "true")], wait_for_shutdown: false, shutdown_timeout: 20s)
+        serial:
+            # the launch puts the robot at its start; wait for that and for Nav2 (or fail, if the launch died)
+            robot.init_nav2(use_initial_pose: false, wait_for_amcl: false) with:
+                timeout(60s)
+            robot.nav_to_pose(goal_pose: places.pose(places_json, goal))

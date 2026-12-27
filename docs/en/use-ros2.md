@@ -164,6 +164,11 @@ needs neither a GPU nor Isaac Sim. Use it to try goals, behavior trees and scena
   buffers when they run out; otherwise Nav2 can hang while starting on a busy CPU. A variable you set yourself is
   kept, and a `DEFAULT_FASTRTPS_PROFILES.xml` in the working folder also wins: add `send_buffers` with `dynamic` to your profile then.
 
+An example that drives to named places of three worlds with one command and writes a JUnit `test.xml` (OpenSCENARIO 2
+with scenario_execution) is in
+[ros2/examples/scenario_execution](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/examples/scenario_execution/README.md). The
+same folder has one for Isaac Sim, where an automatic door shuts in front of the robot and opens again.
+
 ### Topics
 
 | Topic | What |

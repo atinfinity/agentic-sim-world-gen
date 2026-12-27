@@ -1,0 +1,66 @@
+{
+ "format_version": 1,
+ "frame": "map",
+ "places": [
+  {
+   "name": "start_door",
+   "id": "door",
+   "kind": "start",
+   "of": null,
+   "label": "door",
+   "x": 4.005,
+   "y": 0.305,
+   "yaw_deg": 90.1
+  },
+  {
+   "name": "room",
+   "id": "room",
+   "kind": "zone",
+   "of": "room",
+   "label": "room",
+   "x": 4.005,
+   "y": 3.955,
+   "yaw_deg": 90.0
+  },
+  {
+   "name": "dock_t1",
+   "id": "dock:t1",
+   "kind": "object",
+   "of": "t1",
+   "label": "dining table",
+   "x": 2.0,
+   "y": 1.247,
+   "yaw_deg": 90.0
+  },
+  {
+   "name": "dock_t2",
+   "id": "dock:t2",
+   "kind": "object",
+   "of": "t2",
+   "label": "dining table",
+   "x": 6.0,
+   "y": 1.247,
+   "yaw_deg": 90.0
+  },
+  {
+   "name": "dock_t3",
+   "id": "dock:t3",
+   "kind": "object",
+   "of": "t3",
+   "label": "dining table",
+   "x": 2.0,
+   "y": 5.247,
+   "yaw_deg": 90.0
+  },
+  {
+   "name": "dock_t4",
+   "id": "dock:t4",
+   "kind": "object",
+   "of": "t4",
+   "label": "dining table",
+   "x": 6.0,
+   "y": 5.247,
+   "yaw_deg": 90.0
+  }
+ ]
+}
