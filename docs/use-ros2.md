@@ -198,6 +198,64 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 - `false`は挟み込みを見ない。ドアの間にロボットがいても、閉まろうとして押す。
 - この機能より前に作ったパッケージには入っていない。`ros2-pkg`を実行し直す。
 
+### エレベーターで別の階へ行く
+
+できあがったシーンを階として積み、エレベーターでつなぐ。Nav2 で走るロボットが、かごを呼んで乗り、別の階の場所まで行ける。例は`examples/two_floors/`。
+
+1. 階ごとに 1 つのシーンを作る。外に面した壁に、どの階でも同じ位置・同じ大きさのエレベーターの扉を置く(`id`も同じにする)。
+
+   ```json
+   {"id": "lift", "kind": "door", "wall": "east", "offset": 2.5, "width": 0.9, "height": 2.1, "style": "elevator", "car": [1.4, 1.4]}
+   ```
+
+   `car`はかごの内側の幅と奥行き。かごは壁の外側に付くので、その場所をほかの階の部屋がふさいでいるとエラーになる。
+2. 階の並びを`building.json`に、下の階から書く。`height`(その階の床から次の階の床まで)は、省くと部屋の高さから決まる。
+
+   ```json
+   {"name": "two_floors", "start": "F1", "floors": [{"name": "F1", "scene": "f1"}, {"name": "F2", "scene": "f2"}]}
+   ```
+
+3. 全部の階を`compose`・`nav-map`し、始める階(`start`)にロボットを置いて、`building`を実行する。
+
+   ```bash
+   cp -r examples/two_floors out/two_floors
+   for f in f1 f2; do
+     uv run agentic-sim-world-gen resolve out/two_floors/$f.json -o out/two_floors/$f
+     uv run agentic-sim-world-gen compose out/two_floors/$f
+     uv run agentic-sim-world-gen nav-map out/two_floors/$f
+   done
+   uv run agentic-sim-world-gen add-robot out/two_floors/f1 --pose=1.5,1.5,0
+   uv run agentic-sim-world-gen building out/two_floors
+   ```
+
+   `building.usda`、`ros/`、`ros2_pkg/two_floors/`(階ごとの地図と`go_to_floor.py`)ができる。階のシーンを直したら`building`もやり直す。MCP では`make_building`。
+4. `colcon build`して起動し、行き先を階と場所で指定する。
+
+   ```bash
+   ros2 launch two_floors bringup.launch.py isaac_python:=<isaac venv>/bin/python
+   ros2 run two_floors go_to_floor.py F2 --place dock_shelf      # nav/places.json の場所
+   ros2 run two_floors go_to_floor.py F1 --pose 1.5 1.5 180      # x y yaw_deg
+   ```
+
+   `ros-jazzy-nav2-simple-commander`が要る(`rosdep install`で入る)。
+
+`go_to_floor.py`は、扉の前へ走る → かごを呼ぶ → 乗る → 行き先の階を指示する → 着いたら地図を切り替える → 目的地へ走る、の順に動く。着いたら終了コードは 0。
+
+自分のプログラムから動かすときは次を使う。
+
+| 名前 | 型 | 内容 |
+|---|---|---|
+| `/elevators/<id>/<階>/call` | サービス`std_srvs/Trigger` | その階へかごを呼ぶ。乗ってから呼べば行き先の指示になる。移動中に別の階を呼ぶと断られる(`success: false`) |
+| `/elevators/<id>/status` | トピック`std_msgs/String`(JSON) | sim 時間で 10 Hz。`floor`・`target`・`phase`(`idle`・`opening`・`open`・`closing`・`moving`)・`door`(0〜1)・`robot_floor`・`robot_in_car` |
+
+- 扉は、次に別の階へ呼ばれるまで開いたまま。出入口に何かある間は閉まらない。
+- 地図の座標は全部の階で共通なので、階を移っても自己位置は変わらない。切り替えるのは地図(`/map_server/load_map`)だけで、`/initialpose`は送らない。
+- `nav2_simple_commander`の`waitUntilNav2Active()`をそのまま呼ぶと、初期姿勢 (0, 0, 0) を何度も送って自己位置が壊れる。`localizer="map_server"`を渡す。
+- 自動ドアの名前には階が付く(`/doors/F1_entry_1/open`)。
+- `/reset_pose`はかごを動かさない。始める階にかごがあるときに使う。
+- 階の立ち入り禁止と速度制限のマスクは、建物のパッケージには入らない。
+- 敷居は部屋の床・かごの床と同じ高さ。区画ごとの床(`Zone.floor`。玄関など名前から自動で決まる床も含む)や床のエリア(`floor_areas`)がある部屋では、扉の下に 1 mm 以上の段差が残る。TurtleBot3 はこの段差で前へ傾くことがある。
+
 ### 立ち入り禁止と速度制限
 
 ロボットに入ってほしくない区域や、速度を落とさせたい区域がシーンにあると、`nav-map`が Nav2 の costmap filter 用のマスクを`nav/`に書き、`ros2-pkg`が起動に組み込む。どちらも無いシーンでは何も変わらない。

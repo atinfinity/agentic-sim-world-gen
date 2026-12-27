@@ -519,8 +519,11 @@ Related files
 - [src/agentic_sim_world_gen/usd/look.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/look.py): materials and lighting (`build_lights`)
 - [src/agentic_sim_world_gen/materials.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/materials.py), [pbr.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/pbr.py): searching floor and wall materials
 - [src/agentic_sim_world_gen/scene/moods.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/scene/moods.py): mood samples
+- [src/agentic_sim_world_gen/building.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/building.py), [elevator.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/elevator.py), [usd/building.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/building.py): several floors joined by an elevator
+  - building.py: reads `building.json` and checks that the floors fit together. elevator.py: the shape of the car and the landings (shared by the map of `nav.py`, the layout of `preview` and the USD)
+  - usd/building.py: stacks the `scene.usda` of each floor by reference. The joints and sensors of doors hold world coordinates; only those values are overridden
 - [src/agentic_sim_world_gen/usd/door.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/door.py), [window.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/window.py), [screen.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usd/screen.py):
-  - door.py: automatic doors
+  - door.py: automatic doors and the landing doors of elevators
   - window.py: a plain frame and glass in windows no asset fills
   - screen.py: images on screens
     - A TV that declares no screen: its material lighting up a texture is the screen

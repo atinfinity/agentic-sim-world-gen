@@ -6,11 +6,12 @@ import math
 from html import escape
 from pathlib import Path
 
+from agentic_sim_world_gen.elevator import car_frame
 from agentic_sim_world_gen.layout.array import instances, n_units, placed_size
 from agentic_sim_world_gen.layout.frame import facing_of, half_extent
 from agentic_sim_world_gen.layout.room import RoomGeometry, centroid
 from agentic_sim_world_gen.layout.validate import check, flat, footprint
-from agentic_sim_world_gen.preview.changes import PRESETS_JA, preset_word
+from agentic_sim_world_gen.preview.changes import PRESETS_JA, STYLE_JA, preset_word
 from agentic_sim_world_gen.scene.fixtures import KINDS, beams
 from agentic_sim_world_gen.scene.fixtures import plan as fixture_plan
 from agentic_sim_world_gen.scene.looks import LIGHTING, ceiling_surface, hex_color, resolve_surface
@@ -174,7 +175,7 @@ def render_svg(scene: ResolvedScene, px_per_m: float | None = None, margin_px: f
                 out.append(f'<polygon points="{P(w.rect(u0, u1, -half, half))}" fill="#9ad0f5" stroke="#3b82b6" stroke-width="1"/>')
                 continue
             out.append(f'<polygon points="{P(w.rect(u0, u1, -half, half))}" fill="none" stroke="{wall_fill}" stroke-width="0.8"/>')
-            if o.style == "auto_sliding":  # two panels on the outside face, arrows to where they slide
+            if o.style != "open":  # two panels on the outside face, arrows to where they slide
                 out_n = -geom.inner_side(w, (u0 + u1) / 2) * (half + 0.035)
                 mid = (u0 + u1) / 2
                 for a, b in ((u0 - 0.05, mid), (mid, u1 + 0.05)):
@@ -186,7 +187,9 @@ def render_svg(scene: ResolvedScene, px_per_m: float | None = None, margin_px: f
                     out.append(f'<line x1="{X(p[0]):.1f}" y1="{Y(p[1]):.1f}" x2="{X(q[0]):.1f}" y2="{Y(q[1]):.1f}" '
                                'stroke="#3b82b6" stroke-width="1" marker-end="url(#arrow)"/>')
                 c = w.at(mid, -out_n * 3)
-                out.append(f'<text x="{X(c[0]):.1f}" y="{Y(c[1]) + 3:.1f}" text-anchor="middle" fill="#3b82b6" font-size="9">自動ドア</text>')
+                out.append(f'<text x="{X(c[0]):.1f}" y="{Y(c[1]) + 3:.1f}" text-anchor="middle" fill="#3b82b6" font-size="9">{STYLE_JA[o.style]}</text>')
+                if o.style == "elevator":  # its car, behind the wall
+                    out.append(f'<polygon points="{P(car_frame(geom, w, o)["outline"])}" fill="#eef2f6" stroke="#3b82b6" stroke-width="1"/>')
             elif o.kind == "door":
                 side = geom.inner_side(w, (u0 + u1) / 2)
                 hinge, close = w.at(u0, side * half), w.at(u1, side * half)

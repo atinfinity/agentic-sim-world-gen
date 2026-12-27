@@ -199,9 +199,12 @@ def rviz_config(robot: dict[str, Any], map_dir: str | Path | None = None) -> str
     return _fill((DATA / "world.rviz").read_text(encoding="utf-8"), tokens, "world.rviz")
 
 
-def package_xml(name: str, model: str, maintainer: tuple[str, str] = DEFAULT_MAINTAINER, filters: bool = False) -> str:
+def package_xml(name: str, model: str, maintainer: tuple[str, str] = DEFAULT_MAINTAINER, filters: bool = False,
+                building: bool = False) -> str:
     who, email = maintainer
     more = "  <exec_depend>nav2_map_server</exec_depend>\n  <exec_depend>nav2_lifecycle_manager</exec_depend>\n" if filters else ""
+    if building:
+        more += "  <exec_depend>nav2_simple_commander</exec_depend>\n  <exec_depend>std_srvs</exec_depend>\n"
     return f"""<?xml version="1.0"?>
 <package format="3">
   <name>{name}</name>
@@ -225,13 +228,15 @@ def package_xml(name: str, model: str, maintainer: tuple[str, str] = DEFAULT_MAI
 """
 
 
-def cmake_lists(name: str) -> str:
+def cmake_lists(name: str, building: bool = False) -> str:
+    tool = "install(PROGRAMS scripts/go_to_floor.py DESTINATION lib/${PROJECT_NAME})\n" if building else ""
+    data = "agentic_sim_world_gen.json building.json" if building else "agentic_sim_world_gen.json"
     return f"""cmake_minimum_required(VERSION 3.8)
 project({name})
 find_package(ament_cmake REQUIRED)
 install(DIRECTORY launch maps params rviz isaac DESTINATION share/${{PROJECT_NAME}})
-install(FILES agentic_sim_world_gen.json DESTINATION share/${{PROJECT_NAME}})
-ament_package()
+install(FILES {data} DESTINATION share/${{PROJECT_NAME}})
+{tool}ament_package()
 """
 
 
@@ -536,19 +541,22 @@ def launch_py(name: str, robot: dict[str, Any], scene_dir: str | Path, filters: 
 
 
 def render(name: str, robot: dict[str, Any], scene_dir: str | Path, map_dir: str | Path, made_from: str | None,
-           maintainer: tuple[str, str] = DEFAULT_MAINTAINER) -> dict[str, bytes]:
+           maintainer: tuple[str, str] = DEFAULT_MAINTAINER,
+           building: tuple[dict[str, Any], dict[str, bytes]] | None = None) -> dict[str, bytes]:
     """Every file of the package, {path relative to the package: bytes}. `robot` is ros/robot.json, `map_dir`
     holds map.pgm and map.yaml (nav/), and the costmap filter masks if the scene has them (copied to maps/,
-    started by the launch, listed in agentic_sim_world_gen.json). Raises ValueError if a token is left in a template."""
+    started by the launch, listed in agentic_sim_world_gen.json). `building`: (building.json, the floors' maps
+    {path: bytes}); map_dir is then the start floor's, its masks are left out, and scripts/go_to_floor.py is added.
+    Raises ValueError if a token is left in a template."""
     import json
 
     map_dir = Path(map_dir)
-    filters = mask_filters(map_dir)
+    filters = [] if building else mask_filters(map_dir)
     info = {"format_version": FORMAT_VERSION, "scene_dir": str(scene_dir), "made_from": made_from,
             "model": robot["model"], "name": name, **({"filters": filters} if filters else {})}
     text = {
-        "package.xml": package_xml(name, robot["model"], maintainer, bool(filters)),
-        "CMakeLists.txt": cmake_lists(name),
+        "package.xml": package_xml(name, robot["model"], maintainer, bool(filters), bool(building)),
+        "CMakeLists.txt": cmake_lists(name, bool(building)),
         "launch/bringup.launch.py": launch_py(name, robot, scene_dir, filters),
         "launch/loopback_pose.py": _LOOPBACK_POSE,
         "params/nav2_params.yaml": nav2_params(robot, filters),
@@ -563,6 +571,10 @@ def render(name: str, robot: dict[str, Any], scene_dir: str | Path, map_dir: str
         for ext in ("pgm", "yaml"):
             f = f"{FILTERS[k]['stem']}.{ext}"
             files[f"maps/{f}"] = (map_dir / f).read_bytes()
+    if building:
+        files["building.json"] = json.dumps(building[0], ensure_ascii=False, indent=1).encode("utf-8")
+        files["scripts/go_to_floor.py"] = (DATA / "go_to_floor.py").read_bytes()
+        files |= building[1]
     files["isaac/ros_run.py"] = ROS_RUN.read_bytes()
     return dict(sorted(files.items()))
 
@@ -579,6 +591,8 @@ def write(files: dict[str, bytes], dest: str | Path) -> Path:
             f = tmp / rel
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(data)
+            if f.parent.name == "scripts":
+                f.chmod(0o755)  # colcon build --symlink-install runs this very file
         if dest.exists():
             os.replace(dest, old)
         os.replace(tmp, dest)

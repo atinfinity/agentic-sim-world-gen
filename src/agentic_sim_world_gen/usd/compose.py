@@ -78,7 +78,7 @@ RECT_NAMES = {"south": "Wall_S", "north": "Wall_N", "west": "Wall_W", "east": "W
 def build_room(stage: Usd.Stage, scene: ResolvedScene, root: str = "/World/Room", base_dir: Path | None = None) -> None:
     """Floor slab, walls (cut around doors/windows) and an optional ceiling, as meshes with the room's
     surface materials. A wall with openings becomes an Xform holding its solid parts (Part_00, ...).
-    Openings are empty, except auto_sliding doors (agentic_sim_world_gen.usd.door) and windows no asset fills (a
+    Openings are empty, except auto_sliding and elevator doors (agentic_sim_world_gen.usd.door) and windows no asset fills (a
     plain frame and glass, agentic_sim_world_gen.usd.window)."""
     r = scene.spec.room
     geom = RoomGeometry(r)

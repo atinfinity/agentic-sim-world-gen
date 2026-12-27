@@ -257,6 +257,74 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 - `false` does not look for anything in the way: with a robot in the doorway the door still pushes to shut.
 - A package made before this feature does not have it: run `ros2-pkg` again.
 
+### Take an elevator to another floor
+
+Stack finished scenes as floors and join them with an elevator. A robot that drives with Nav2 can call the car, ride it and go
+to a place on another floor. The example is `examples/two_floors/`.
+
+1. Make one scene per floor. Put an elevator door in an outer wall, at the same place, with the same size and the same `id` on
+   every floor.
+
+   ```json
+   {"id": "lift", "kind": "door", "wall": "east", "offset": 2.5, "width": 0.9, "height": 2.1, "style": "elevator", "car": [1.4, 1.4]}
+   ```
+
+   `car` is the inner width and depth of the car. The car is outside the wall; if a room of another floor is in its way, that is
+   an error.
+2. List the floors in `building.json`, from the lowest up. `height` (from this floor to the next one) comes from the height of
+   the room if you leave it out.
+
+   ```json
+   {"name": "two_floors", "start": "F1", "floors": [{"name": "F1", "scene": "f1"}, {"name": "F2", "scene": "f2"}]}
+   ```
+
+3. Run `compose` and `nav-map` for every floor, put the robot on the `start` floor, then run `building`.
+
+   ```bash
+   cp -r examples/two_floors out/two_floors
+   for f in f1 f2; do
+     uv run agentic-sim-world-gen resolve out/two_floors/$f.json -o out/two_floors/$f
+     uv run agentic-sim-world-gen compose out/two_floors/$f
+     uv run agentic-sim-world-gen nav-map out/two_floors/$f
+   done
+   uv run agentic-sim-world-gen add-robot out/two_floors/f1 --pose=1.5,1.5,0
+   uv run agentic-sim-world-gen building out/two_floors
+   ```
+
+   This writes `building.usda`, `ros/` and `ros2_pkg/two_floors/` (a map per floor and `go_to_floor.py`). Run `building` again
+   after you change the scene of a floor. In MCP it is `make_building`.
+4. Run `colcon build`, launch, and name the floor and the place to go to.
+
+   ```bash
+   ros2 launch two_floors bringup.launch.py isaac_python:=<isaac venv>/bin/python
+   ros2 run two_floors go_to_floor.py F2 --place dock_shelf      # a place of nav/places.json
+   ros2 run two_floors go_to_floor.py F1 --pose 1.5 1.5 180      # x y yaw_deg
+   ```
+
+   It needs `ros-jazzy-nav2-simple-commander` (`rosdep install` installs it).
+
+`go_to_floor.py` drives to the door, calls the car, gets in, asks for the floor, switches the map on arrival and drives to the
+goal. Its exit code is 0 when it got there.
+
+To do this from your own program:
+
+| Name | Type | Content |
+|---|---|---|
+| `/elevators/<id>/<floor>/call` | service `std_srvs/Trigger` | Calls the car to that floor; from inside the car it is the floor to go to. Refused (`success: false`) for another floor while the car moves |
+| `/elevators/<id>/status` | topic `std_msgs/String` (JSON) | 10 Hz of sim time: `floor`, `target`, `phase` (`idle`, `opening`, `open`, `closing`, `moving`), `door` (0 to 1), `robot_floor`, `robot_in_car` |
+
+- The door stays open until the car is called to another floor. It does not close while something is in the doorway.
+- All floors share the coordinates of the map, so the robot's pose stays the same from floor to floor. Only the map is switched
+  (`/map_server/load_map`); no `/initialpose` is sent.
+- `waitUntilNav2Active()` of `nav2_simple_commander` keeps sending the initial pose (0, 0, 0) and breaks the localization. Pass
+  `localizer="map_server"`.
+- The names of automatic doors start with the floor (`/doors/F1_entry_1/open`).
+- `/reset_pose` does not move the car. Use it while the car is at the start floor.
+- The keepout and speed masks of the floors are not in the building's package.
+- The sill is level with the floors of the room and the car. In rooms with floors per zone (`Zone.floor`, also the ones chosen
+  from a zone's name, such as an entrance) or `floor_areas`, a step of 1 mm or more stays under the door. A TurtleBot3 can tip
+  forward on it.
+
 ### Keepout areas and speed limits
 
 When the scene has areas the robot must stay out of, or must drive slowly in, `nav-map` writes masks for Nav2's costmap

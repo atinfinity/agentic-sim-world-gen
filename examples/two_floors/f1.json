@@ -1,0 +1,69 @@
+{
+  "name": "f1",
+  "room": {
+    "name": "1階 受付",
+    "width": 7.0,
+    "depth": 5.0,
+    "height": 2.6,
+    "floor": "tile_white",
+    "walls": "paint_white",
+    "lighting": "office",
+    "openings": [
+      {
+        "id": "lift",
+        "kind": "door",
+        "wall": "east",
+        "offset": 2.5,
+        "width": 0.9,
+        "height": 2.1,
+        "style": "elevator"
+      }
+    ]
+  },
+  "objects": [
+    {
+      "id": "counter",
+      "label": "受付の机",
+      "query": "office desk",
+      "min_size": [
+        1.0,
+        0.5,
+        0.65
+      ],
+      "max_size": [
+        1.9,
+        1.0,
+        0.85
+      ],
+      "alt_queries": [
+        "writing desk",
+        "computer desk"
+      ],
+      "layout": {
+        "against_wall": "north"
+      }
+    },
+    {
+      "id": "shelf",
+      "label": "棚",
+      "query": "bookshelf",
+      "min_size": [
+        0.6,
+        0.25,
+        1.2
+      ],
+      "max_size": [
+        1.2,
+        0.5,
+        2.2
+      ],
+      "alt_queries": [
+        "bookcase",
+        "shelving unit"
+      ],
+      "layout": {
+        "against_wall": "west"
+      }
+    }
+  ]
+}

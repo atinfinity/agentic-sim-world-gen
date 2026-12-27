@@ -47,17 +47,26 @@ class Opening(BaseModel):
     clearance: float | None = Field(
         default=None, ge=0, description="doors/openings: keep this depth free on both sides (default = width, max 0.9)"
     )
-    style: Literal["open", "auto_sliding"] = Field(
+    style: Literal["open", "auto_sliding", "elevator"] = Field(
         default="open",
         description="open: an empty hole. auto_sliding: two glass panels on prismatic joints that slide apart "
-        "while anything with a collider is within `sensor` of the doorway (Isaac Sim playback, OmniGraph)",
+        "while anything with a collider is within `sensor` of the doorway (Isaac Sim playback, OmniGraph). "
+        "elevator: the landing door of an elevator whose car is behind this (outside) wall; it stays shut until the "
+        "ROS 2 bridge opens it, and the car is there in a building (agentic-sim-world-gen building)",
     )
     sensor: float = Field(default=1.0, gt=0, le=5, description="auto_sliding: detection depth on each side [m]")
+    car: tuple[float, float] = Field(default=(1.4, 1.4), description="elevator: inside of the car, width (along the "
+                                     "wall) and depth [m]")
 
     @model_validator(mode="after")
     def _style_kind(self):
         if self.style != "open" and self.kind == "window":
-            raise ValueError("style auto_sliding is for doors / openings, not windows")
+            raise ValueError(f"style {self.style} is for doors / openings, not windows")
+        if self.style == "elevator":
+            if self.sill:
+                raise ValueError("an elevator door has no sill: robots drive over it")
+            if self.car[0] < self.width or self.car[1] <= 0:
+                raise ValueError(f"the elevator car {self.car} must be at least as wide as its door ({self.width} m)")
         return self
 
     def resolved(self, wall_height: float) -> tuple[float, float]:

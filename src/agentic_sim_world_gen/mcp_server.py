@@ -1452,6 +1452,17 @@ def ros2_package(scene_dir: str, name: str | None = None, maintainer: str | None
 
 
 @mcp.tool()
+def make_building(building: str, name: str | None = None, maintainer: str | None = None) -> dict[str, Any]:
+    """Stack finished scenes as floors joined by elevators (robots ride them in Isaac Sim + Nav2).
+
+    building: a building.json (or its folder) {"name", "start": "F1", "floors": [{"name": "F1", "scene": "<scene dir>"},
+    ...]} from the ground up. Each scene needs a door {"id": "lift", "style": "elevator"} on an outside wall, at the
+    same place on every floor; first run compose_scene and nav_map on all and add_robot on the start floor.
+    Writes building.usda, ros/ and ros2_pkg/<name>/ next to building.json; problems says what does not fit."""
+    return service.make_building(building, name, maintainer)
+
+
+@mcp.tool()
 def sim_start(scene_dir: str, seconds: float = 0, domain_id: int | None = None) -> dict[str, Any]:
     """Run Isaac Sim + ROS 2 bridge with the scene's robot in the background; needs add_robot.
 

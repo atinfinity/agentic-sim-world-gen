@@ -85,7 +85,7 @@ flowchart TB
 
 ![指示からワールドまで：日本語で頼む、候補を見て選ぶ、関係で配置・検査、Isaac Simで物理チェック、scene.usdaとLICENSES.md](docs/images/overview_storyboard_ja.jpg)
 
-- **Claude CodeのMCPサーバー＋スキル**（68ツール）。同じ処理をCLI `agentic-sim-world-gen`でも呼べる
+- **Claude CodeのMCPサーバー＋スキル**（69ツール）。同じ処理をCLI `agentic-sim-world-gen`でも呼べる
 - 入力：自然言語（屋内・倉庫・屋外）、間取り図（JSON / DXF / IFC / 画像をなぞる）、写真（出典を記録）
 - 配置：関係配置（壁際・机の前・隣・上・向き合う）、繰り返し配置（ラック列＋通路）、棚への物の陳列、重なり・はみ出し・ドア前の検査
 - 見た目：床・壁のマテリアル（Isaac Sim同梱のMDL・CC0のPBR）、照明プリセット、雰囲気（moods）、屋外の地面・道路・建物・空（HDRI）
@@ -143,7 +143,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 リポジトリの中で`claude`を起動しても（リポジトリ直下の`.mcp.json`を使う）動くが、開発用のCLAUDE.mdを毎ターン読むので料金が高く、非推奨。
 別ディレクトリから使う場合：`claude mcp add agentic-sim-world-gen -- /path/to/repo/.venv/bin/agentic-sim-world-gen-mcp`
 
-主なツール（全68ツールの引数は[.claude/skills/world-gen/tools.md](.claude/skills/world-gen/tools.md)）：
+主なツール（全69ツールの引数は[.claude/skills/world-gen/tools.md](.claude/skills/world-gen/tools.md)）：
 
 | ツール | 内容 |
 |---|---|
@@ -179,6 +179,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | place_from_photos / measure_photo | 写真で位置を求めた物をその位置・向きに置く / 写真と寸法を比べる |
 | nav_map | ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）と、ドアから走れる範囲 |
 | slam_eval | SLAMで作った地図を正解の地図（シーンをLiDARの高さで切ったもの）と比べて採点する（[ROS 2](docs/use-ros2.md#slam-の地図を作って採点する)） |
+| make_building | できあがったシーンを階として積み、エレベーターでつなぐ。ロボットがNav2で乗って別の階へ行ける（[ROS 2](docs/use-ros2.md#エレベーターで別の階へ行く)） |
 | make_variants | 完成したシーンのバリエーション（アセット・配置・素材・サイズ）を作る |
 | generate_data | Replicatorで合成データ（RGB・2D bbox・セグメンテーション・深度、COCO/KITTIも）。カメラ・照明・床壁色をランダム化（Ubuntuのみ） |
 | license_report | 使用アセットのライセンス集計・帰属表示・警告、LICENSES.md出力 |

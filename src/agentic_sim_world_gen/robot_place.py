@@ -33,7 +33,7 @@ def _closed_doors(geom) -> list[tuple[str, Pt, Pt, float]]:
     out = []
     for w in geom.walls:
         for o in w.openings:
-            if o.style != "auto_sliding":
+            if o.style == "open":
                 continue
             f = door_frame(geom, w, o)
             out.append((o.id or "door", w.at(f["u0"] - OVERLAP, f["n_panel"]), w.at(f["u1"] + OVERLAP, f["n_panel"]),

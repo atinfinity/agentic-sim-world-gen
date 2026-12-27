@@ -100,7 +100,7 @@ def _zone_floors(r: Any) -> dict[str, str]:
 
 
 OPENING_JA = {"door": "ドア", "window": "窓", "opening": "開口"}
-STYLE_JA = {"open": "開き戸", "auto_sliding": "自動ドア"}
+STYLE_JA = {"open": "開き戸", "auto_sliding": "自動ドア", "elevator": "エレベーター"}
 
 
 def _openings(r: Any) -> list[dict[str, Any]]:
