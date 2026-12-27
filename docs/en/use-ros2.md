@@ -142,6 +142,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `optics` | `false` | `true`: `/scan` passes through glass and is reflected by mirrors. Only with `sim:=true` (see "Try a LiDAR that is fooled by glass and mirrors" below) |
 | `glass_seen_deg` | `0` | with `optics:=true`, rays within this angle [deg] of the normal still see the glass |
 | `seconds` | `0` | how long Isaac Sim runs (0: until stopped). When Isaac Sim ends (time is up, or it fails), the whole launch ends |
+| `hang_seconds` | `300` | end when one update of Isaac Sim takes longer than this [s] (0: never) (see [When the physics stops](#when-the-physics-stops)) |
 
 With `sim:=true` Isaac Sim gets a clean environment: no `ROS_DISTRO`, `AMENT_PREFIX_PATH` or `PYTHONPATH`,
 `LD_LIBRARY_PATH` set to the bundled Jazzy libraries, `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` and
@@ -149,6 +150,19 @@ With `sim:=true` Isaac Sim gets a clean environment: no `ROS_DISTRO`, `AMENT_PRE
 ROS 2 side too, and pick a `ROS_DOMAIN_ID` no other ROS 2 on the network uses.
 
 The first start compiles shaders and takes several minutes before the topics appear.
+
+### When the physics stops
+
+After some errors PhysX stops while Isaac Sim itself stays up, and the topics would be silent forever. `ros_run.py`
+notices this and ends with exit code 3, which ends the launch. The reason is printed and is in the `error` of its JSON
+result; the PhysX error is in the log above it. It ends when either
+
+- Isaac Sim goes on updating but the sim time stands still for more than 300 updates and more than 5 seconds. A paused
+  timeline does not count, a stopped one does. When it has already stopped in the first update, it ends at once.
+- one update does not return within `hang_seconds`. The first update may compile shaders for minutes, so do not make this
+  short. Loading the stage, before the simulation plays, is not watched.
+
+We saw the first with 4 chairs placed inside each other, and the second with 8. Move objects that overlap apart.
 
 ### Nav2 without a simulator
 
@@ -633,7 +647,7 @@ Register it in your MCP client's config; replace `<repo>`, `<venv>` and `<scenes
 |---|---|
 | `list_scenes`, `check_scene`, `nav_inputs` | find scenes, check their files and format versions, return the places, the robot and the map |
 | `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time. `sim=true` needs `isaac_python`, and `bringup_start` warns when `scene.usda` is older than the scene. Starting the running scene again returns `already_running` (with or without `isaac_python`). `bringup_stop`, and `bringup_start` after a launch that ended without `bringup_stop`, also stop what is left of that launch (Isaac Sim, Nav2, rviz2) |
-| `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` (and the camera's topics, if the robot has one) have a publisher and a message arrived |
+| `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` (and the camera's topics, if the robot has one) have a publisher and a message arrived, and what is wrong with their contents (see [When a topic looks wrong](#when-a-topic-looks-wrong)) |
 | `nav2_eval` | send the scene's places to the running Nav2 as goals, one by one, and write `<scene>/nav2_eval/eval.json` |
 
 The usual order is `bringup_start` (`sim=true`, `nav2=true`), `check_topics` until it is ok, then `nav2_eval`.
@@ -654,5 +668,34 @@ Two more arguments of `nav2_eval`:
 
 `reset_start` works with Isaac Sim, where `ros_run.py` listens to `/reset_pose`, and not with `loopback:=true`. A package made
 before this feature does not have it: run `ros2-pkg` again.
+
+### When a topic looks wrong
+
+`check_topics` also looks at the messages. `problems` lists what is wrong, the cause first, each with a `code`, `what` and
+`next` (what to do). What only follows from a cause, such as a silent `/scan` when the simulation has stopped, is not
+listed. Without a problem it returns after about 1.5 seconds; otherwise it waits up to `timeout_s` (5 seconds) and returns
+what did not go away, and up to 2 seconds more when `/clock` has only just gone silent.
+
+| `code` | Meaning |
+|---|---|
+| `not_running` | the simulation is not running, or uses another `ROS_DOMAIN_ID` |
+| `sim_stopped` | the sim time does not advance, or `/clock` went silent during the check: still starting, paused, or the physics stopped |
+| `two_simulations` | `/clock` has two or more publishers: two simulations on the same `ROS_DOMAIN_ID` |
+| `no_data` | `/clock` has a publisher but no message arrives: still starting, the physics stopped, or the DDS settings |
+| `<name>_missing` | only this topic has no publisher, or stays silent while the sim time advances |
+| `<name>_type` | the topic carries another message type: another node uses the same name |
+| `tf_broken`, `tf_stale`, `tf_nan` | a tf link is missing, old (or ahead of `/clock`: a node without `use_sim_time`), or not a number. map → odom is only checked when AMCL, slam_toolbox or `map_to_odom` runs; otherwise `notes` says so |
+| `scan_stale`, `scan_blocked`, `scan_empty` | `/scan` is old or ahead of `/clock`; more than half of it is at `range_min`; or all of it is inf although the map has something nearby |
+| `scan_map_mismatch` | more than half of the hits of `/scan` (and more than 25% of all rays) are where `nav/map.yaml` has nothing: the walls are not where the map has them, or the robot is inside a wall |
+
+- `robot` is the robot's true place on the map, from the start pose and `/odom`, not the estimate of AMCL or SLAM:
+  the map's value there (`map`), the share of hits the map does not explain (`scan_off_map`) and the share of rays that hit
+  something (`scan_hit`).
+- Rays that pass through something on the map are not a problem (under a table, through an open door). Neither are extra
+  hits, up to half of them (closed doors, people, mirrors). With `optics:=true`, buildings seen through the glass can still
+  give `scan_map_mismatch`.
+- So an offset up to about 0.5 m or 20° can go unnoticed, and in a nearly square room even a turn of 90°. Be suspicious when
+  `scan_off_map` is above 0.2, unless `scan_hit` is small. The limits were chosen on the map of one small room.
+- `notes` says what was not checked and why, for example when the building has no `nav/map.yaml` or fewer than 20 rays hit.
 
 More on the server and its tests: [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md).

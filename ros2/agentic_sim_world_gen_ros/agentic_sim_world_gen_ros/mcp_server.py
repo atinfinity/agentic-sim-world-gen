@@ -22,7 +22,8 @@ INSTRUCTIONS = (
     "Tools for agentic-sim-world-gen scene outputs. list_scenes, check_scene and nav_inputs only read: find scenes, see whether "
     "a scene has Nav2 inputs of a supported format_version, get places, robot and map.yaml. bringup_start / "
     "bringup_status / bringup_stop run the scene's generated ros2 package (launch; needs it built and sourced) "
-    "and are not read-only; check_topics then confirms the robot's topics deliver data. nav2_eval drives the "
+    "and are not read-only; check_topics then confirms the robot's topics deliver data and says what is wrong with "
+    "them (also when the robot misbehaves later). nav2_eval drives the "
     "running Nav2 to the scene's places and reports which fail and which objects are near. check_topics ok does "
     "not mean Nav2 is ready: nav2_eval waits up to 60 s; on nav2 not_ready rerun it."
 )
@@ -121,9 +122,14 @@ def bringup_stop() -> dict[str, Any]:
 
 @mcp.tool()
 def check_topics(scene: str, timeout_s: float = 5.0) -> dict[str, Any]:
-    """Subscribe to the topics in <scene>/ros/robot.json (clock, tf, scan, odom; the camera's images and
-    camera infos when the robot has one) and report per topic name, type, publishers and received (a message arrived within timeout_s). ok is true when all were
-    received; a topic with no publisher is received=false, not an error. Uses ROS_DOMAIN_ID of this server."""
+    """Read the topics in <scene>/ros/robot.json (clock, tf, scan, odom; the camera's images and camera
+    infos when the robot has one) and say what is wrong with them.
+
+    topics: per topic type, publishers and received (a message arrived within timeout_s). problems [{code, what,
+    next}], the cause first: simulation not running or its time stopped, a topic silent or of another type,
+    a tf link missing or stale, /scan empty or blocked (sensor inside a body), /scan disagreeing with nav/map.yaml at
+    the robot's place. notes: what was not checked and why. robot: its true place in the map. ok = all received and
+    no problems. Uses ROS_DOMAIN_ID of this server."""
     return topics.check(scene, timeout_s)
 
 

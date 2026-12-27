@@ -67,7 +67,8 @@ def _sim(context):
     lib = _jazzy_lib(py)
     if lib:
         env["LD_LIBRARY_PATH"] = lib
-    cmd = [py, str(SHARE / "isaac" / "ros_run.py"), str(usd), "--seconds", LaunchConfiguration("seconds").perform(context)]
+    cmd = [py, str(SHARE / "isaac" / "ros_run.py"), str(usd), "--seconds", LaunchConfiguration("seconds").perform(context),
+           "--hang-seconds", LaunchConfiguration("hang_seconds").perform(context)]
     if _on(context, "optics"):
         cmd += ["--optics", "--glass-seen-deg", LaunchConfiguration("glass_seen_deg").perform(context)]
     isaac = ExecuteProcess(cmd=cmd, env=env, output="screen", name="isaac_sim")
@@ -178,6 +179,8 @@ def generate_launch_description():
                               description="the pip Isaac Sim's python (<venv>/bin/python); needed by sim:=true"),
         DeclareLaunchArgument("scene_dir", default_value=SCENE_DIR, description="the agentic-sim-world-gen scene folder"),
         DeclareLaunchArgument("seconds", default_value="0", description="Isaac run time in seconds (0: until stopped)"),
+        DeclareLaunchArgument("hang_seconds", default_value="300",
+                              description="end when one update of Isaac Sim takes longer than this [s] (0: never)"),
         DeclareLaunchArgument("optics", default_value="false",
                               description="/scan passes through glass and is reflected by mirrors (ros_run.py --optics)"),
         DeclareLaunchArgument("glass_seen_deg", default_value="0",
