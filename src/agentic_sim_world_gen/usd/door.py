@@ -149,6 +149,8 @@ def build_doors(stage: Usd.Stage, geom: RoomGeometry, root: str, label) -> list[
             UsdPhysics.MassAPI.Apply(pp).CreateMassAttr(MASS)
             col = _cube(stage, f"{base}/Panel_{side}/Collider", (0, 0, 0), (f["panel_w"], PANEL_T, ph), collider=True)
             col.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
+            if not lift:  # ros_run.py --optics: /scan passes through it
+                col.GetPrim().CreateAttribute("agentic_sim_world_gen:scan", Sdf.ValueTypeNames.Token, custom=True).Set("glass")
             g = _cube(stage, f"{base}/Panel_{side}/Glass", (0, 0, 0), (f["panel_w"] - STILE, GLASS_T, ph - STILE))
             _bind(g.GetPrim(), alu if lift else glass)
             hw, hh = f["panel_w"] / 2, ph / 2

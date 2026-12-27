@@ -657,6 +657,7 @@ def test_generic_window(tmp_path):
     out = service.compose_scene(tmp_path / "s")
     stage = Usd.Stage.Open(out["usd"])
     base = "/World/Room/Windows/window_0"
+    assert stage.GetPrimAtPath(f"{base}/Glass").GetAttribute("agentic_sim_world_gen:scan").Get() == "glass"  # ros_run.py --optics
     assert stage.GetPrimAtPath(base).GetCustomDataByKey("agentic_sim_world_gen:window")["generic"] is True
     glass = stage.GetPrimAtPath(f"{base}/Glass")
     assert glass.HasAPI(UsdPhysics.CollisionAPI) and glass.GetAttribute("primvars:doNotCastShadows").Get() is True

@@ -68,6 +68,8 @@ def _sim(context):
     if lib:
         env["LD_LIBRARY_PATH"] = lib
     cmd = [py, str(SHARE / "isaac" / "ros_run.py"), str(usd), "--seconds", LaunchConfiguration("seconds").perform(context)]
+    if _on(context, "optics"):
+        cmd += ["--optics", "--glass-seen-deg", LaunchConfiguration("glass_seen_deg").perform(context)]
     isaac = ExecuteProcess(cmd=cmd, env=env, output="screen", name="isaac_sim")
     # Isaac ended (seconds:= ran out, or it failed): end the launch too, Nav2 and rviz2 have nothing to drive
     return [isaac, RegisterEventHandler(OnProcessExit(target_action=isaac,
@@ -176,6 +178,10 @@ def generate_launch_description():
                               description="the pip Isaac Sim's python (<venv>/bin/python); needed by sim:=true"),
         DeclareLaunchArgument("scene_dir", default_value=SCENE_DIR, description="the agentic-sim-world-gen scene folder"),
         DeclareLaunchArgument("seconds", default_value="0", description="Isaac run time in seconds (0: until stopped)"),
+        DeclareLaunchArgument("optics", default_value="false",
+                              description="/scan passes through glass and is reflected by mirrors (ros_run.py --optics)"),
+        DeclareLaunchArgument("glass_seen_deg", default_value="0",
+                              description="with optics:=true, glass is still seen within this angle of its normal [deg]"),
         OpaqueFunction(function=_sim),
         OpaqueFunction(function=_localization),
         Node(package="rviz2", executable="rviz2", name="rviz2", arguments=["-d", str(SHARE / "rviz" / "world.rviz")],

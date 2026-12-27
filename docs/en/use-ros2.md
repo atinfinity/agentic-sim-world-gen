@@ -139,6 +139,8 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `rviz` | `false` | start rviz2 |
 | `isaac_python` | none | the python of the venv with the pip package `isaacsim`. Needed by `sim:=true`; without it the launch ends with the reason |
 | `scene_dir` | the scene's path when the package was made | the scene folder |
+| `optics` | `false` | `true`: `/scan` passes through glass and is reflected by mirrors. Only with `sim:=true` (see "Try a LiDAR that is fooled by glass and mirrors" below) |
+| `glass_seen_deg` | `0` | with `optics:=true`, rays within this angle [deg] of the normal still see the glass |
 | `seconds` | `0` | how long Isaac Sim runs (0: until stopped). When Isaac Sim ends (time is up, or it fails), the whole launch ends |
 
 With `sim:=true` Isaac Sim gets a clean environment: no `ROS_DISTRO`, `AMENT_PREFIX_PATH` or `PYTHONPATH`,
@@ -400,6 +402,82 @@ Limits:
 - slam_toolbox 2.8.5 (the Jazzy apt package) can lose the walls at the +x and +y ends of the map. They are then in
   `missing_objects`.
 - `/odom` of Isaac Sim has no error. Scores are better than with the same settings on a real robot.
+
+### Try a LiDAR that is fooled by glass and mirrors
+
+Normally `/scan` sees glass and mirrors like any wall. Start with `optics:=true` and the rays pass through glass to what is
+behind it, and are reflected by mirrors (as if the room went on behind the mirror).
+
+```bash
+ros2 launch <package> bringup.launch.py nav2:=true optics:=true
+```
+
+- The launch file of an older package does not know this argument: run `ros2-pkg` and `colcon build` again.
+- If you start `ros_run.py` yourself (for example with `sim:=false`), give it `--optics` and `--glass-seen-deg`. The MCP
+  tools `sim_start` and `bringup_start` do not have this option.
+- It works on prims with the attribute `agentic_sim_world_gen:scan` (`"glass"` or `"mirror"`) and the colliders below them,
+  whatever their material looks like. The glass of generated automatic doors (`auto_sliding`) and windows has it (run
+  `compose` and what follows again for older scenes). Windows and doors filled with an asset do not.
+- With, for example, `glass_seen_deg:=5`, rays that hit the glass almost straight on (within this angle of its normal) still
+  return the distance to the glass. The default, 0, means that it is never seen.
+- A ray passes or bounces 8 times at most. If it hits nothing, the range is `inf`.
+
+Mark your own glass or mirror like this. `add-robot` writes `ros/robot.usda` anew, so run it again after that.
+
+```python
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+
+stage = Usd.Stage.Open("out/study/ros/robot.usda")
+wall = UsdGeom.Cube.Define(stage, "/World/GlassWall")  # 2 cm thick, 3.6 m wide, 2 m high
+wall.CreateSizeAttr(1.0)
+wall.AddTranslateOp().Set(Gf.Vec3d(3.5, 3.2, 1.0))
+wall.AddScaleOp().Set(Gf.Vec3f(0.02, 3.6, 2.0))
+UsdPhysics.CollisionAPI.Apply(wall.GetPrim())
+wall.GetPrim().CreateAttribute("agentic_sim_world_gen:scan", Sdf.ValueTypeNames.Token).Set("glass")  # "mirror" for a mirror
+stage.GetRootLayer().Save()
+```
+
+Glass that the LiDAR does not see is no obstacle in the costmap either. The remedy is to put it in the keepout mask. Run this
+after `nav-map` and before `ros2-pkg` (`nav-map` writes the masks anew; this example replaces the keepout and speed masks of
+the scene).
+
+```python
+import json
+from pathlib import Path
+from agentic_sim_world_gen import nav
+
+d = Path("out/study/nav")
+j = json.loads((d / "nav.json").read_text())
+(nx, ny), (ox, oy) = j["size"], j["origin"]
+g = nav.Grid(ox, oy, j["resolution"], nx, ny, [[nav.FREE] * nx for _ in range(ny)], source="keepout")
+for i, k in g.cells_in([(3.45, 1.4), (3.55, 1.4), (3.55, 5.0), (3.45, 5.0)]):  # where the glass stands [m]
+    g.cells[k][i] = nav.OCCUPIED
+nav.write_masks({"keepout": (g, {"areas": [{"id": "glass"}], "cells": g.count(nav.OCCUPIED)})}, d)
+```
+
+Results with Isaac Sim 6.1.0, a TurtleBot3 Burger and Nav2 in a 7 x 5 m room, with a glass wall that is not in the map (a
+1.4 m gap at its south end) and a 5 m wide mirror on the south wall. Three runs each to a goal behind the glass, with Nav2's
+top speed still at 0.5 m/s and not at the 0.22 m/s used now:
+
+| `/scan` | Remedy | Arrived | Time (sim) | Closest the robot's center came to the glass | Largest AMCL error |
+|---|---|---|---|---|---|
+| default (sees the glass) | none | 3/3 | 31 to 35 s | 0.36 to 0.38 m | 0.10 to 0.12 m |
+| `optics:=true` | none | 0/3 | given up after 90 s | 0.04 m (the body touches it) | 0.04 to 0.06 m |
+| `optics:=true` | glass in the keepout mask | 3/3 | 30 to 31 s | 0.32 to 0.38 m | 0.06 to 0.11 m |
+
+- When the glass is not seen, the path goes straight through it. The robot runs into the glass and stops there; nothing
+  appears in the costmap, so every new plan leads to the same place.
+- With the glass in the keepout mask the robot goes around through the gap, although it still does not see the glass.
+- With the mirror, up to 139 of the 360 rays gave points behind the wall. In this room that is outside the map, so neither
+  the path nor the localization suffered. Mirrors along a corridor or in a corner were not tried.
+- Every case ran at 1.0 times real time. One `/scan` took 21 to 27 ms to compute instead of 8 to 11 ms.
+
+What this does not tell:
+
+- How much of the glass a real LiDAR misses depends on the model, the wavelength, the angle and dirt, and was not measured.
+  `optics:=true` is for trying the worst case, where it sees none of it.
+- Weak reflections from the surface of the glass, refraction, hazy mirrors and the intensity are not simulated. Depth images
+  of a camera do not change either.
 
 ### Can it get over a rug or a cable?
 

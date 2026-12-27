@@ -70,6 +70,8 @@ def build_windows(stage: Usd.Stage, geom: RoomGeometry, root: str, label, filled
         g = _cube(stage, f"{base}/Glass", (x, y, zc), (width - inset, GLASS_T, height - inset), yaw,
                   collider=True)
         _bind(g.GetPrim(), glass)
+        # ros_run.py --optics: /scan passes through it
+        g.GetPrim().CreateAttribute("agentic_sim_world_gen:scan", Sdf.ValueTypeNames.Token, custom=True).Set("glass")
         # RTX: a pane of opacity 0.2 still casts a full shadow and the daylight through the window is gone
         # (the room went dark); real glass lets it through
         UsdGeom.PrimvarsAPI(g.GetPrim()).CreatePrimvar("doNotCastShadows", Sdf.ValueTypeNames.Bool).Set(True)
