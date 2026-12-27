@@ -59,6 +59,8 @@ def test_scene_floors(tmp_path, room, paths):
     for p in paths:
         prim = stage.GetPrimAtPath(f"/World/Room/{p}")
         assert prim.GetAttribute("physics:approximation").Get() == "none", p
+        assert "PhysxCollisionAPI" in str(prim.GetMetadata("apiSchemas")), p  # small objects must not fall through
+        assert prim.GetAttribute("physxCollision:contactOffset").Get() == pytest.approx(0.2), p
         top = _top(prim)
         assert min(map(_area, top)) > 0, p
         assert max(math.dist(t[i], t[i - 1]) for t in top for i in range(3)) <= FACE_MAX + 1e-3, p

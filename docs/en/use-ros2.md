@@ -222,8 +222,9 @@ background. Do not run them together with `sim:=true`: that starts a second Isaa
   a precise heading or absolute travel times are not a good fit.
 - While the command is 0 the wheel targets are not written again: writing them all the time makes a standing robot
   creep by solver error. A robot that rocks, such as on uneven ground, may still move slightly.
-- The colliders of floors and the ground are cut into triangles with edges of at most 5 m. In a scene composed before
-  that, a TurtleBot3 tilted and could not drive in a room longer than about 100 times the floor's thickness (about 12 m
+- The colliders of floors and the ground are triangle meshes with edges of at most 5 m. Such a mesh has no thickness, so
+  its `contactOffset` is 0.2 m: small objects that fall do not pass through it. In a scene composed before that, a
+  TurtleBot3 tilted and could not drive in a room longer than about 100 times the floor's thickness (about 12 m
   with the default 0.12 m). Run `compose` again to fix it.
 - Even for a robot with a `footprint`, `nav-map`'s reachable area and Nav2's planner use a circle. The planner's circle
   reaches from `base_link` to the nearest edge (0.14 m for Nova Carter), so a path may lead into a gap narrower than the

@@ -40,6 +40,11 @@ def _rot(yaw_deg: float) -> tuple[float, float]:
 # longer than about 100 times its thickness it could not drive at all.
 FACE_MAX = 5.0
 
+# contactOffset of those colliders (m). A triangle mesh has no inside: with PhysX's own offset (about 2 cm) a small
+# object that falls 1 m moves 7 cm per 60 Hz step, jumps over the surface and falls on forever. 0.2 m catches up to
+# 12 m/s. Objects still rest on the surface itself (restOffset stays 0).
+FLOOR_CONTACT_OFFSET = 0.2
+
 
 def split_triangles(tris, longest: float) -> list:
     """Triangles ((x, y), ...) cut until no edge is longer than `longest`. An edge is cut at its midpoint by its
@@ -112,7 +117,8 @@ def box_mesh(stage: Usd.Stage, path: str, center, size, tile_m: float = 1.0, yaw
 def prism_mesh(stage: Usd.Stage, path: str, poly, z0: float, z1: float, tile_m: float = 1.0,
                approx: str | None = None, face_max: float | None = None) -> UsdGeom.Mesh:
     """Polygon footprint extruded from z0 to z1 (world coordinates), caps ear-clipped into triangles
-    (cut to edges of at most face_max metres, if given: FACE_MAX for what robots drive on).
+    (cut to edges of at most face_max metres, if given: FACE_MAX for what robots drive on, which also gets
+    FLOOR_CONTACT_OFFSET).
     UVs: caps x, y / tile_m; sides distance along the outline, z / tile_m. A static collider
     (convex hull if the outline is convex, else the triangle mesh; `approx` overrides)."""
     poly = ccw([tuple(p) for p in poly])
@@ -157,6 +163,9 @@ def prism_mesh(stage: Usd.Stage, path: str, poly, z0: float, z1: float, tile_m: 
     UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
     approx = approx or (UsdPhysics.Tokens.convexHull if is_convex(poly) else UsdPhysics.Tokens.none)
     UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr(approx)
+    if face_max:
+        mesh.GetPrim().AddAppliedSchema("PhysxCollisionAPI")
+        mesh.GetPrim().CreateAttribute("physxCollision:contactOffset", Sdf.ValueTypeNames.Float).Set(FLOOR_CONTACT_OFFSET)
     return mesh
 
 
