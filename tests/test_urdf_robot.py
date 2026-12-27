@@ -102,3 +102,49 @@ def _write(xml: str) -> Path:
     p = d / "r.urdf"
     p.write_text(xml)
     return p
+
+
+@pytest.mark.parametrize("key,val,says", [
+    ("drive", 5, "drive (must be an object"),
+    ("drive", 0, "drive (must be an object"),
+    ("drive", [1], "drive (must be an object"),
+    ("drive", "x", "drive (must be an object"),
+    ("drive", {"left_joint": ["left_wheel_joint"], "right_joint": "right_wheel_joint"}, "drive.left_joint (must be a joint name"),
+    ("drive", {"left_joint": "", "right_joint": "right_wheel_joint"}, "drive.left_joint (must be a joint name"),
+    ("drive", {"left_joint": "left_wheel_joint", "right_joint": "left_wheel_joint"}, "both are 'left_wheel_joint'"),
+    ("drive", {"left_joint": "left_wheel_joint", "right_joint": "left_wheel_joint", "wheel_separation": 0.2}, "both are"),
+    ("drive", {"wheel_radius": 0}, "drive.wheel_radius (must be a positive number"),
+    ("drive", {"wheel_radius": "a"}, "drive.wheel_radius (must be a positive number"),
+    ("drive", {"wheel_radius": float("nan")}, "drive.wheel_radius (must be a positive number"),
+    ("drive", {"wheel_separation": -1}, "drive.wheel_separation (must be a positive number"),
+    ("frames", 5, "frames (must be an object"),
+    ("frames", {"base_link": ["base_link"]}, "frames (must be an object"),
+    ("topics", "x", "topics (must be an object"),
+    ("topics", {"scan": 5}, "topics (must be an object"),
+    ("frame_prims", 5, "frame_prims (must be an object"),
+    ("odom_hz", 0, "odom_hz (must be a positive number"),
+    ("odom_hz", "x", "odom_hz (must be a positive number"),
+    ("odom_hz", True, "odom_hz (must be a positive number"),
+    ("radius", True, "radius (must be a positive number"),
+    ("radius", "0.2", "radius (must be a positive number"),
+    ("height", -1, "height (must be a positive number"),
+    ("lidar", {**USER["lidar"], "intensity": "x"}, "lidar.intensity (must be a number"),
+])
+def test_bad_values_are_named(key, val, says):
+    s = urdf_spec(DIFFBOT, {**USER, key: val})
+    assert not s.ok and any(says in m for m in s.missing), s.missing
+
+
+def test_wheel_bottom():
+    """The lowest point of the drive wheels in the root link's frame, through the joints above them."""
+    assert urdf_spec(DIFFBOT, USER).wheel_bottom == pytest.approx(0.0)  # joints at z = the wheel radius
+    l1, j1 = wheel("a", 0.1)
+    l2, j2 = wheel("b", -0.1)
+    s = urdf_spec(_write(robot(j1 + j2, l1 + l2)), USER)  # joints at the root link's height
+    assert s.wheel_bottom == pytest.approx(-0.07)
+    foot = ('<link name="foot"/><joint name="up" type="fixed"><parent link="foot"/><child link="base_link"/>'
+            '<origin xyz="0 0 0.07"/></joint>')
+    assert urdf_spec(_write(robot(j1 + j2, l1 + l2 + foot)), USER).wheel_bottom == pytest.approx(0.0)
+    # base_link rolled by 90 deg: its y axis points up, so the wheels are at z = 0.07 + 0.1 and 0.07 - 0.1
+    rolled = foot.replace('xyz="0 0 0.07"', 'xyz="0 0 0.07" rpy="1.5707963 0 0"')
+    assert urdf_spec(_write(robot(j1 + j2, l1 + l2 + rolled)), USER).wheel_bottom == pytest.approx(-0.10)

@@ -159,9 +159,9 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
               robot_spec: dict[str, Any] | str | Path | None = None) -> dict[str, Any]:
     """Put `model` into the scene as a separate layer (ros/robot.usda, ros/robot.json). The pose is `pose`
     (x, y, yaw_deg), else the nav/places.json place `place`, else the first place of kind "start" (run nav_map first).
-    It stands on the ground there (raised floors, sidewalks); a pose where it would overlap a wall, an object,
-    a curb or a closed automatic door is refused (nothing written) unless `force`. `camera` adds an RGB-D camera
-    (agentic_sim_world_gen.usd.robot.CAMERA). Running it again overwrites both files.
+    It stands on the ground there (raised floors, sidewalks; a URDF with its drive wheels on it); a pose where it
+    would overlap a wall, an object, a curb or a closed automatic door is refused (nothing written) unless `force`.
+    `camera` adds an RGB-D camera (agentic_sim_world_gen.usd.robot.CAMERA). Running it again overwrites both files.
     `urdf` puts the user's URDF there instead of `model` (which is then ignored; the model is the URDF's robot name):
     Isaac Sim converts it once (cached in AGENTIC_SIM_WORLD_GEN_CACHE/urdf/), the result is copied to ros/urdf/<name>/ and
     robot.usda refers to it by a relative path. `robot_spec` (a dict or a JSON file) gives what the URDF cannot: a
@@ -208,7 +208,9 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         x, y, yaw = float(row["x"]), float(row["y"]), float(row["yaw_deg"])
     spec = prep["row"] if prep else _robot.ROBOTS[model]
     warnings: list[str] = []
-    z = FLOOR_CLEARANCE
+    # a URDF's root link may be above the ground (at the axle): higher by what its wheels reach below it
+    lift = max(0.0, -prep["uspec"].wheel_bottom) if prep else 0.0
+    z = round(FLOOR_CLEARANCE + lift, 4)
     try:
         scene = core.load(d)
     except (FileNotFoundError, ValueError) as e:
@@ -218,7 +220,7 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         from agentic_sim_world_gen.robot_place import check_place
 
         chk = check_place(scene, float(spec["radius"]), x, y, spec.get("height"))
-        z = chk["z"]
+        z = round(chk["z"] + lift, 4)
         if chk["blocked_by"]:
             what = ", ".join(chk["blocked_by"])
             if not force:

@@ -282,19 +282,6 @@ def test_camera_deterministic_and_scene_untouched(scene):
     assert (scene / "scene.usda").read_bytes() == before
 
 
-def test_without_camera_only_z_differs(scene):
-    """without --camera the layer is the plain one but for z."""
-    service.add_robot(scene)
-    text = (scene / "ros" / "robot.usda").read_text()
-    assert "agentic_sim_world_gen_camera" not in text and "double3 xformOp:translate = (1.5, 2, 0.01)" in text
-
-
-def test_cli_camera_force(scene, capsys):
-    assert cli.main(["add-robot", str(scene), "--camera", "--force"]) == 0
-    assert "with a camera" in capsys.readouterr().out
-    assert _layer(scene).GetPrimAtPath(CAM) is not None
-
-
 @pytest.fixture
 def room(tmp_path):
     """A 4 x 4 m room with a scene definition (no network), a raised floor in the north and a shelf; a
@@ -421,3 +408,32 @@ def test_write_layer_spec_matches_add_robot(scene, tmp_path, model, camera):
     pspec = layer.GetPrimAtPath(r.ROBOT_PRIM)
     assert [ref.assetPath for ref in pspec.referenceList.GetAddedOrExplicitItems()] == [r.asset_ref(spec)]
     assert dict(pspec.variantSelections) == spec["variants"]
+
+
+def test_camera_only_adds_its_two_prims(scene):
+    """The camera layer without the camera and its housing is, byte for byte, the layer made without --camera."""
+    service.add_robot(scene)
+    plain = (scene / "ros" / "robot.usda").read_text()
+    info = json.loads((scene / "ros" / "robot.json").read_text())
+    service.add_robot(scene, camera=True)
+    lay = _layer(scene)
+    parent = lay.GetPrimAtPath(CAM).nameParent
+    for path in (CAM, CAM + "_housing"):
+        assert path not in plain and path.rsplit("/", 1)[1] not in plain
+        del parent.nameChildren[path.rsplit("/", 1)[1]]
+    assert lay.ExportToString() == plain
+    with_cam = json.loads((scene / "ros" / "robot.json").read_text())
+    del with_cam["camera"]
+    with_cam["topics"] = {k: v for k, v in with_cam["topics"].items() if not k.startswith("camera_")}
+    assert with_cam == info
+
+
+def test_cli_camera_force(room, capsys):
+    """--force and --camera reach add_robot: the pose is in the east wall."""
+    args = ["add-robot", str(room), "--pose=4,2,0", "--camera"]
+    assert cli.main(args) != 0 and not (room / "ros").exists()
+    assert "with a camera" not in capsys.readouterr().out
+    assert cli.main([*args, "--force"]) == 0
+    assert "with a camera" in capsys.readouterr().out
+    lay = _layer(room)
+    assert lay.GetPrimAtPath(CAM) is not None

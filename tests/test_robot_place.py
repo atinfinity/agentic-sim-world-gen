@@ -84,7 +84,7 @@ EXAMPLE_NAMES = sorted(p.stem for p in EXAMPLES.glob("*.json"))
 
 
 def test_examples_found():
-    assert len(EXAMPLE_NAMES) >= 22, EXAMPLE_NAMES  # the A3 check below covers every example scene
+    assert len(EXAMPLE_NAMES) >= 22, EXAMPLE_NAMES  # test_example_starts_pass covers every example scene
 
 
 @pytest.mark.parametrize("name", EXAMPLE_NAMES)
@@ -93,7 +93,7 @@ def test_example_starts_pass(tmp_path, name):
     spec = json.loads((EXAMPLES / f"{name}.json").read_text())
     d = tmp_path / name
     r = service.create_scene(spec, d)
-    assert r.get("ok", True), (name, r.get("error"))  # not a skip: a failed example would leave A3 unchecked
+    assert r.get("ok", True), (name, r.get("error"))  # not a skip: a failed example would leave its starts unchecked
     s = service.load(d)
     robot = nav.Robot(radius=(s.spec.purpose.robot_radius if s.spec.purpose else None) or 0.3)
     g, _ = nav.build(s, robot)

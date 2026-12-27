@@ -7,6 +7,7 @@ ROBOTS row (a partial one). `urdf_spec` returns the row, or what is missing.
 from __future__ import annotations
 
 import hashlib
+import math
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,7 @@ class UrdfSpec:
     packages: list[str] = field(default_factory=list)  # package names in package:// mesh paths
     meshes: list[str] = field(default_factory=list)  # mesh filenames as written
     inputs: list[str] = field(default_factory=list)  # local files whose bytes the conversion depends on
+    wheel_bottom: float = 0.0  # [m] lowest point of the drive wheels in the root link's frame (set with `row`)
 
     @property
     def ok(self) -> bool:
@@ -41,7 +43,28 @@ def _floats(text: str | None, n: int = 3) -> list[float]:
 
 
 def _num(v: Any) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _names(v: Any) -> bool:
+    return isinstance(v, dict) and all(isinstance(s, str) and s for s in v.values())
+
+
+def _joint_z(joints: dict[str, dict[str, Any]], name: str) -> float:
+    """Height [m] of a joint's origin in the frame of the URDF's root link, all joints at 0."""
+    by_child = {j["child"]: j for j in joints.values()}
+    x, y, z = joints[name]["xyz"]
+    link, seen = joints[name]["parent"], set()
+    while link in by_child and link not in seen:  # up to the root link; seen: a loop in a broken file
+        seen.add(link)
+        j = by_child[link]
+        (cr, sr), (cp, sp), (cw, sw) = ((math.cos(a), math.sin(a)) for a in j["rpy"])
+        y, z = cr * y - sr * z, sr * y + cr * z  # URDF rpy: about the fixed x, then y, then z axis
+        x, z = cp * x + sp * z, -sp * x + cp * z
+        x, y = cw * x - sw * y, sw * x + cw * y
+        x, y, z = (v + o for v, o in zip((x, y, z), j["xyz"]))
+        link = j["parent"]
+    return z
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -81,7 +104,8 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
         out.joints[j.get("name", "")] = {
             "type": j.get("type", ""), "parent": parent.get("link", "") if parent is not None else "",
             "child": child.get("link", "") if child is not None else "",
-            "xyz": _floats(origin.get("xyz") if origin is not None else None)}
+            "xyz": _floats(origin.get("xyz") if origin is not None else None),
+            "rpy": _floats(origin.get("rpy") if origin is not None else None)}
     for m in root.iter("mesh"):
         fn = m.get("filename", "")
         if not fn:
@@ -111,7 +135,15 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
         return None
 
     # drive: the user's names, else the two continuous joints (left = the larger y)
-    drive = dict(user.get("drive") or {})
+    drive_in = user.get("drive")
+    drive: dict[str, Any] = {}
+    if isinstance(drive_in, dict):
+        drive = dict(drive_in)
+        for k in ("left_joint", "right_joint"):
+            if k in drive and not (isinstance(drive[k], str) and drive[k]):
+                missing.append(f"drive.{k} (must be a joint name, got {drive.pop(k)!r}; joints: {names})")
+    elif drive_in is not None:
+        missing.append(f"drive (must be an object, got {drive_in!r})")
     cont = [n for n, j in out.joints.items() if j["type"] == "continuous"]
     if not (drive.get("left_joint") and drive.get("right_joint")):
         if len(cont) == 2 and len({out.joints[n]["parent"] for n in cont}) > 1:
@@ -127,6 +159,8 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     bad = [f"drive.{k} {drive[k]!r} is not a joint (joints: {names})" for k in ("left_joint", "right_joint")
            if drive.get(k) and drive[k] not in out.joints]
     missing += bad
+    if drive.get("left_joint") and drive.get("left_joint") == drive.get("right_joint"):
+        missing.append(f"drive.left_joint / drive.right_joint (both are {drive['left_joint']!r}; joints: {names})")
     if drive.get("left_joint") and drive.get("right_joint") and not bad:
         same_parent = out.joints[drive["left_joint"]]["parent"] == out.joints[drive["right_joint"]]["parent"]
         if "wheel_separation" not in drive and not same_parent:
@@ -143,9 +177,16 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
                 drive["wheel_radius"] = r
             else:
                 missing.append("drive.wheel_radius (the wheel's collision is not a cylinder)")
+    for k in ("wheel_radius", "wheel_separation"):
+        if k in drive and not (_num(drive[k]) and drive[k] > 0):
+            missing.append(f"drive.{k} (must be a positive number, got {drive[k]!r})")
 
     # frames
-    frames = dict(user.get("frames") or {})
+    frames_in = user.get("frames")
+    if frames_in is not None and not _names(frames_in):
+        missing.append(f"frames (must be an object of link names, got {frames_in!r})")
+        frames_in = None
+    frames = dict(frames_in or {})
     frames.setdefault("odom", "odom")
     if "base_link" not in frames:
         if "base_link" in links:
@@ -164,8 +205,15 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
 
     # what only the user knows
     for k in ("radius", "height"):
-        if not isinstance(user.get(k), (int, float)) or user[k] <= 0:
+        if user.get(k) is None:
             missing.append(k)
+        elif not (_num(user[k]) and user[k] > 0):
+            missing.append(f"{k} (must be a positive number, got {user[k]!r})")
+    if user.get("odom_hz") is not None and not (_num(user["odom_hz"]) and user["odom_hz"] > 0):
+        missing.append(f"odom_hz (must be a positive number, got {user['odom_hz']!r})")
+    for k, what in (("topics", "topic names"), ("frame_prims", "prim paths")):
+        if user.get(k) is not None and not _names(user[k]):
+            missing.append(f"{k} (must be an object of {what}, got {user[k]!r})")
     lidar_in = user.get("lidar") or {}
     if not isinstance(lidar_in, dict):
         missing.append("lidar (must be an object)")
@@ -178,6 +226,8 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     if all(_num(lidar.get(k)) for k in ("range_min", "range_max")) and lidar["range_min"] >= lidar["range_max"]:
         missing.append("lidar.range_min (must be less than lidar.range_max)")
     lidar.setdefault("intensity", DEFAULT_INTENSITY)
+    if not _num(lidar["intensity"]):
+        missing.append(f"lidar.intensity (must be a number, got {lidar['intensity']!r})")
     cam = user.get("camera_mount")
     if cam is not None and not (isinstance(cam, dict) and isinstance(cam.get("parent"), str)
                                 and isinstance(cam.get("xyz"), (list, tuple)) and len(cam["xyz"]) == 3
@@ -194,10 +244,11 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     row: dict[str, Any] = {
         "radius": user["radius"], "height": user["height"], "topics": _merge(TOPICS, user.get("topics") or {}),
         "frames": frames, "drive": drive, "lidar": lidar, "frictionless": list(user.get("frictionless") or []),
-        "odom_hz": user.get("odom_hz", 30)}
+        "odom_hz": 30 if user.get("odom_hz") is None else user["odom_hz"]}
     if user.get("frame_prims"):
         row["frame_prims"] = dict(user["frame_prims"])
     if cam is not None:
         row["camera_mount"] = cam
     out.row = row
+    out.wheel_bottom = min(_joint_z(out.joints, drive[k]) for k in ("left_joint", "right_joint")) - drive["wheel_radius"]
     return out

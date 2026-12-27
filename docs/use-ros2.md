@@ -23,9 +23,9 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 
 - `nav-map`のロボットの半径は、シーンの用途に`robot_radius`があればそれ、無ければ 0.3 m(`--radius`で指定できる)。
 - `add-robot`はロボットを`scene.usda`の上の別レイヤーに書く(シーン本体は変えない)。置く場所は`nav/places.json`の最初の出発点。`--place NAME`か`--pose=x,y,yaw_deg`で変えられる。もう一度実行すると上書きする。
-- 置く前に位置を調べる。ロボットが壁・物・段差の縁・閉じた自動ドアに重なる位置や部屋の外は、何も書かずに断り、じゃまになっているものの id を返す。物は箱として見るので、テーブルの下も断る。`--force`を付けると warning を出して置く(物理で押し出されることがある)。ロボットはその場所の床の高さに立つ(段差の上や歩道の上も)。
+- 置く前に位置を調べる。ロボットが壁・物・段差の縁・閉じた自動ドアに重なる位置や部屋の外は、何も書かずに断り、じゃまになっているものの id を返す。物は箱として見るので、テーブルの下も断る。`--force`を付けると warning を出して置く(物理で押し出されることがある)。ロボットはその場所の床の高さに立つ(段差の上や歩道の上、`collider`が`box`のラグの上も)。
 - `--camera`で RGB-D カメラを足す(トピックは[下](#トピック))。
-- `--model nova_carter`で、TurtleBot3 Burger の代わりに Isaac Sim の Nova Carter を置く。地図は`nav-map --radius 0.66`で作る(そうでないと`add-robot`が warning を出す)。トピックは出るが、**Nav2 は調整も確認もしていない**。
+- `--model nova_carter`で、TurtleBot3 Burger の代わりに Isaac Sim の Nova Carter を置く。地図は`nav-map --radius 0.66`で作る(そうでないと`add-robot`が warning を出す)。トピックは出るが、**Nav2 は調整も確認もしていない**。今のところ、旋回は指令より遅く、止まっている間も少しずつ動く。
 - `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。
 
 パッケージの中身:
@@ -75,7 +75,9 @@ URDF は Isaac Sim 6.1 が変換するので、初回は Isaac Sim の Python(`I
 | `frictionless` | キャスターなど、滑らせるリンク |
 | `packages` | `package://<name>/`のメッシュがあり、URDF より上に同じ名前のフォルダが無いとき、`{"<name>": "<folder>"}` |
 
-足りないものがあると何も書かず、足りないキーと、選ぶための関節とリンクの一覧を返す。
+足りないものや、型・値の違うもの(`wheel_radius`が 0 など)があると何も書かず、そのキーと、選ぶための関節とリンクの一覧を返す。
+
+車輪の下端がルートリンクより低い URDF(`base_link`が車軸の高さにあるなど)は、その分だけ高く置くので、車輪は床の上から始まる。
 
 指令より小さくしか旋回しないときは、`wheel_separation`に車輪の外側の縁の間隔を書く。幅のある円柱は、関節の位置ではなく外側の縁で床に接する。
 

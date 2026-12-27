@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from pxr import Usd, UsdGeom, UsdPhysics
 
-from agentic_sim_world_gen import service
+from agentic_sim_world_gen import cli, service
 
 DIFFBOT = Path(__file__).parent / "fixtures" / "urdf" / "diffbot.urdf"
 SPEC = {"radius": 0.2, "height": 0.3, "camera_mount": {"parent": "base_link", "xyz": [0.1, 0.0, 0.2]},
@@ -277,3 +277,66 @@ def test_failed_layer_keeps_the_old_urdf_dir(env, monkeypatch):
         _add(d)
     assert marker.exists()
     assert not [p for p in (d / "ros" / "urdf").iterdir() if p.name != "diffbot"]
+
+
+def _axle_height_robot(tmp_path):
+    """diffbot with its root link at axle height: the wheel joints at z = 0, so the wheels reach 0.05 m below it."""
+    p = tmp_path / "axle.urdf"
+    p.write_text(DIFFBOT.read_text().replace('0.12 0.05"', '0.12 0"'))
+    return p
+
+
+def test_wheels_start_above_the_ground(env, tmp_path):
+    d, _ = env
+    assert _add(d)["pose"]["z"] == pytest.approx(0.01)  # the root link is on the ground
+    r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=_axle_height_robot(tmp_path), robot_spec=SPEC)
+    assert r["ok"] and r["pose"]["z"] == pytest.approx(0.06)  # wheel bottoms at 0.01, as every robot
+    stage = Usd.Stage.Open(str(d / "ros" / "robot.usda"))
+    t = stage.GetPrimAtPath("/World/Robot").GetAttribute("xformOp:translate").Get()
+    assert t[2] == pytest.approx(0.06)
+
+
+def test_wheels_start_above_a_raised_floor(env, tmp_path):
+    """The same on top of what check_place says (a scene definition with a raised floor)."""
+    from tests.test_nav import make
+    from tests.test_usability import DOOR
+
+    service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: []})())
+    try:
+        d = make(tmp_path / "r", [], width=4.0, depth=6.0, openings=DOOR,
+                 levels=[{"id": "back", "rect": [0, 4, 4, 6], "height": 0.3}])
+    finally:
+        service.set_provider(None)
+    (d / "scene.usda").write_text(SCENE)
+    r = service.add_robot(d, pose=(2.0, 5.0, 0.0), urdf=_axle_height_robot(tmp_path), robot_spec=SPEC)
+    assert r["ok"] and r["pose"]["z"] == pytest.approx(0.36)
+
+
+def test_conversion_timeout_is_an_error(env, monkeypatch, tmp_path):
+    d, _ = env
+
+    def slow(script, args, timeout_s):
+        raise subprocess.TimeoutExpired(["python"], timeout_s)
+
+    monkeypatch.setattr(service.isaac, "_run_isaac", slow)
+    r = _add(d)
+    assert not r["ok"] and "took more than 900 s" in r["error"]
+    assert not list((tmp_path / "cache" / "urdf").iterdir())
+    _nothing_written(d)
+
+
+def test_cli_urdf_and_robot_spec(env, tmp_path, capsys):
+    d, calls = env
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({**SPEC, "radius": 0.23}))
+    assert cli.main(["add-robot", str(d), "--pose=1,2,0", "--urdf", str(DIFFBOT), "--robot-spec", str(spec)]) == 0, capsys.readouterr()
+    info = json.loads((d / "ros" / "robot.json").read_text())
+    assert info["model"] == "diffbot" and info["radius"] == 0.23 and len(calls) == 1
+
+
+@pytest.mark.parametrize("over", [{"drive": 5}, {"frames": 5}, {"topics": "x"}, {"odom_hz": 0}, {"radius": True}])
+def test_wrong_types_are_an_answer(env, over):
+    d, calls = env
+    r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=DIFFBOT, robot_spec={**SPEC, **over})
+    assert not r["ok"] and next(iter(over)) in r["error"] and not calls
+    _nothing_written(d)

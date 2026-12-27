@@ -3,7 +3,9 @@
 Pure Python on the scene definition (no Isaac Sim): the occupancy grid of agentic_sim_world_gen.nav for a robot of the
 model's radius, and the closed panels of the automatic doors (they are not in the grid: a doorway is free).
 
-- z: the top of the ground at (x, y) (raised floors indoors, raised areas outdoors) + CLEARANCE.
+- z: the top of the ground at (x, y) (raised floors indoors, raised areas outdoors) or of a solid rug
+  (collider = "box") the robot touches + CLEARANCE.
+  service.add_robot puts a URDF whose root link is above the bottom of its wheels higher by that much.
 - blocked_by: ids of what the robot's circle would overlap ("wall:<id>", object ids, "curb:<id>", "level:<id>",
   "door:<id>", "outside" when the center is off the floor). Empty when it can be put there.
 """
@@ -44,6 +46,33 @@ def _closed_doors(geom) -> list[tuple[str, Pt, Pt, float]]:
     return out
 
 
+def _inside(p: Pt, poly: list[Pt]) -> bool:
+    """p is in the convex polygon (either winding)."""
+    side = [(b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) for a, b in zip(poly, poly[1:] + poly[:1])]
+    return all(s >= 0 for s in side) or all(s <= 0 for s in side)
+
+
+def _solid_rug_top(scene: ResolvedScene, p: Pt, radius: float, robot_top: float) -> float:
+    """The highest top [m] of the solid rugs (collider = "box") under the robot's circle; 0 without one.
+    A rug whose bottom is at robot_top [m] or higher is over the robot (one on a table) and does not count."""
+    from agentic_sim_world_gen.assets.generic import is_rug
+    from agentic_sim_world_gen.layout.array import instances, placed_size
+    from agentic_sim_world_gen.layout.validate import footprint
+
+    top = 0.0
+    for pl in scene.placements:
+        o = scene.obj(pl.object_id)
+        if pl.asset is None or o.position is None or o.collider != "box" or not is_rug(pl.asset):
+            continue
+        w, d, h = placed_size(o, pl.asset)
+        for inst in instances(o, pl.asset):
+            rug = [(float(q[0]), float(q[1])) for q in footprint(inst.position, (w, d), inst.yaw_deg)]
+            on = _inside(p, rug) or any(_seg_dist(p, a, b) < radius for a, b in zip(rug, rug[1:] + rug[:1]))
+            if on and inst.z < robot_top:
+                top = max(top, inst.z + h)
+    return top
+
+
 def check_place(scene: ResolvedScene, model_radius: float, x: float, y: float,
                 model_height: float | None = None) -> dict[str, Any]:
     """{z, blocked_by} for a robot of radius `model_radius` [m] centered at (x, y): see the module docstring.
@@ -53,9 +82,10 @@ def check_place(scene: ResolvedScene, model_radius: float, x: float, y: float,
 
     geom = RoomGeometry(scene.spec.room)
     p = (float(x), float(y))
-    z = geom.ground_z(p) + CLEARANCE
     robot = nav.Robot(radius=model_radius) if model_height is None else nav.Robot(radius=model_radius, height=model_height)
     g, _ = nav.build(scene, robot)
+    ground = geom.ground_z(p)
+    z = max(ground, _solid_rug_top(scene, p, model_radius, ground + robot.height)) + CLEARANCE
     blocked: list[str] = []
     c = g.cell(p)
     if c is None or g.cells[c[1]][c[0]] == nav.UNKNOWN:

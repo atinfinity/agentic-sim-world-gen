@@ -1,5 +1,7 @@
 """Argument slips forgiven by the MCP server and agentic-sim-world-gen's error messages passed through (no network)."""
 
+from pathlib import Path
+
 import anyio
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -74,9 +76,8 @@ def test_ros_tools_listed_and_sim_idle(tmp_path, monkeypatch):
 
 
 def test_add_robot_urdf_args(tmp_path):
-    """add_robot takes urdf and robot_spec (a dict or a path); a missing scene still gives an error."""
-    props = anyio.run(mcp_server.mcp.list_tools)
-    props = next(t for t in props if t.name == "add_robot").input_schema["properties"]
-    assert {"urdf", "robot_spec"} <= set(props)
-    r = call("add_robot", {"scene_dir": str(tmp_path / "none"), "urdf": "x.urdf", "robot_spec": {"radius": 0.2}}).structured_content
-    assert r["ok"] is False and r["error"]
+    """add_robot hands urdf and robot_spec on (nothing is converted: the answer names what is still missing)."""
+    urdf = Path(__file__).parent / "fixtures" / "urdf" / "diffbot.urdf"
+    r = call("add_robot", {"scene_dir": str(tmp_path / "none"), "urdf": str(urdf), "robot_spec": {"radius": 0.2}}).structured_content
+    assert r["ok"] is False and "left_wheel_joint" in r["joints"]  # urdf was read
+    assert "height" in r["missing"] and "radius" not in r["missing"]  # robot_spec too

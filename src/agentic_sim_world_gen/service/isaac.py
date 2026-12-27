@@ -141,7 +141,10 @@ def convert_urdf(urdf: str | Path, uspec: Any, wheels: list[str], packages: dict
             args += ["--wheel-joint", w]
         for name, root in packages.items():
             args += ["--package", f"{name}={root}"]
-        proc, err = _run_isaac(URDF_SCRIPT, args, timeout_s)
+        try:
+            proc, err = _run_isaac(URDF_SCRIPT, args, timeout_s)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"URDF conversion failed: Isaac Sim took more than {timeout_s} s"}
         if err:
             return err
         assert proc is not None

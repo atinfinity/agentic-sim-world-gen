@@ -29,10 +29,12 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 - The start is checked first: a pose where the robot would overlap a wall, an object, a curb or a closed automatic
   door, or outside the room, is refused with the ids of what is in the way and nothing is written. Objects count as
   boxes, so the space under a table is refused too. `--force` puts the robot there anyway, with a warning (physics may push it out).
-  The robot stands on the floor of that place (a raised floor or a sidewalk included).
+  The robot stands on the floor of that place (a raised floor, a sidewalk or a rug with
+  `collider` = `box` included).
 - `--camera` adds an RGB-D camera (topics [below](#topics)).
 - `--model nova_carter` puts Isaac Sim's Nova Carter there instead of the TurtleBot3 Burger. Make the map for it with
   `nav-map --radius 0.66` (`add-robot` warns otherwise). Its topics work, but **Nav2 is not tuned or checked for it**.
+  For now it turns more slowly than commanded and creeps slightly when idle.
 - `ros2-pkg` writes `<scene>/ros2_pkg/<name>/` (replaced whole on every run). `--name` defaults to the scene
   folder's name, made a valid ROS 2 package name. `--maintainer "Name <email>"` sets `package.xml`'s maintainer
   (the default is a placeholder). It warns when `nav/` or `scene.usda` was made from an earlier version of the
@@ -90,7 +92,11 @@ refers to it by a relative path.
 | `frictionless` | links that slide, such as casters |
 | `packages` | `{"<name>": "<folder>"}` for `package://<name>/` meshes when no folder above the URDF has that name |
 
-When something is missing, nothing is written, and the answer names the missing keys and lists the joints and links to choose from.
+When something is missing or has a wrong type or value (such as a `wheel_radius` of 0), nothing is written, and the answer
+names those keys and lists the joints and links to choose from.
+
+A URDF whose wheels reach below its root link (such as a `base_link` at axle height) is put higher by that much, so its
+wheels start above the floor.
 
 If the robot turns less than commanded, set `wheel_separation` to the distance between the outer edges of the wheels: a wide
 cylinder touches the floor there, not at the joint.

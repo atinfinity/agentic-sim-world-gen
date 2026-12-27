@@ -277,3 +277,26 @@ def test_layout_svg_draws_the_rug_under_the_table(tmp_path):
     svg = (tmp_path / "s" / "layout.svg").read_text(encoding="utf-8")
     assert 'class="wg-rug"' in svg and "#7a2e2a" in svg
     assert svg.index('class="wg-rug"') < svg.index(">table<")  # under the table
+
+
+def test_robot_starts_on_top_of_a_solid_rug(tmp_path, monkeypatch):
+    """collider = "box": a robot is put on top of the rug, not into it."""
+    from agentic_sim_world_gen.robot_place import check_place
+
+    living(tmp_path)
+    s = service.load(tmp_path / "s")
+    rug_asset = next(p for p in s.placements if p.object_id == "rug").asset
+    (x, y), (w, _, h) = s.obj("rug").position[:2], rug_asset.size_m
+    assert check_place(s, 0.15, x, y)["z"] == pytest.approx(0.01)  # the default 1 mm collider
+    service.set_collider(tmp_path / "s", "rug", "box")
+    s = service.load(tmp_path / "s")
+    assert check_place(s, 0.15, x, y)["z"] == pytest.approx(h + 0.01)
+    assert check_place(s, 0.15, x + w / 2 + 0.05, y)["z"] == pytest.approx(h + 0.01)  # half on it
+    assert check_place(s, 0.15, x + w / 2 + 0.2, y)["z"] == pytest.approx(0.01)
+    for bottom, z in ((0.1, 0.1 + h + 0.01), (0.2, 0.01)):  # a rug that hangs over a 0.192 m robot is not under it
+        s.obj("rug").z = bottom
+        assert check_place(s, 0.15, x, y, model_height=0.192)["z"] == pytest.approx(z)
+    with monkeypatch.context() as m:  # the same on a raised floor
+        m.setattr("agentic_sim_world_gen.layout.room.RoomGeometry.ground_z", lambda self, p: 0.45)
+        s.obj("rug").z = 0.45
+        assert check_place(s, 0.15, x, y, model_height=0.192)["z"] == pytest.approx(0.45 + h + 0.01)
