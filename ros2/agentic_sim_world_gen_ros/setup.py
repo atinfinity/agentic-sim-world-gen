@@ -21,6 +21,7 @@ setup(
     entry_points={
         "console_scripts": [
             "agentic-sim-world-gen-ros-mcp = agentic_sim_world_gen_ros.mcp_server:main",
+            "generate_world_server = agentic_sim_world_gen_ros.generate_world_server:main",
         ],
     },
 )

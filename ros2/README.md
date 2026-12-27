@@ -73,6 +73,21 @@ The first three only read files. The next four start, watch and stop a generated
 
 `scene` is a folder name under the root or an absolute path.
 
+## Action `/generate_world`
+
+`generate_world_server` makes a world on request, for test frameworks and other ROS 2 nodes. The action
+`agentic_sim_world_gen_interfaces/action/GenerateWorld` is in its own package, so a client does not need `agentic_sim_world_gen_ros`.
+
+```bash
+ros2 run agentic_sim_world_gen_ros generate_world_server --ros-args \
+  -p cli_command:="uv run --project <repo> agentic-sim-world-gen" -p output_root:=$HOME/worlds
+ros2 action send_goal -f /generate_world agentic_sim_world_gen_interfaces/action/GenerateWorld "{spec: <spec.json>, name: my_room}"
+```
+
+The server runs the agentic-sim-world-gen CLI in child processes (`resolve`, `compose`, `nav-map`, `add-robot`, `ros2-pkg`), so
+agentic-sim-world-gen must be installed on that machine; Isaac Sim is not needed. Defaults: `agentic-sim-world-gen` and `AGENTIC_SIM_WORLD_GEN_OUT`
+(`~/agentic_sim_world_gen_scenes`). How to use it: `docs/use-ros2.md`.
+
 ## Supported format_version
 
 | File | Supported |

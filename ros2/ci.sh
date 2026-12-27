@@ -15,9 +15,9 @@ set -u
 apt-get update -qq
 apt-get install -y -qq python3-venv
 rosdep update --rosdistro jazzy >/dev/null 2>&1 || true
-# Only agentic_sim_world_gen_ros: the generated fixture (ros2/test_fixtures/world_fixture) has exec_depends on nav2_bringup and
-# rviz2 (several GB); the launch file resolves those lazily, and the check below runs without them.
-rosdep install --from-paths ros2/agentic_sim_world_gen_ros -y --ignore-src --rosdistro jazzy
+# Not the examples and the fixture: the generated fixture (ros2/test_fixtures/world_fixture) has exec_depends on
+# nav2_bringup and rviz2 (several GB); the launch file resolves those lazily, and the check below runs without them.
+rosdep install --from-paths ros2/agentic_sim_world_gen_ros ros2/agentic_sim_world_gen_interfaces -y --ignore-src --rosdistro jazzy
 
 python3 -m venv --system-site-packages /opt/venv
 /opt/venv/bin/pip install -q 'mcp>=2.3,<3'
@@ -83,6 +83,8 @@ PY
 # with nav2:=false the static map->odom transform must appear. sim:=true runs a stub isaac_python that records
 # its argv and environment, so the Isaac command line and the clean environment are checked without Isaac Sim.
 ros2 pkg prefix world_fixture
+ros2 pkg executables agentic_sim_world_gen_ros | grep generate_world_server
+ros2 interface show agentic_sim_world_gen_interfaces/action/GenerateWorld >/dev/null
 ros2 pkg list | grep -qx nav2_bringup && echo "note: nav2_bringup is installed; the check is weaker" || true
 stub=/tmp/stub
 rm -rf "$stub" && mkdir -p "$stub/scene/ros"
