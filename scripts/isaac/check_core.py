@@ -401,7 +401,7 @@ def probe(stage, spec: dict, objects: dict, rigid: dict) -> dict:
             dx, dy = bx - ax, by - ay
             n = math.hypot(dx, dy)
             yaw = math.atan2(dy, dx)
-            h = sq.sweep_box_closest(half, carb.Float3(ax, ay, (z0 + z1) / 2),
+            h = sq.sweep_box_closest(half, carb.Float3(ax, ay, s.get("floor", 0.0) + (z0 + z1) / 2),
                                      carb.Float4(0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2)),
                                      carb.Float3(dx / n, dy / n, 0.0), n)
             row = {"goal": s["goal"], "i": s["i"], "hit": None}

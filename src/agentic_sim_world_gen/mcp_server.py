@@ -1382,7 +1382,7 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
 
     A 2D navigation map for a robot in ROS / Nav2 map_server format (<scene>/nav/map.pgm + map.yaml, in the
     stage's XY = the map frame) and where a robot of that size can drive. Occupied: walls (doors cut out) and
-    objects whose height range overlaps [min_height, robot_height] (by bounding box: under a desk is blocked);
+    objects whose height range overlaps [min_height, robot_height] above the floor there (by bounding box: under a desk is blocked);
     outside the room is unknown. The robot (a circle of robot_radius) starts at the doors (or `start`, else the
     largest open area); returns how much of the floor it reaches, zones it cannot enter, floor objects it cannot
     get near and open pockets behind furniture, with a picture (dark green: where its center goes, light: what
@@ -1407,11 +1407,18 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
 
 @mcp.tool()
 def add_robot(scene_dir: str, model: str = "turtlebot3_burger", place: str | None = None,
-              pose: tuple[float, float, float] | None = None) -> dict[str, Any]:
+              pose: tuple[float, float, float] | None = None, camera: bool = False,
+              force: bool = False, urdf: str | None = None,
+              robot_spec: dict[str, Any] | str | None = None) -> dict[str, Any]:
     """Add a robot layer (ros/robot.usda, robot.json) for Isaac Sim + ROS 2; needs nav_map.
 
-    Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun."""
-    return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose))
+    Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun. A start in a wall,
+    object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D camera topics.
+    model: built-in turtlebot3_burger or nova_carter (Nova Carter: topics only, Nav2 not checked); ignored with urdf.
+    urdf: path of your own URDF (Isaac Sim converts it once; model = its robot name). robot_spec: what the URDF
+    cannot give (radius, height, lidar, camera_mount ...), a dict or a JSON file path."""
+    return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose, camera=camera, force=force,
+                                                              urdf=urdf, robot_spec=robot_spec))
 
 
 @mcp.tool()
@@ -1530,11 +1537,30 @@ def tool_help(name: str, model: str | None = None) -> str:
 mcp_schema.compact(mcp._tool_manager)  # smaller tool list; validation keeps the full models
 
 
+def _stop_isaac_on_signals() -> None:
+    """A kill of this server or a closed terminal stops the Isaac Sim run under way too: it has a process group of its
+    own (service.isaac._run_isaac). A tool may run in another thread than the handler, so the group is killed here."""
+    import os
+    import signal
+
+    from agentic_sim_world_gen.service import isaac
+
+    def leave(n, _frame) -> None:
+        isaac.stop_running()
+        signal.signal(n, signal.SIG_DFL)
+        os.kill(os.getpid(), n)
+
+    for s in (signal.SIGHUP, signal.SIGTERM):
+        if signal.getsignal(s) == signal.SIG_DFL:  # one set to be ignored (nohup) stays ignored
+            signal.signal(s, leave)
+
+
 def main() -> None:
     from agentic_sim_world_gen.preview import server
 
     # once per process: previews opened by create_scene (service.start_scene) word themselves for MCP
     server.set_launcher("mcp")
+    _stop_isaac_on_signals()
     mcp.run()
 
 

@@ -120,3 +120,66 @@ def test_odom_twist_yaw_wraps(rr):
     assert w == pytest.approx(1.0)
     _, w = rr.odom_twist((0.0, 0.0, -math.pi + 0.05), (0.0, 0.0, math.pi - 0.05), 0.1)
     assert w == pytest.approx(-1.0)
+
+
+def test_frame_prim_name(rr):
+    """robot.json frame_prims names the prim of a frame; without it the prim has the frame's name."""
+    robot = json.loads(ROBOT.read_text())
+    assert rr.frame_prim_name(robot, "base_scan") == "base_scan"
+    robot["frames"]["base_scan"] = "front_2d_lidar"
+    robot["frame_prims"] = {"front_2d_lidar": "chassis_link/sensors/front_RPLidar"}
+    assert rr.frame_prim_name(robot, "base_scan") == "chassis_link/sensors/front_RPLidar"
+    assert rr.frame_prim_name(robot, "base_link") == "base_link"
+
+
+def _q(axis, deg):
+    h = math.radians(deg) / 2
+    s = math.sin(h)
+    return tuple(c for c in (math.cos(h), *(s * a for a in axis)))
+
+
+def test_render_time_is_the_update_the_image_shows(rr):
+    assert rr.RENDER_LAG == 2
+    assert rr.render_time([]) is None
+    assert rr.render_time([0.1, 0.2]) is None  # nothing that old yet
+    assert rr.render_time([0.1, 0.2, 0.3]) == 0.1
+    assert rr.render_time([0.1, 0.2, 0.3, 0.4]) == 0.2
+    assert rr.render_time([0.1, 0.2], lag=0) == 0.2
+
+
+def test_tilt_deg(rr):
+    assert rr.tilt_deg((1, 0, 0, 0)) == pytest.approx(0)
+    assert rr.tilt_deg(_q((0, 0, 1), 90)) == pytest.approx(0, abs=1e-6)  # yaw is not tilt
+    assert rr.tilt_deg(_q((1, 0, 0), 5)) == pytest.approx(5)
+    assert rr.tilt_deg(_q((0, 1, 0), -3)) == pytest.approx(3)
+
+
+def test_scan_rays_level_matches_full_rotation(rr):
+    import numpy as np
+
+    local = rr.ray_dirs(360)
+    q = _q((0, 0, 1), 30)
+    org, dirs = rr.scan_rays((1.0, 2.0, 0.1), q, (0.1, 0.0, 0.2), local)
+    rot = rr.quat_to_rot(*q)
+    assert org == pytest.approx(np.array([1.0, 2.0, 0.1]) + rot @ (0.1, 0.0, 0.2))
+    assert dirs == pytest.approx(local @ rot.T)
+
+
+def test_scan_rays_ignore_roll_and_pitch(rr):
+    import numpy as np
+
+    local = rr.ray_dirs(360)
+    yaw = _q((0, 0, 1), 40)
+    for axis in ((1, 0, 0), (0, 1, 0)):
+        # q = Rz(40) * R_axis(5): tilt applied in the body frame
+        h = math.radians(5) / 2
+        a = np.array(axis, float) * math.sin(h)
+        w1, v1 = math.cos(math.radians(40) / 2), np.array([0, 0, math.sin(math.radians(40) / 2)])
+        w = w1 * math.cos(h) - v1 @ a
+        v = w1 * a + math.cos(h) * v1 + np.cross(v1, a)
+        tilted = (w, *v)
+        assert rr.tilt_deg(tilted) == pytest.approx(5, abs=1e-6)
+        o0, d0 = rr.scan_rays((0, 0, 0), yaw, (0.1, 0.0, 0.2), local)
+        o1, d1 = rr.scan_rays((0, 0, 0), tilted, (0.1, 0.0, 0.2), local)
+        assert (d1[:, 2] == 0).all()
+        assert d1 == pytest.approx(d0) and o1 == pytest.approx(o0)

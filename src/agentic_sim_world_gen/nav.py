@@ -3,8 +3,8 @@
 
 - The map frame is the stage's XY (Z-up, meters); map.yaml's origin is the lower left corner of the grid.
 - Occupied (0): walls (openings cut out; a window counts by its sill / head height) and objects whose height
-  range overlaps the robot's band [min_height, height]. Free (254): the floor inside the room. Unknown (205):
-  outside the room. Outdoors the site is free, buildings and water are occupied and so are the edges of
+  range overlaps the robot's band [min_height, height] above the floor there (a raised floor carries the robot
+  up). Free (254): the floor inside the room. Unknown (205): outside the room. Outdoors the site is free, buildings and water are occupied and so are the edges of
   raised areas (curbs) higher than `step`. Indoors the edges of raised floors higher than `step` are occupied, and
   so are stairs and railings.
 - "bbox" maps use each object's bounding box (the space under a desk is blocked: the safe side). "isaac" maps
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -63,6 +64,7 @@ class Grid:
     cells: list[list[int]]  # [j][i], j = y index from the bottom
     owner: dict[tuple[int, int], str] = field(default_factory=dict)  # occupied cell -> object / wall id
     source: str = "bbox"
+    kept: set[tuple[int, int]] = field(default_factory=set)  # blocked whatever the colliders say: floor edges, water
 
     def center(self, i: int, j: int) -> Pt:
         return (self.x0 + (i + 0.5) * self.res, self.y0 + (j + 0.5) * self.res)
@@ -89,6 +91,120 @@ class Grid:
         return (self.x0, self.y0, self.x0 + self.nx * self.res, self.y0 + self.ny * self.res)
 
 
+def has_raised(room: Any) -> bool:
+    """The floor is not all at z = 0."""
+    return bool(room.areas if room.outdoor else room.levels)
+
+
+def ground(g: Grid, room: Any, min_height: float = Robot.min_height) -> list[float] | None:
+    """The floor's height [m] in each cell (j * nx + i), None when it is 0 everywhere. In a wall it is the lower floor beside it,
+    also in a doorway whose sill is more than min_height over that floor: it must show up in a map made from there. In
+    the other doorways a level that reaches into them counts."""
+    if not has_raised(room):
+        return None
+    from agentic_sim_world_gen.layout.room import RoomGeometry
+
+    geom = RoomGeometry(room)
+    out = [0.0] * (g.nx * g.ny)
+    for top, poly in _raised(geom):
+        for i, j in g.cells_in(poly):
+            out[j * g.nx + i] = max(out[j * g.nx + i], top)
+    beside = _beside(geom, g.res)
+    for w in geom.walls:
+        for i, j in g.cells_in(w.rect(-w.ext_a, w.length + w.ext_b, -w.thickness / 2, w.thickness / 2)):
+            out[j * g.nx + i] = beside(w, g.center(i, j))[0]
+    floor_at = _ground_z(geom)
+    for w, o, sill, low in _doorways(geom, g.res):
+        if sill - low <= min_height + 1e-9:
+            for i, j in g.cells_in(_in_wall(w, o)):
+                out[j * g.nx + i] = max(low, floor_at(g.center(i, j)))
+    return out
+
+
+def _raised(geom: Any) -> list[tuple[float, list[Pt]]]:
+    """(top, outline) of what RoomGeometry.ground_z looks at."""
+    if not geom.room.outdoor:
+        return [(v.height, v.poly) for v in geom.room.levels]
+    return [(a.top, geom.zones[a.id]) for a in geom.room.areas if a.top > 0]
+
+
+def _highest(tops: list[tuple[float, list[Pt]]]) -> Callable[[Pt], float]:
+    """The highest top of the outlines a point is in (0.0 in none), for many points: a coarse grid over the outlines'
+    boxes leaves few to test."""
+    if not tops:
+        return lambda p: 0.0
+    boxes = [(min(x for x, _ in q), min(y for _, y in q), max(x for x, _ in q), max(y for _, y in q)) for _, q in tops]
+    bx, by = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    size = max(max(b[2] for b in boxes) - bx, max(b[3] for b in boxes) - by) / 64 or 1.0
+    tiles: dict[tuple[int, int], list] = {}
+    for (top, poly), (x0, y0, x1, y1) in zip(tops, boxes):
+        for i in range(int((x0 - bx) / size), int((x1 - bx) / size) + 1):
+            for j in range(int((y0 - by) / size), int((y1 - by) / size) + 1):
+                tiles.setdefault((i, j), []).append((top, poly, x0, y0, x1, y1))
+
+    def at(p: Pt) -> float:
+        near = tiles.get((math.floor((p[0] - bx) / size), math.floor((p[1] - by) / size)), ())
+        return max((top for top, poly, x0, y0, x1, y1 in near
+                    if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and point_in_polygon(p, poly)), default=0.0)
+    return at
+
+
+def _ground_z(geom: Any) -> Callable[[Pt], float]:
+    """geom.ground_z for many points."""
+    return _highest(_raised(geom))
+
+
+def _beside(geom: Any, res: float) -> Callable[[Any, Pt], tuple[float, float]]:
+    """(lower, higher) floor on the two sides of a wall at the point p of it. A level may end at the wall's face or
+    inside it, so the floor is looked up beside the wall; outside the room there is none."""
+    room, floor_at = geom.room, _ground_z(geom)
+    in_zone = _highest([(1.0, poly) for poly in geom.zones.values()])
+
+    def inside(p: Pt) -> bool:
+        if geom.zones and not room.outdoor:
+            return in_zone(p) > 0
+        if room.plan is not None and not room.outdoor:
+            return geom._interior(p)
+        return 0.0 <= p[0] <= room.width and 0.0 <= p[1] <= room.depth
+
+    def at(w: Any, p: Pt) -> tuple[float, float]:
+        u = (p[0] - w.a[0]) * w.dir[0] + (p[1] - w.a[1]) * w.dir[1]
+        sides = [w.at(u, n) for n in (-w.thickness / 2 - res, w.thickness / 2 + res)]
+        floors = [floor_at(q) for q in sides if inside(q)] or [floor_at(p)]
+        return min(floors), max(floors)
+    return at
+
+
+def _doorways(geom: Any, res: float, raised: bool = True) -> list[tuple[Any, Any, float, float]]:
+    """(wall, opening, sill, lower floor beside it) of each opening that starts low enough to be looked at as a door."""
+    beside, out = _beside(geom, res), []
+    for w in geom.walls:
+        for o in w.openings:
+            if o.kind != "window":
+                u0, u1 = w.interval(o)
+                low = min(beside(w, w.at(u, 0.0))[0] for u in (u0 + 1e-3, (u0 + u1) / 2, u1 - 1e-3)) if raised else 0.0
+                out.append((w, o, o.resolved(w.height)[0], low))
+    return out
+
+
+def _in_wall(w: Any, o: Any) -> list[Pt]:
+    return w.rect(*w.interval(o), -w.thickness / 2, w.thickness / 2)
+
+
+def drive_floor(geom: Any, res: float = RESOLUTION) -> Callable[[Pt], float]:
+    """The floor a robot at a point is measured from: geom.ground_z, and in a doorway the lower floor beside it, up to
+    the sill (levels may end at the wall's faces)."""
+    return _highest(_raised(geom) + [(min(sill, low), _in_wall(w, o)) for w, o, sill, low in _doorways(geom, res)
+                                     if min(sill, low) > 0])
+
+
+def standing_z(geom: Any, p: Pt) -> float:
+    """The top of what is under p: geom.ground_z or the sill of the doorway p is in."""
+    sills = [o.resolved(w.height)[0] for w in geom.walls for o in w.openings
+             if o.kind != "window" and point_in_polygon(p, _in_wall(w, o))]
+    return max([geom.ground_z(p), *sills])
+
+
 def _overlaps(z: tuple[float, float], band: tuple[float, float]) -> bool:
     return z[0] < band[1] and z[1] > band[0]
 
@@ -102,7 +218,8 @@ def _extent(geom) -> tuple[float, float, float, float]:
 
 
 def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = RESOLUTION) -> tuple[Grid, list[str]]:
-    """Occupancy grid of the scene from the objects' bounding boxes. Returns (grid, warnings)."""
+    """Occupancy grid of the scene from the objects' bounding boxes. Returns (grid, warnings).
+    The robot's band starts at the floor of each cell."""
     from agentic_sim_world_gen.layout.room import RoomGeometry
     from agentic_sim_world_gen.layout.usability import _units
 
@@ -142,32 +259,48 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
                     g.cells[j][i] = FREE
     else:
         fill([(0.0, 0.0), (room.width, 0.0), (room.width, room.depth), (0.0, room.depth)], FREE)
-    for w in geom.walls:
-        for o in w.openings:
-            if o.kind == "window":
-                continue
-            sill, _ = o.resolved(w.height)
-            if sill <= band[0]:
-                fill(w.rect(*w.interval(o), -w.thickness / 2 - res, w.thickness / 2 + res), FREE)
+    raised = has_raised(room)
+    floor_at = _ground_z(geom)
+
+    beside = _beside(geom, res)
+
+    for w, o, sill, low in _doorways(geom, res, raised):
+        if sill - low <= band[0] + 1e-9:
+            fill(w.rect(*w.interval(o), -w.thickness / 2 - res, w.thickness / 2 + res), FREE)
     # occupied: walls, outdoor buildings / water / curb edges, objects
     for w in geom.walls:
         for u0, u1, z0, z1, _ in w.pieces():
-            if _overlaps((z0, z1), band):
-                fill(w.rect(u0, u1, -w.thickness / 2, w.thickness / 2), OCCUPIED, f"wall:{w.id}", res / 2)
+            poly = w.rect(u0, u1, -w.thickness / 2, w.thickness / 2)
+            if not raised:
+                if _overlaps((z0, z1), band):
+                    fill(poly, OCCUPIED, f"wall:{w.id}", res / 2)
+                continue
+            for i, j in g.cells_in(poly, res / 2):
+                floors = beside(w, g.center(i, j))  # from either side
+                if any(_overlaps((z0 - f, z1 - f), (band[0] + 1e-9, band[1])) for f in floors):
+                    g.cells[j][i] = OCCUPIED
+                    g.owner[(i, j)] = f"wall:{w.id}"
+
+    drive_at = drive_floor(geom, res) if raised else floor_at
+
+    def cross(p: Pt, q: Pt) -> bool:
+        return abs(drive_at(p) - drive_at(q)) > robot.step + 1e-9
+
     if room.outdoor:
         for b in room.buildings:
             fill(b.poly, OCCUPIED, f"building:{b.id}", res / 2)
         for a in room.areas:
             if a.kind in WATER:
                 fill(a.poly, OCCUPIED, f"area:{a.id}")
+                g.kept.update(g.cells_in(a.poly, 0.0))
             elif a.top > robot.step:
-                _edges(g, a.poly, f"curb:{a.id}")
+                _edges(g, a.poly, f"curb:{a.id}", cross)
     else:  # raised floors: their edges block like curbs; stairs and railings are solid
         from agentic_sim_world_gen.scene import levels as lv
 
         for L in room.levels:
             if L.height > robot.step:
-                _edges(g, L.poly, f"level:{L.id}")
+                _edges(g, L.poly, f"level:{L.id}", cross)
         for s in room.stairs:
             fill(lv.footprint(lv.flight(room, s), s.width), OCCUPIED, f"stairs:{s.id}", res / 2)
         for r in lv.rails(room):
@@ -177,30 +310,47 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
     for u in _units(scene):
         if u.o.layout and u.o.layout.ceiling:
             continue
-        if _overlaps((u.z, u.top), band):
-            fill(u.poly, OCCUPIED, u.id, res / 2)
+        if not raised:
+            if _overlaps((u.z, u.top), band):
+                fill(u.poly, OCCUPIED, u.id, res / 2)
+            continue
+        for i, j in g.cells_in(u.poly, res / 2):  # the robot's band starts at the floor of that cell
+            floor = drive_at(g.center(i, j))
+            if _overlaps((u.z - floor, u.top - floor), (band[0] + 1e-9, band[1])):
+                g.cells[j][i] = OCCUPIED
+                g.owner[(i, j)] = u.id
     return g, warnings
 
 
-def _edges(g: Grid, poly: list[Pt], who: str) -> None:
-    """Mark the cells along a polygon's outline (a curb: the raised area itself is drivable)."""
+def _edges(g: Grid, poly: list[Pt], who: str, cross: Callable[[Pt, Pt], bool]) -> None:
+    """Mark the cells along a polygon's outline (a curb: the raised area itself is drivable) where the robot cannot
+    `cross` from one side to the other: not between two raised areas of the same height."""
     n = len(poly)
     for k in range(n):
         (ax, ay), (bx, by) = poly[k], poly[(k + 1) % n]
         steps = max(1, int(math.dist((ax, ay), (bx, by)) / (g.res / 2)))
+        d = math.dist((ax, ay), (bx, by)) or 1.0
+        off = min(g.res / 2, 0.01)  # just beside the line: a strip narrower than a cell has edges too
+        ox, oy = (ay - by) / d * off, (bx - ax) / d * off
         for s in range(steps + 1):
+            t = min(max(s / steps, 0.5 / steps), 1 - 0.5 / steps)  # at the corner itself the sides are not clear
+            x, y = ax + t * (bx - ax), ay + t * (by - ay)
+            if not cross((x + ox, y + oy), (x - ox, y - oy)):
+                continue
             t = s / steps
             c = g.cell((ax + t * (bx - ax), ay + t * (by - ay)))
             if c is not None and g.cells[c[1]][c[0]] != UNKNOWN:
                 g.cells[c[1]][c[0]] = OCCUPIED
                 g.owner[c] = who
+                g.kept.add(c)
 
 
 def with_occupancy(g: Grid, raw: dict[str, Any]) -> Grid:
     """The bbox grid's inside / outside with the occupancy of an Isaac Sim map (scripts/isaac/nav_map.py:
     {"min": [x, y], "res", "dims": [w, h], "occupied": [cell indices, row-major from min]}).
     Free cells the Isaac map calls occupied become occupied (owner from the bbox map if it had one there,
-    else "isaac"); occupied bbox cells the Isaac map calls free become free."""
+    else "isaac"); occupied bbox cells the Isaac map calls free become free, but for the
+    edges of raised floors and water (`kept`): no collider stands on either side of an edge."""
     mx, my = raw["min"][0], raw["min"][1]
     r = raw["res"]
     w, h = raw["dims"][0], raw["dims"][1]
@@ -215,6 +365,7 @@ def with_occupancy(g: Grid, raw: dict[str, Any]) -> Grid:
             if not (0 <= a < w and 0 <= b < h):
                 continue
             hit = (b * w + a) in occ
+            hit = hit or (i, j) in g.kept
             out.cells[j][i] = OCCUPIED if hit else FREE
             if hit:
                 out.owner[(i, j)] = g.owner.get((i, j), "isaac")

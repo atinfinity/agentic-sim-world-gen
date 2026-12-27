@@ -1,5 +1,6 @@
 # agentic-sim-world-gen: rviz2 config for a generated world package (TF, LaserScan, Map, Odometry; no RobotModel).
-# Token: SCAN_TOPIC, written between two at-signs (LaserScan topic from robot.json; TB3 on Isaac: /scan). Tokens are listed in
+# Token: SCAN_TOPIC, written between two at-signs (LaserScan topic from robot.json; TB3 on Isaac: /scan). CAMERA_DISPLAY
+# (its own line) becomes an Image display of the camera topic when robot.json has a camera, else nothing. Tokens are listed in
 # the header of nav2_params.jazzy.yaml. Only rviz_default_plugins are used (no nav2_rviz_plugins needed).
 # Display layout follows nav2_bringup/rviz/nav2_default_view.rviz (Apache-2.0, ros-navigation/navigation2).
 Panels:
@@ -183,6 +184,7 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /nav2_eval/goal
       Value: true
+@CAMERA_DISPLAY@
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48

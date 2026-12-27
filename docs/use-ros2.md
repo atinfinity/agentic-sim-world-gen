@@ -2,7 +2,7 @@
 
 プレビュー(試験的)
 
-できあがったシーンにロボット(TurtleBot3 Burger)を置き、ROS 2 Jazzy のパッケージ(launch・地図・Nav2 のパラメータ・rviz の設定)を書き出して、Isaac Sim の中で Nav2 で走らせる。
+できあがったシーンにロボット(TurtleBot3 Burger・Nova Carter・自分の URDF)を置き、ROS 2 Jazzy のパッケージ(launch・地図・Nav2 のパラメータ・rviz の設定)を書き出して、Isaac Sim の中で Nav2 で走らせる。
 ROS 2 側の MCP サーバーが、そのパッケージの起動、トピックの確認、シーンの場所を目的地にした Nav2 の評価を行う。
 
 必要なもの:
@@ -13,7 +13,7 @@ ROS 2 側の MCP サーバーが、そのパッケージの起動、トピック
 
 ## 1. ロボットとパッケージ
 
-ここまではファイルを書くだけで、Isaac Sim も ROS 2 も要らない。
+ここまではファイルを書くだけで、Isaac Sim も ROS 2 も要らない(URDF の変換だけは別。下を参照)。
 
 ```bash
 uv run agentic-sim-world-gen nav-map <scene>            # nav/map.pgm, map.yaml, places.json, robot.json
@@ -23,6 +23,9 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 
 - `nav-map`のロボットの半径は、シーンの用途に`robot_radius`があればそれ、無ければ 0.3 m(`--radius`で指定できる)。
 - `add-robot`はロボットを`scene.usda`の上の別レイヤーに書く(シーン本体は変えない)。置く場所は`nav/places.json`の最初の出発点。`--place NAME`か`--pose=x,y,yaw_deg`で変えられる。もう一度実行すると上書きする。
+- 置く前に位置を調べる。ロボットが壁・物・段差の縁・閉じた自動ドアに重なる位置や部屋の外は、何も書かずに断り、じゃまになっているものの id と、置ける場所の名前(`nav/places.json`から最大 5 個)を返す。大きいロボットは、入口のドアのすぐ内側にある最初の出発点では断られることが多い(同梱の例 22 個のうち、`nav-map --radius 0.66`で Nova Carter は 12 個)。そのときは返された名前を`--place`に渡す。物は箱として見るので、テーブルの下も断る。`--force`を付けると warning を出して置く(物理で押し出されることがある)。ロボットはその場所の床の高さに立つ(段差の上や歩道の上、敷居の上、`collider`が`box`のラグの上も)。
+- `--camera`で RGB-D カメラを足す(トピックは[下](#トピック))。
+- `--model nova_carter`で、TurtleBot3 Burger の代わりに Isaac Sim の Nova Carter を置く。地図は`nav-map --radius 0.66`で作る(そうでないと`add-robot`が warning を出す)。トピックは出るが、**Nav2 は調整も確認もしていない**。今のところ、旋回は指令より遅く、止まっている間も少しずつ動く。
 - `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。
 
 パッケージの中身:
@@ -38,6 +41,52 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 | `agentic_sim_world_gen.json` | パッケージの元になったシーン |
 
 同じことは`agentic-sim-world-gen-mcp`の MCP ツール`nav_map`・`add_robot`・`ros2_package`でもできる。
+
+### 自分のロボットを URDF から置く
+
+`--urdf`で、自分の差動二輪のロボットを置く。`--model`は無視し、URDF のロボット名がモデル名になる。**Nav2 で走れるかは確かめていない。**
+
+```bash
+uv run agentic-sim-world-gen add-robot <scene> --urdf my_robot.urdf --robot-spec my_robot.json --pose=1,2,0
+```
+
+URDF は Isaac Sim 6.1 が変換するので、初回は Isaac Sim の Python(`ISAACSIM_PYTHON`か`ISAACSIM_PATH`)が要る。結果は`$AGENTIC_SIM_WORLD_GEN_CACHE/urdf/`(既定は`~/.cache/agentic-sim-world-gen/urdf/`)に残り、URDF・メッシュ・車輪の関節が同じ間は使い回す。変換したものは`<scene>/ros/urdf/<robot>/`にコピーし、`robot.usda`から相対パスで参照する。
+
+`--robot-spec`は、URDF から分からないことを書いた JSON ファイル(MCP の`robot_spec`にはオブジェクトをそのまま渡してもよい)。
+
+```json
+{
+  "radius": 0.2,
+  "height": 0.3,
+  "lidar": {"rays": 360, "range_min": 0.1, "range_max": 10.0, "hz": 5},
+  "camera_mount": {"parent": "base_link", "xyz": [0.1, 0.0, 0.2]},
+  "frictionless": ["caster"],
+  "drive": {"left_joint": "left_wheel_joint", "right_joint": "right_wheel_joint"}
+}
+```
+
+| キー | 要るとき |
+|---|---|
+| `radius`、`height` | いつも [m] |
+| `lidar` | いつも。`rays`(整数)・`range_min`・`range_max`・`hz`。`intensity`は任意(既定 200) |
+| `drive` | 同じ親リンクの`continuous`関節がちょうど 2 本でないとき`left_joint`と`right_joint`。URDF から読めないとき`wheel_separation`と`wheel_radius`(半径は円柱の collision から読む) |
+| `frames` | URDF に`base_link`が無い、またはよくある名前(`base_scan`・`lidar`・`laser`など)のスキャン用リンクが無いとき、`base_link`と`base_scan`(リンク名) |
+| `camera_mount` | `--camera`を付けるとき。`parent`のリンクと、その上の`xyz` |
+| `frame_prims` | 任意。変換した USD の中で、フレームの prim の名前がリンク名と違うとき、`{"<frame>": "<prim>"}`(prim の名前、またはロボットのルートからの相対パス) |
+| `topics` | 任意。`scan`・`odom`・`cmd_vel`などのトピック名 |
+| `odom_hz` | 任意。`/odom`と`/tf`の頻度(既定 30) |
+| `frictionless` | キャスターなど、滑らせるリンク |
+| `packages` | `package://<name>/`のメッシュがあり、URDF より上に同じ名前のフォルダが無いとき、`{"<name>": "<folder>"}` |
+
+足りないもの、型・値の違うもの(`wheel_radius`が 0 など)、知らないキー(書き間違い)があると何も書かず、そのキーと、選ぶための関節とリンクの一覧を返す。
+
+駆動輪の`<axis>`は、2 本とも`base_link`のフレームで見て左(`0 1 0`)を向いている必要がある。右向きだと、前進の指令でその車輪が逆に回るので断る。
+
+置く位置と`/odom`・`/scan`の基準は`base_link`。ルートリンクが別(`base_footprint`など)で、`base_link`がそこからずれたり向きが違ったりしてもよい。傾いている`base_link`は断る。
+
+車輪の下端がルートリンクより低い URDF(`base_link`が車軸の高さにあるなど)は、その分だけ高く置くので、車輪は床の上から始まる。見るのは駆動輪だけで、駆動輪より低いキャスターは床に入って始まる。
+
+指令より小さくしか旋回しないときは、`wheel_separation`に車輪の外側の縁の間隔を書く。幅のある円柱は、関節の位置ではなく外側の縁で床に接する。
 
 ## 2. ビルドと起動
 
@@ -62,7 +111,7 @@ ROS 2 側にも`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`を付け、`ROS_DOMAIN_ID`は�
 
 初回はシェーダーのコンパイルがあり、トピックが出るまで数分かかる。
 
-トピック:
+### トピック
 
 | トピック | 内容 |
 |---|---|
@@ -71,6 +120,19 @@ ROS 2 側にも`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`を付け、`ROS_DOMAIN_ID`は�
 | `/tf_static` | `base_link`→`base_scan` |
 | `/scan` | 5 Hz、360 本、0.16〜8.0 m(LDS-02 相当)。コリジョンへのレイキャスト |
 | `/cmd_vel` | 入力(Twist)。次の指令が来るまで最後の指令を続ける |
+
+これは TurtleBot3 Burger の値。Nova Carter のスキャンは 10 Hz、0.05〜30 m、フレームは`front_2d_lidar`。URDF のロボットは spec の`lidar`の値になる。レイはロボットのヨーだけに従うので、本体が傾いても床をスキャンしない。
+
+`add-robot --camera`のときはさらに次が出る。
+
+| トピック | 内容 |
+|---|---|
+| `/camera/image_raw` | 5 Hz、`rgb8`、640x480、水平画角 69° |
+| `/camera/depth/image_raw` | 5 Hz、`32FC1`、光軸方向の距離 [m]、0.01〜50 m |
+| `/camera/camera_info`、`/camera/depth/camera_info` | 画像と同じ時刻。歪み無し |
+| `/tf_static` | `base_link`→`camera_link`→`camera_optical_frame`も足す |
+
+周期はシミュレーションの時刻で数える。画像の時刻は、写っている描画の時刻(既定の`--render-hz 30`では、最新の`/clock`の 1/15 秒前)。
 
 launch を使わずに Isaac Sim を動かすとき(例: Isaac はホスト、ROS 2 はコンテナ)は、同じ環境で`ros_run.py`を起動し、launch は`sim:=false`にする。
 
@@ -123,7 +185,7 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 |---|---|
 | `list_scenes`、`check_scene`、`nav_inputs` | シーンを探し、ファイルと format_version を確かめ、場所・ロボット・地図を返す |
 | `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ。`sim=true`では`isaac_python`が必須で、`scene.usda`がシーンより古いと`bringup_start`が warning を返す。動いているシーンをもう一度起動すると(`isaac_python`が無くても)`already_running`を返す。`bringup_stop`と、`bringup_stop`なしで終わった launch のあとの`bringup_start`は、その launch の残り(Isaac Sim・Nav2・rviz2)も止める |
-| `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`に publisher がいて、メッセージが届いたか |
+| `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`(カメラがあればそのトピックも)に publisher がいて、メッセージが届いたか |
 | `nav2_eval` | 動いている Nav2 にシーンの場所を順に目的地として渡し、`<scene>/nav2_eval/eval.json`に書く |
 
 ふつうは`bringup_start`(`sim=true`、`nav2=true`)→ ok になるまで`check_topics` → `nav2_eval`の順に呼ぶ。

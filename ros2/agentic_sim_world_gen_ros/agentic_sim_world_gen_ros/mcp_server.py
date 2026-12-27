@@ -116,8 +116,8 @@ def bringup_stop() -> dict[str, Any]:
 
 @mcp.tool()
 def check_topics(scene: str, timeout_s: float = 5.0) -> dict[str, Any]:
-    """Subscribe to the topics in <scene>/ros/robot.json (clock, tf, scan, odom) and report per topic
-    name, type, publishers and received (a message arrived within timeout_s). ok is true when all were
+    """Subscribe to the topics in <scene>/ros/robot.json (clock, tf, scan, odom; the camera's images and
+    camera infos when the robot has one) and report per topic name, type, publishers and received (a message arrived within timeout_s). ok is true when all were
     received; a topic with no publisher is received=false, not an error. Uses ROS_DOMAIN_ID of this server."""
     return topics.check(scene, timeout_s)
 

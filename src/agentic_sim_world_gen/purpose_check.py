@@ -18,15 +18,18 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+from agentic_sim_world_gen import nav
 from agentic_sim_world_gen.layout.array import placed_size
+from agentic_sim_world_gen.layout.room import RoomGeometry
 from agentic_sim_world_gen.scene.spec import ResolvedScene
 
 SWEEP_SLACK = 0.03  # [m] the swept box is this much narrower than the robot on each side
-SWEEP_Z = (0.05, 0.5)  # [m] the robot's body: above the floor's small stuff (nav map min_height) up to this
+SWEEP_Z = (0.05, 0.5)  # [m] the robot's body over the floor there: above the small stuff (nav map min_height) up to this
 GRASP_MAX_SIZE = 0.6  # [m] largest side of what an arm picks up
 GRASP_MASS_KG = (0.005, 15.0)
 SDG_VIEWS = 24  # data frames tested
@@ -51,13 +54,15 @@ def _goals(d: Path) -> dict[str, Any] | None:
         return None
 
 
-def _sweeps(goals: dict[str, Any]) -> list[dict[str, Any]]:
+def _sweeps(goals: dict[str, Any], floor: Callable[[tuple[float, float]], float]) -> list[dict[str, Any]]:
     out = []
     for g in goals.get("goals") or []:
         pts = g.get("path") or []
         for i, (a, b) in enumerate(pairwise(pts)):
             if math.dist(a, b) > 1e-6:
-                out.append({"goal": g["id"], "i": i, "a": a, "b": b})
+                n = max(1, math.ceil(math.dist(a, b) / 0.05))  # a raised strip may lie between the ends
+                top = max(floor((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) for k in range(n + 1))
+                out.append({"goal": g["id"], "i": i, "a": a, "b": b, "floor": round(top, 4)})
     return out
 
 
@@ -103,7 +108,7 @@ def probe(scene: ResolvedScene, d: Path, robot_radius: float | None = None) -> d
         # a hair narrower than the robot: the paths keep exactly r from the bounding boxes on 5 cm cells, so
         # a full-width box grazes the walls and door jambs it was planned along
         out["sweep"] = {"radius": round(max(r - SWEEP_SLACK, 0.01), 3), "z": list(SWEEP_Z),
-                        "segments": _sweeps(goals),
+                        "segments": _sweeps(goals, nav.drive_floor(RoomGeometry(scene.spec.room))),
                         "unswept": sorted(g["id"] for g in goals.get("goals") or [] if not g.get("path"))}
     if pu.name == "manipulation":
         out["grasp"] = _graspable(scene)

@@ -25,12 +25,20 @@ add_object (e.g. the fills of several shelves).
 
 Add a robot layer (ros/robot.usda, robot.json) for Isaac Sim + ROS 2; needs nav_map.
 
-Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun.
+Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun. A start in a wall,
+object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D camera topics.
+model: built-in turtlebot3_burger or nova_carter (Nova Carter: topics only, Nav2 not checked); ignored with urdf.
+urdf: path of your own URDF (Isaac Sim converts it once; model = its robot name). robot_spec: what the URDF
+cannot give (radius, height, lidar, camera_mount ...), a dict or a JSON file path.
 
 - `scene_dir`: str
 - `model`?: str
 - `place`?: str
 - `pose`?: [num,num,num]
+- `camera`?: bool
+- `force`?: bool
+- `urdf`?: str
+- `robot_spec`?: {}|str
 
 ## apply_mood
 
@@ -591,7 +599,7 @@ Tell the user what is out of reach and widen the way. robot_radius defaults to t
 
 A 2D navigation map for a robot in ROS / Nav2 map_server format (<scene>/nav/map.pgm + map.yaml, in the
 stage's XY = the map frame) and where a robot of that size can drive. Occupied: walls (doors cut out) and
-objects whose height range overlaps [min_height, robot_height] (by bounding box: under a desk is blocked);
+objects whose height range overlaps [min_height, robot_height] above the floor there (by bounding box: under a desk is blocked);
 outside the room is unknown. The robot (a circle of robot_radius) starts at the doors (or `start`, else the
 largest open area); returns how much of the floor it reaches, zones it cannot enter, floor objects it cannot
 get near and open pockets behind furniture, with a picture (dark green: where its center goes, light: what

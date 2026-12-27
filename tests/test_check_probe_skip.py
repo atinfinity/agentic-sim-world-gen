@@ -52,3 +52,18 @@ def test_probe_result_keeps_the_probe_failure():
 
 def test_probe_result_without_a_probe():
     assert core.probe_result(None, 240, BODY, BODY, lambda: {"sweep": []}) == {}
+
+
+def test_the_sweep_starts_at_the_floor_of_its_segment(monkeypatch):
+    import sys
+    import types
+
+    seen = []
+    query = types.SimpleNamespace(sweep_box_closest=lambda half, at, *a: seen.append(at) or {"hit": False})
+    monkeypatch.setitem(sys.modules, "carb", types.SimpleNamespace(Float3=lambda *v: v, Float4=lambda *v: v))
+    monkeypatch.setitem(sys.modules, "omni", types.ModuleType("omni"))
+    monkeypatch.setitem(sys.modules, "omni.physx", types.SimpleNamespace(get_physx_scene_query_interface=lambda: query))
+    way = {"goal": "g", "a": [1.0, 2.0], "b": [2.0, 2.0]}
+    out = core.probe(None, {"sweep": {"radius": 0.3, "z": [0.05, 0.45], "segments": [
+        {**way, "i": 0}, {**way, "i": 1, "floor": 0.3}]}}, {}, {})
+    assert [round(z, 6) for _, _, z in seen] == [0.25, 0.55] and len(out["sweep"]) == 2

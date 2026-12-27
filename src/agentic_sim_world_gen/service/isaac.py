@@ -12,6 +12,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,9 @@ SDG_SCRIPT = CHECK_SCRIPT.with_name("sdg.py")
 
 
 NAV_MAP_SCRIPT = CHECK_SCRIPT.with_name("nav_map.py")
+URDF_SCRIPT = CHECK_SCRIPT.with_name("import_urdf.py")
+# Part of the cache key of a converted URDF: the extension (Isaac Sim 6.1) and the importer settings import_urdf.py uses.
+URDF_IMPORTER = "isaacsim.asset.importer.urdf 3.11.10; fix_base=False merge_fixed_joints=False wheels=velocity"
 
 
 def isaac_python() -> Path | None:
@@ -50,6 +54,19 @@ def isaac_python() -> Path | None:
     return py if py.exists() else None
 
 
+_isaac_groups: set[int] = set()  # process groups of the Isaac Sim runs under way
+
+
+def stop_running() -> None:
+    """Kill the Isaac Sim runs under way (for a signal handler: the process is about to end)."""
+    isaac_worker.kill()
+    for pgid in list(_isaac_groups):
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
 def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subprocess.CompletedProcess | None, dict[str, Any]]:
     """Run a script of scripts/isaac with Isaac Sim's Python. Returns (process, error dict or {})."""
     py = isaac_python()
@@ -61,14 +78,23 @@ def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subproces
         }
     if (done := isaac_worker.run(py, script, args, timeout_s)) is not None:  # the Kit that stays up
         return done, {}
-    proc = subprocess.run(
-        [str(py), str(script), *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-        stdin=subprocess.DEVNULL,  # never block on the EULA prompt
-    )
-    return proc, {}
+    cmd = [str(py), str(script), *args]
+    # A process group of its own: python.sh starts Python as a child, which a kill of the shell alone would leave
+    # running (it holds its GPU memory and goes on writing its files).
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                          stdin=subprocess.DEVNULL) as p:  # DEVNULL: never block on the EULA prompt
+        _isaac_groups.add(p.pid)
+        try:
+            out, errors = p.communicate(timeout=timeout_s)
+        except BaseException:  # a timeout, or Ctrl-C, which does not reach the new group by itself
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            raise
+        finally:
+            _isaac_groups.discard(p.pid)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, errors), {}
 
 
 def _isaac_mode() -> dict[str, Any]:
@@ -91,6 +117,75 @@ def _isaac_failure(proc: subprocess.CompletedProcess) -> dict[str, Any]:
         lines = [x for x in out.strip().splitlines() if x.strip() and "Warning: in _ReportErrors" not in x]
         err["error"] = f"Isaac Sim exited with {proc.returncode}: {lines[-1][-300:] if lines else 'no output'}"
     return err
+
+
+def urdf_cache_root() -> Path:
+    return Path(os.environ.get("AGENTIC_SIM_WORLD_GEN_CACHE", "~/.cache/agentic-sim-world-gen")).expanduser() / "urdf"
+
+
+def urdf_cache_key(urdf: str | Path, uspec: Any, wheels: list[str], packages: dict[str, str]) -> str:
+    """sha256 of what the conversion depends on: URDF and mesh bytes (local and package:// ones), the wheel joints,
+    the package roots, the importer settings and import_urdf.py."""
+    from agentic_sim_world_gen.urdf_robot import hash_inputs
+
+    h = hashlib.sha256(hash_inputs(uspec, urdf).encode())
+    h.update(URDF_IMPORTER.encode())
+    h.update(URDF_SCRIPT.read_bytes() if URDF_SCRIPT.exists() else b"")
+    for w in wheels:
+        h.update(b"\0wheel:" + w.encode())
+    for name, root in sorted(packages.items()):
+        h.update(f"\0package:{name}".encode())
+        for m in sorted(uspec.meshes):
+            if m.startswith(f"package://{name}/"):
+                f = Path(root) / m[len(f"package://{name}/"):]
+                h.update(m.encode())
+                if f.is_file():
+                    h.update(f.read_bytes())
+    return h.hexdigest()
+
+
+def convert_urdf(urdf: str | Path, uspec: Any, wheels: list[str], packages: dict[str, str],
+                 timeout_s: int = 900) -> dict[str, Any]:
+    """Convert `urdf` to USD with import_urdf.py (Isaac Sim), or find it in AGENTIC_SIM_WORLD_GEN_CACHE/urdf/<key>/ (the same
+    URDF and meshes are not converted twice). Returns {"ok": True, "dir": <cache>/usd, "result": <import_urdf.py's
+    JSON>, "cached": bool} or {"ok": False, "error": ...}; nothing is left in the cache on a failure."""
+    from agentic_sim_world_gen import atomic
+
+    key = urdf_cache_key(urdf, uspec, wheels, packages)
+    final = urdf_cache_root() / key
+    done = final / "result.json"
+    if done.exists():
+        return {"ok": True, "dir": final / "usd", "result": json.loads(done.read_text()), "cached": True}
+    tmp = atomic.temp_for(final)
+    tmp.mkdir(parents=True)
+    try:
+        args = [str(Path(urdf).resolve()), "--usd-dir", str(tmp / "usd"), "--out", str(tmp / "result.json")]
+        for w in wheels:
+            args += ["--wheel-joint", w]
+        for name, root in packages.items():
+            args += ["--package", f"{name}={root}"]
+        try:
+            proc, err = _run_isaac(URDF_SCRIPT, args, timeout_s)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"URDF conversion failed: Isaac Sim took more than {timeout_s} s"}
+        if err:
+            return err
+        assert proc is not None
+        res_file = tmp / "result.json"
+        result = json.loads(res_file.read_text()) if res_file.exists() else None
+        if proc.returncode != 0 or not result or not result.get("ok"):
+            if result and result.get("error"):
+                return {"ok": False, "error": f"URDF conversion failed: {result['error']}",
+                        "stderr_tail": (proc.stdout + proc.stderr)[-3000:]}
+            return {"ok": False, **_isaac_failure(proc)}
+        try:
+            os.rename(tmp, final)
+        except OSError:  # another process converted the same URDF meanwhile: use its copy
+            if not done.exists():
+                raise
+        return {"ok": True, "dir": final / "usd", "result": result, "cached": False}
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 LIVE_DEFAULT = "127.0.0.1:8226"
@@ -1035,6 +1130,13 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
     if start is not None and not any(x.get("at") for x in rep["starts"]):
         warnings.append(f"start {list(start)} is not a spot where the robot fits (within 1 m); nothing is reachable")
     if isaac:
+        from agentic_sim_world_gen.layout.room import RoomGeometry
+
+        top = max((h for h, _ in nav._raised(RoomGeometry(s.spec.room))), default=0.0)
+        if top > robot.min_height:
+            warnings.append(f"the Isaac Sim map is cut at one height above z = 0, so floors higher than {robot.min_height} m "
+                            f"(here up to {top:g} m) are occupied in it; use the bbox map there")
+            result["warnings"] = warnings
         usd = d / "scene.usda"
         if not usd.exists():
             return {**result, "ok": False, "error": f"{usd} not found; run compose_scene first (the bbox map is written)"}

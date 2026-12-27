@@ -228,13 +228,17 @@ agentic-sim-world-gen nav-map scene [--radius RADIUS] [--height HEIGHT] [--min-h
 a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)
 
 ```
-agentic-sim-world-gen add-robot scene [--model MODEL] [--place PLACE] [--pose X,Y,YAW_DEG] [--json]
+agentic-sim-world-gen add-robot scene [--model MODEL] [--urdf URDF] [--robot-spec ROBOT_SPEC] [--place PLACE] [--pose X,Y,YAW_DEG] [--camera] [--force] [--json]
 ```
 
 - `scene` — scene directory
-- `--model MODEL` — robot model (default turtlebot3_burger) (default: `turtlebot3_burger`)
+- `--model MODEL` — built-in robot: turtlebot3_burger or nova_carter (default turtlebot3_burger); ignored with --urdf (default: `turtlebot3_burger`)
+- `--urdf URDF` — your own robot as a URDF file (converted once by Isaac Sim; the model is its robot name)
+- `--robot-spec ROBOT_SPEC` — JSON file with what the URDF cannot give (radius, height, lidar, camera_mount ...)
 - `--place PLACE` — name in nav/places.json (default: the first start)
 - `--pose X,Y,YAW_DEG` — x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative
+- `--camera` — add an RGB-D camera (640x480, 5 Hz, /camera/image_raw, /camera/depth/image_raw)
+- `--force` — put it there even if it overlaps a wall, an object or a door
 - `--json` — print the whole result
 
 ## agentic-sim-world-gen ros2-pkg

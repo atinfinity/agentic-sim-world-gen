@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -224,11 +225,16 @@ def _pose_arg(text: str) -> tuple[float, float, float]:
 
 
 def cmd_add_robot(a: argparse.Namespace) -> int:
-    r = service.add_robot(a.scene, a.model, a.place, a.pose)
+    r = service.add_robot(a.scene, a.model, a.place, a.pose, camera=a.camera, force=a.force,
+                          urdf=a.urdf, robot_spec=a.robot_spec)
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
     else:
         print(r.get("summary") or r.get("error"))
+        if not r["ok"] and r.get("joints"):  # what the robot spec can name
+            print("  joints: " + ", ".join(f"{n} ({j['type']})" for n, j in r["joints"].items()))
+        if not r["ok"] and r.get("links"):
+            print("  links: " + ", ".join(r["links"]))
         for w in r.get("warnings", []):
             print("!", w)
         for k, v in (r.get("files") or {}).items():
@@ -558,11 +564,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     ar = sub.add_parser("add-robot", help="a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)")
     ar.add_argument("scene", help="scene directory")
-    ar.add_argument("--model", default="turtlebot3_burger", help="robot model (default turtlebot3_burger)")
+    ar.add_argument("--model", default="turtlebot3_burger", help="built-in robot: turtlebot3_burger or nova_carter (default turtlebot3_burger); ignored with --urdf")
+    ar.add_argument("--urdf", help="your own robot as a URDF file (converted once by Isaac Sim; the model is its robot name)")
+    ar.add_argument("--robot-spec", dest="robot_spec", help="JSON file with what the URDF cannot give (radius, height, lidar, camera_mount ...)")
     arg = ar.add_mutually_exclusive_group()
     arg.add_argument("--place", help="name in nav/places.json (default: the first start)")
     arg.add_argument("--pose", type=_pose_arg, metavar="X,Y,YAW_DEG",
                      help="x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative")
+    ar.add_argument("--camera", action="store_true",
+                    help="add an RGB-D camera (640x480, 5 Hz, /camera/image_raw, /camera/depth/image_raw)")
+    ar.add_argument("--force", action="store_true", help="put it there even if it overlaps a wall, an object or a door")
     ar.add_argument("--json", action="store_true", help="print the whole result")
     ar.set_defaults(fn=cmd_add_robot)
 
@@ -649,7 +660,17 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def _exit_on_signals() -> None:
+    """A closed terminal or a kill ends this process by SystemExit, so that a running Isaac Sim, which has a process
+    group of its own (service.isaac._run_isaac), is stopped too. A signal set to be ignored (nohup) stays ignored."""
+    for s in (signal.SIGHUP, signal.SIGTERM):
+        if signal.getsignal(s) == signal.SIG_DFL:
+            signal.signal(s, lambda n, _: sys.exit(128 + n))
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:  # the command itself, not a call from Python
+        _exit_on_signals()
     a = build_parser().parse_args(argv)
     return a.fn(a)
 

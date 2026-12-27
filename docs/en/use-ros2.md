@@ -2,7 +2,7 @@
 
 Preview (experimental)
 
-Put a robot (TurtleBot3 Burger) into a finished scene, write a ROS 2 Jazzy package for it (launch, map, Nav2
+Put a robot (TurtleBot3 Burger, Nova Carter or your own URDF) into a finished scene, write a ROS 2 Jazzy package for it (launch, map, Nav2
 parameters, rviz config) and drive it in Isaac Sim with Nav2. A second MCP server on the ROS 2 side starts the
 package, checks its topics and sends the scene's places to Nav2 as goals.
 
@@ -14,7 +14,7 @@ What you need:
 
 ## 1. Robot and package
 
-These steps only write files; Isaac Sim and ROS 2 are not needed.
+These steps only write files; Isaac Sim and ROS 2 are not needed (except to convert a URDF, see below).
 
 ```bash
 uv run agentic-sim-world-gen nav-map <scene>            # nav/map.pgm, map.yaml, places.json, robot.json
@@ -26,6 +26,17 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 - `add-robot` writes the robot as a separate layer over `scene.usda` (the scene itself is not changed). It starts
   at the first start place in `nav/places.json`; `--place NAME` or `--pose=x,y,yaw_deg` picks another. Running
   it again overwrites the layer.
+- The start is checked first: a pose where the robot would overlap a wall, an object, a curb or a closed automatic
+  door, or outside the room, is refused with the ids of what is in the way and nothing is written. Objects count as
+  boxes, so the space under a table is refused too. The answer also names up to 5 places of `nav/places.json` where the
+  robot fits: a large robot is often refused at the first start place, just inside the entrance (Nova Carter in 12 of the
+  22 bundled examples, with `nav-map --radius 0.66`). Pass one of the names to `--place`. `--force` puts the robot there anyway, with a warning (physics may push it out).
+  The robot stands on the floor of that place (a raised floor, a sidewalk, a doorway's sill or a rug with
+  `collider` = `box` included).
+- `--camera` adds an RGB-D camera (topics [below](#topics)).
+- `--model nova_carter` puts Isaac Sim's Nova Carter there instead of the TurtleBot3 Burger. Make the map for it with
+  `nav-map --radius 0.66` (`add-robot` warns otherwise). Its topics work, but **Nav2 is not tuned or checked for it**.
+  For now it turns more slowly than commanded and creeps slightly when idle.
 - `ros2-pkg` writes `<scene>/ros2_pkg/<name>/` (replaced whole on every run). `--name` defaults to the scene
   folder's name, made a valid ROS 2 package name. `--maintainer "Name <email>"` sets `package.xml`'s maintainer
   (the default is a placeholder). It warns when `nav/` or `scene.usda` was made from an earlier version of the
@@ -45,6 +56,61 @@ The package:
 | `agentic_sim_world_gen.json` | where the package was made from |
 
 The same steps are MCP tools of `agentic-sim-world-gen-mcp`: `nav_map`, `add_robot`, `ros2_package`.
+
+### Your own robot from a URDF
+
+`--urdf` puts a differential-drive robot of your own there; `--model` is then ignored and the model is the URDF's
+robot name. **Nav2 is not checked for it.**
+
+```bash
+uv run agentic-sim-world-gen add-robot <scene> --urdf my_robot.urdf --robot-spec my_robot.json --pose=1,2,0
+```
+
+Isaac Sim 6.1 converts the URDF, so the first run needs its Python (`ISAACSIM_PYTHON` or `ISAACSIM_PATH`). The
+result is kept in `$AGENTIC_SIM_WORLD_GEN_CACHE/urdf/` (default `~/.cache/agentic-sim-world-gen/urdf/`) and used
+again while the URDF, its meshes and the wheel joints stay the same. It is copied to `<scene>/ros/urdf/<robot>/`, and `robot.usda`
+refers to it by a relative path.
+
+`--robot-spec` is a JSON file with what the URDF cannot give (over MCP, `robot_spec` also takes the object itself):
+
+```json
+{
+  "radius": 0.2,
+  "height": 0.3,
+  "lidar": {"rays": 360, "range_min": 0.1, "range_max": 10.0, "hz": 5},
+  "camera_mount": {"parent": "base_link", "xyz": [0.1, 0.0, 0.2]},
+  "frictionless": ["caster"],
+  "drive": {"left_joint": "left_wheel_joint", "right_joint": "right_wheel_joint"}
+}
+```
+
+| Key | When it is needed |
+|---|---|
+| `radius`, `height` | always [m] |
+| `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz`; optional `intensity` (default 200) |
+| `drive` | `left_joint` and `right_joint` when the URDF does not have exactly two `continuous` joints on one parent link; `wheel_separation` and `wheel_radius` when they cannot be read (the radius comes from a cylinder collision) |
+| `frames` | `base_link` and `base_scan` (link names) when the URDF has no `base_link` or no scan link with a usual name (`base_scan`, `lidar`, `laser` ...) |
+| `camera_mount` | with `--camera`: the `parent` link and `xyz` on it |
+| `frame_prims` | optional: `{"<frame>": "<prim>"}` when a frame's prim in the converted USD has another name than its link (the prim's name, or its path from the robot's root) |
+| `topics` | optional: names for `scan`, `odom`, `cmd_vel` and the other topics |
+| `odom_hz` | optional: rate of `/odom` and `/tf` (default 30) |
+| `frictionless` | links that slide, such as casters |
+| `packages` | `{"<name>": "<folder>"}` for `package://<name>/` meshes when no folder above the URDF has that name |
+
+When something is missing, has a wrong type or value (such as a `wheel_radius` of 0) or is a key it does not know (a typo), nothing is written, and the answer
+names those keys and lists the joints and links to choose from.
+
+The `<axis>` of both drive wheels must point left (`0 1 0`) as seen in the frame of `base_link`. With an axis to the
+right that wheel would turn backward on a forward command, so the URDF is refused.
+
+The pose, `/odom` and `/scan` are those of `base_link`. It may be away from the root link (such as `base_footprint`) or
+turned against it. A tilted `base_link` is refused.
+
+A URDF whose wheels reach below its root link (such as a `base_link` at axle height) is put higher by that much, so its
+wheels start above the floor. Only the drive wheels count: a caster that reaches lower than them starts in the floor.
+
+If the robot turns less than commanded, set `wheel_separation` to the distance between the outer edges of the wheels: a wide
+cylinder touches the floor there, not at the joint.
 
 ## 2. Build and launch
 
@@ -71,7 +137,7 @@ ROS 2 side too, and pick a `ROS_DOMAIN_ID` no other ROS 2 on the network uses.
 
 The first start compiles shaders and takes several minutes before the topics appear.
 
-Topics:
+### Topics
 
 | Topic | What |
 |---|---|
@@ -80,6 +146,22 @@ Topics:
 | `/tf_static` | `base_link` to `base_scan` |
 | `/scan` | 5 Hz, 360 rays, 0.16 to 8.0 m (like the LDS-02). Raycasts against the colliders |
 | `/cmd_vel` | input (Twist). The last command is kept until a new one arrives |
+
+These are the values of the TurtleBot3 Burger. Nova Carter scans at 10 Hz, 0.05 to 30 m, in the frame
+`front_2d_lidar`; a URDF robot uses the `lidar` of its spec. The rays follow only the yaw of the robot, so a tilted body does not
+scan the floor.
+
+With `add-robot --camera` also:
+
+| Topic | What |
+|---|---|
+| `/camera/image_raw` | 5 Hz, `rgb8`, 640x480, 69° wide |
+| `/camera/depth/image_raw` | 5 Hz, `32FC1`, distance along the optical axis [m], from 0.01 to 50 m |
+| `/camera/camera_info`, `/camera/depth/camera_info` | with the images' stamps, no distortion |
+| `/tf_static` | also `base_link` to `camera_link` to `camera_optical_frame` |
+
+The rates are in simulation time. An image carries the time of the render it shows, 1/15 s before the latest `/clock` at the
+default `--render-hz 30`.
 
 To run Isaac Sim without the launch file (for example on the host while ROS 2 runs in a container), start
 `ros_run.py` with the same environment and launch with `sim:=false`:
@@ -137,7 +219,7 @@ Register it in your MCP client's config; replace `<repo>`, `<venv>` and `<scenes
 |---|---|
 | `list_scenes`, `check_scene`, `nav_inputs` | find scenes, check their files and format versions, return the places, the robot and the map |
 | `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time. `sim=true` needs `isaac_python`, and `bringup_start` warns when `scene.usda` is older than the scene. Starting the running scene again returns `already_running` (with or without `isaac_python`). `bringup_stop`, and `bringup_start` after a launch that ended without `bringup_stop`, also stop what is left of that launch (Isaac Sim, Nav2, rviz2) |
-| `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` have a publisher and a message arrived |
+| `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` (and the camera's topics, if the robot has one) have a publisher and a message arrived |
 | `nav2_eval` | send the scene's places to the running Nav2 as goals, one by one, and write `<scene>/nav2_eval/eval.json` |
 
 The usual order is `bringup_start` (`sim=true`, `nav2=true`), `check_topics` until it is ok, then `nav2_eval`.

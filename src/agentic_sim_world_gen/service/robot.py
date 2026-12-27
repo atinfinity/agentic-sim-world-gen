@@ -3,28 +3,247 @@ scene.usda is only read. The layer itself is written by agentic_sim_world_gen.us
 
 from __future__ import annotations
 
+import itertools
 import json
+import math
+import os
+import re
+import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from agentic_sim_world_gen import atomic
 from agentic_sim_world_gen import service as core
 
 ROS_DIR = "ros"
 FORMAT_VERSION = 1
-FLOOR_CLEARANCE = 0.01  # [m] above the floor (z = 0); the robot settles by itself when the physics runs
+MAX_FITS = 5  # places named in the error when the robot does not fit where it was to be put
+FLOOR_CLEARANCE = 0.01  # [m] above the ground when the scene definition is not there to say how high it is
+
+
+URDF_DIR = "urdf"  # ros/urdf/<name>/: the converted USD of a user's URDF, referenced from robot.usda by a relative path
+NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+
+
+def _load_robot_spec(robot_spec: dict[str, Any] | str | Path | None) -> dict[str, Any]:
+    if robot_spec is None:
+        return {}
+    if isinstance(robot_spec, dict):
+        return dict(robot_spec)
+    try:
+        data = json.loads(Path(robot_spec).expanduser().read_text())
+    except (OSError, ValueError) as e:
+        raise ValueError(f"cannot read robot spec {robot_spec}: {e}") from e
+    if not isinstance(data, dict):
+        raise ValueError(f"robot spec {robot_spec} is not a JSON object")  # noqa: TRY004
+    return data
+
+
+def _package_roots(urdf: Path, names: list[str], given: dict[str, str]) -> tuple[dict[str, str], list[str]]:
+    """package:// roots: the spec's "packages" {name: path}, else the folder of that name above the URDF."""
+    roots: dict[str, str] = {}
+    lost: list[str] = []
+    for n in names:
+        if n in given:
+            roots[n] = str(Path(given[n]).expanduser().resolve())
+        elif (hit := next((p for p in urdf.resolve().parents if p.name == n), None)) is not None:
+            roots[n] = str(hit)
+        else:
+            lost.append(n)
+    return roots, lost
+
+
+def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
+    """Open the converted USD (pxr) and check it against the row: the wheel joints, an articulation root and the
+    frame links must be there. Returns {"ok": False, "error"} or {"ok": True, "frame_prims", "frictionless",
+    "camera_parent"}: prim paths relative to the robot root (the asset's default prim)."""
+    from pxr import Sdf, Usd, UsdPhysics
+
+    stage = Usd.Stage.Open(str(usd))
+    default = stage.GetDefaultPrim() if stage else None
+    if not default:
+        return {"ok": False, "error": f"{usd.name} has no default prim; the URDF conversion is not usable"}
+    base = default.GetPath()
+    joints: dict[str, str] = {}
+    prims: dict[str, str] = {}  # name -> path of the first prim of that name (a link: a rigid body)
+    roots: list[str] = []
+    for prim in Usd.PrimRange(default, Usd.TraverseInstanceProxies()):
+        path = str(prim.GetPath())
+        if prim.HasAPI(UsdPhysics.ArticulationRootAPI):
+            roots.append(path)
+        if prim.IsA(UsdPhysics.Joint):
+            joints.setdefault(prim.GetName(), path)
+        elif prim.HasAPI(UsdPhysics.RigidBodyAPI):  # a link, as in import_urdf.py
+            prims.setdefault(prim.GetName(), path)
+
+    def rel(path: str) -> str:
+        return str(Sdf.Path(path).MakeRelativePath(base))
+
+    def collisions(link_path: str) -> list[str]:
+        """Every collision shape of the link, not those of the links below it."""
+        found = []
+        it = iter(Usd.PrimRange(stage.GetPrimAtPath(link_path), Usd.TraverseInstanceProxies()))
+        for p in it:
+            if str(p.GetPath()) != link_path and p.HasAPI(UsdPhysics.RigidBodyAPI):
+                it.PruneChildren()
+            elif p.HasAPI(UsdPhysics.CollisionAPI):
+                found.append(str(p.GetPath()))
+        return found
+
+    drive = row["drive"]
+    bad = [f"joint {drive[k]!r} (drive.{k}) is not in the converted USD (joints: {', '.join(joints) or 'none'})"
+           for k in ("left_joint", "right_joint") if drive[k] not in joints]
+    if not roots:
+        bad.append("the converted USD has no ArticulationRoot")
+    frame_prims: dict[str, str] = {}
+    links = dict(prims)
+    for name, given in (row.get("frame_prims") or {}).items():  # the link's prim has another name: a path or a name
+        prim = stage.GetPrimAtPath(base.AppendPath(given)) if Sdf.Path.IsValidPathString(given) and given[0] not in "/." else None
+        if prim:
+            prims[name] = str(prim.GetPath())
+        elif given in links:
+            prims[name] = links[given]
+        else:
+            prims.pop(name, None)
+            bad.append(f"frame_prims.{name} {given!r} is not a prim of the converted USD")
+    for k in ("base_link", "base_scan"):
+        name = row["frames"][k]
+        if name in (row.get("frame_prims") or {}) and name not in prims:
+            continue  # told above
+        if name not in prims:
+            bad.append(f"frames.{k} {name!r} is not a prim of the converted USD")
+        else:
+            frame_prims[name] = rel(prims[name])
+    rels: list[str] = []
+    for link in row.get("frictionless", []):
+        if link not in prims:
+            bad.append(f"frictionless link {link!r} is not a prim of the converted USD")
+        elif not (shapes := collisions(prims[link])):
+            bad.append(f"frictionless link {link!r} has no collision shape of its own")
+        else:
+            rels += [rel(p) for p in shapes]
+    cam_parent = None
+    if row.get("camera_mount"):
+        parent = row["camera_mount"]["parent"]
+        if parent not in prims:
+            bad.append(f"camera_mount.parent {parent!r} is not a prim of the converted USD")
+        else:
+            cam_parent = rel(prims[parent])
+    if bad:
+        return {"ok": False, "error": "; ".join(bad)}
+    return {"ok": True, "frame_prims": frame_prims, "frictionless": rels, "camera_parent": cam_parent}
+
+
+def _prepare_urdf(urdf: str | Path, robot_spec: dict[str, Any] | str | Path | None, camera: bool) -> dict[str, Any]:
+    """Everything about a user's URDF that needs no Isaac Sim: the ROBOTS row, or {"ok": False, "error", ...}."""
+    from agentic_sim_world_gen import urdf_robot
+    from agentic_sim_world_gen.usd import robot as _robot
+
+    urdf = Path(urdf).expanduser()
+    try:
+        user = _load_robot_spec(robot_spec)
+        given = user.pop("packages", None) or {}
+        if not isinstance(given, dict) or not all(isinstance(v, str) and v for v in given.values()):
+            return {"ok": False, "error": "robot_spec packages must be an object {name: folder path}",
+                    "missing": ["packages"]}
+        uspec = urdf_robot.urdf_spec(urdf, user)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    if uspec.name in _robot.ROBOTS or not NAME_OK.match(uspec.name):
+        return {"ok": False, "error": f"the URDF's robot name {uspec.name!r} "
+                + ("is a built-in model; rename <robot name=...>" if uspec.name in _robot.ROBOTS
+                   else "must be letters, digits, '_', '.', '-' (it names a folder)")}
+    if uspec.row is None:
+        return {"ok": False, "error": "the URDF or robot_spec is not complete: " + "; ".join(uspec.missing),
+                "missing": uspec.missing, "joints": uspec.joints, "links": uspec.links}
+    row = uspec.row
+    if camera and not row.get("camera_mount"):
+        return {"ok": False, "error": "camera=true needs camera_mount {parent: <link>, xyz: [x, y, z]} in robot_spec",
+                "missing": ["camera_mount"], "links": uspec.links}
+    roots, lost = _package_roots(urdf, uspec.packages, given)
+    if lost:
+        return {"ok": False, "error": f"package:// roots not found for: {', '.join(lost)}; give robot_spec "
+                                      '"packages": {"<name>": "<folder>"}', "missing": [f"packages.{n}" for n in lost]}
+    gone = [f for f in uspec.inputs if not Path(f).is_file()]
+    for m in uspec.meshes:
+        for n, root in roots.items():
+            if m.startswith(f"package://{n}/") and not (Path(root) / m[len(f"package://{n}/"):]).is_file():
+                gone.append(str(Path(root) / m[len(f"package://{n}/"):]))
+    if gone:
+        return {"ok": False, "error": "mesh files of the URDF not found: " + ", ".join(gone), "missing_files": gone}
+    return {"ok": True, "uspec": uspec, "row": row, "packages": roots, "urdf": urdf}
+
+
+def _checker(scene: Any, spec: dict[str, Any]) -> Callable[[float, float], dict[str, Any]]:
+    """check_place of this robot at (x, y), with the grid made once."""
+    from agentic_sim_world_gen.robot_place import check_place, place_grid
+
+    r, h = float(spec["radius"]), spec.get("height")
+    grid = place_grid(scene, r, h)
+    return lambda x, y: check_place(scene, r, x, y, h, grid)
+
+
+def _fits(nav: Path, check: Callable[[float, float], dict[str, Any]]) -> list[str]:
+    """The first places of nav/places.json the robot can be put at, the open floor before the others."""
+    try:
+        places = json.loads((nav / "places.json").read_text())["places"]
+        free = (p["name"] for p in sorted(places, key=lambda p: p["name"] != "room") if not check(*_at(p)[:2])["blocked_by"])
+        return list(itertools.islice(free, MAX_FITS))
+    except (OSError, ValueError, KeyError, TypeError):  # only a hint: no map, or a broken one
+        return []
+
+
+def _map_small(nav: Path, model: str, spec: dict[str, Any]) -> list[str]:
+    """The warning that nav/ was made for a smaller robot than this one, if it was."""
+    rf = nav / "robot.json"
+    nav_r = json.loads(rf.read_text()).get("radius") if rf.exists() else None
+    if nav_r is None or spec["radius"] <= nav_r:
+        return []
+    return [f"{model} has radius {spec['radius']} m, larger than the {nav_r} m nav/ was made for; "
+            "run nav_map with a larger robot_radius"]
+
+
+def _at(p: dict[str, Any]) -> tuple[float, float, float]:
+    return float(p["x"]), float(p["y"]), float(p["yaw_deg"])
+
+
+def _root_pose(base: tuple[float, float, float] | None, x: float, y: float, yaw: float) -> tuple[float, float, float]:
+    """Where the root link goes so that base_link, at `base` (x, y [m], yaw [rad]) in it, is at (x, y, yaw [deg])."""
+    if not base or not any(base):
+        return x, y, yaw
+    a = math.radians(yaw) - base[2]
+    return (x - math.cos(a) * base[0] + math.sin(a) * base[1], y - math.sin(a) * base[0] - math.cos(a) * base[1],
+            math.degrees(a))
 
 
 def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: str | None = None,
-              pose: tuple[float, float, float] | None = None) -> dict[str, Any]:
+              pose: tuple[float, float, float] | None = None, camera: bool = False,
+              force: bool = False, urdf: str | Path | None = None,
+              robot_spec: dict[str, Any] | str | Path | None = None) -> dict[str, Any]:
     """Put `model` into the scene as a separate layer (ros/robot.usda, ros/robot.json). The pose is `pose`
     (x, y, yaw_deg), else the nav/places.json place `place`, else the first place of kind "start" (run nav_map first).
-    Running it again overwrites both files."""
+    It stands on the ground there (raised floors, sidewalks; a URDF with its drive wheels on it); a pose where it
+    would overlap a wall, an object, a curb or a closed automatic door is refused (nothing written) unless `force`.
+    `camera` adds an RGB-D camera (agentic_sim_world_gen.usd.robot.CAMERA). Running it again overwrites both files.
+    `urdf` puts the user's URDF there instead of `model` (which is then ignored; the model is the URDF's robot name):
+    Isaac Sim converts it once (cached in AGENTIC_SIM_WORLD_GEN_CACHE/urdf/), the result is copied to ros/urdf/<name>/ and
+    robot.usda refers to it by a relative path. `robot_spec` (a dict or a JSON file) gives what the URDF cannot: a
+    partial ROBOTS row (radius, height, lidar, camera_mount, drive ...; "packages" {name: folder} for package://)."""
     from agentic_sim_world_gen.usd import robot as _robot  # needs pxr; imported here so the CLI starts without it
 
     if pose is not None and place is not None:
         return {"ok": False, "error": "give either a pose or a place, not both"}
     d = core._resolved_path(scene_dir).parent
-    if model not in _robot.ROBOTS:
+    prep: dict[str, Any] | None = None
+    if robot_spec is not None and urdf is None:
+        return {"ok": False, "error": "robot_spec goes with a urdf"}
+    if urdf is not None:
+        prep = _prepare_urdf(urdf, robot_spec, camera)
+        if not prep["ok"]:
+            return prep
+        model = prep["uspec"].name
+    elif model not in _robot.ROBOTS:
         return {"ok": False, "error": f"unknown model {model!r}; one of: {', '.join(_robot.ROBOTS)}"}
     usd = d / "scene.usda"
     if not usd.exists():
@@ -48,25 +267,98 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
             return {"ok": False, "error": "no start place in nav/places.json; run nav_map again or give a pose"}
     if pose is not None:
         x, y, yaw = (float(v) for v in pose)
+        if not all(math.isfinite(v) for v in (x, y, yaw)):
+            return {"ok": False, "error": f"the pose must be three finite numbers, got ({x}, {y}, {yaw})"}
     else:
         assert row is not None
-        x, y, yaw = float(row["x"]), float(row["y"]), float(row["yaw_deg"])
-    spec = _robot.ROBOTS[model]
-    out = d / ROS_DIR / "robot.usda"
-    _robot.write_layer(usd, out, model, x, y, yaw, FLOOR_CLEARANCE)
+        x, y, yaw = _at(row)
+    spec = prep["row"] if prep else _robot.ROBOTS[model]
     warnings: list[str] = []
-    rf = nav / "robot.json"
-    if rf.exists():
-        nav_r = json.loads(rf.read_text()).get("radius")
-        if nav_r is not None and spec["radius"] > nav_r:
-            warnings.append(f"{model} has radius {spec['radius']} m, larger than the {nav_r} m nav/ was made for; "
-                            "run nav_map with a larger robot_radius")
+    # a URDF's root link may be above the ground (at the axle): higher by what its wheels reach below it
+    lift = max(0.0, -prep["uspec"].wheel_bottom) if prep else 0.0
+    z = round(FLOOR_CLEARANCE + lift, 4)
+    try:
+        scene = core.load(d)
+    except (FileNotFoundError, ValueError) as e:
+        scene = None
+        warnings.append(f"the position is not checked (no usable scene definition: {e}); put at z = {z} m")
+    if scene is not None:
+        check = _checker(scene, spec)
+        chk = check(x, y)
+        z = round(chk["z"] + lift, 4)
+        if chk["blocked_by"]:
+            what = ", ".join(chk["blocked_by"])
+            if not force:
+                fits = _fits(nav, check)
+                return {"ok": False, "error": f"{model} (radius {spec['radius']} m) at ({x:.2f}, {y:.2f}) would overlap "
+                                              f"{what}; give another pose or place"
+                                              + (f" (it fits at: {', '.join(fits)})" if fits else "")
+                                              + ", or force=true to put it there anyway",
+                        "blocked_by": chk["blocked_by"], "fits_at": fits, "warnings": [*warnings, *_map_small(nav, model, spec)]}
+            warnings.append(f"put at ({x:.2f}, {y:.2f}) although it overlaps {what} (force); it may be pushed away "
+                            "or get stuck when the physics starts")
+    out = d / ROS_DIR / "robot.usda"
+    cached = None
+    if prep:  # convert (or find) the URDF's USD and check it before anything is written into the scene
+        from agentic_sim_world_gen.service import isaac as _isaac
+
+        uspec = prep["uspec"]
+        wheels = [spec["drive"]["left_joint"], spec["drive"]["right_joint"]]
+        conv = _isaac.convert_urdf(prep["urdf"], uspec, wheels, prep["packages"])
+        if not conv["ok"]:
+            return conv
+        cached = conv["cached"]
+        src = Path(conv["dir"])
+        usd_rel = conv["result"]["usd"]
+        found = _inspect_urdf_usd(src / usd_rel, spec)
+        if not found["ok"]:
+            return {"ok": False, "error": f"the converted URDF does not match robot_spec: {found['error']}",
+                    "joints": uspec.joints, "links": uspec.links}
+        dest = d / ROS_DIR / URDF_DIR / model
+        tmp = atomic.temp_for(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(src, tmp)  # installed below, after the layer is written
+        spec = {**spec, "variants": {}, "frictionless": found["frictionless"]}
+        if found["camera_parent"] is not None:
+            spec["camera_mount"] = {**spec["camera_mount"], "parent": found["camera_parent"]}
+        if found["frame_prims"]:
+            spec["frame_prims"] = {**spec.get("frame_prims", {}), **found["frame_prims"]}
+        ref = f"{URDF_DIR}/{model}/{usd_rel}"
+    else:
+        ref = _robot.asset_ref(spec)
+    try:
+        _robot.write_layer(usd, out, spec, ref, *_root_pose(prep["uspec"].base_in_root if prep else None, x, y, yaw), z,
+                           camera=camera)
+        if prep:
+            old = atomic.temp_for(dest)
+            had = dest.exists()
+            if had:
+                os.rename(dest, old)
+            try:
+                os.rename(tmp, dest)
+            except OSError:
+                if had:
+                    os.rename(old, dest)
+                raise
+            shutil.rmtree(old, ignore_errors=True)
+    finally:
+        if prep:
+            shutil.rmtree(tmp, ignore_errors=True)
+    warnings += _map_small(nav, model, spec)
     info = {"format_version": FORMAT_VERSION, "model": model, "prim": _robot.ROBOT_PRIM,
-            "pose": {"x": x, "y": y, "z": FLOOR_CLEARANCE, "yaw_deg": yaw},
+            "pose": {"x": x, "y": y, "z": z, "yaw_deg": yaw},
             "place": row["name"] if row else None,
             "topics": spec["topics"], "frames": spec["frames"], "radius": spec["radius"],
             "drive": spec["drive"], "lidar": spec["lidar"], "odom_hz": spec["odom_hz"]}
+    if spec.get("frame_prims"):  # frames whose prim in the asset has another name (ros_run.py)
+        info["frame_prims"] = spec["frame_prims"]
+    if camera:  # the camera's topics also go into "topics", the list the ROS 2 side checks
+        cam = _robot.CAMERA
+        info["topics"] = {**spec["topics"], **{f"camera_{k}": v for k, v in cam["topics"].items()}}
+        info["camera"] = {"prim": _robot.camera_prim(spec), "width": cam["width"], "height": cam["height"],
+                          "hz": cam["hz"], "hfov_deg": cam["hfov_deg"], "topics": cam["topics"], "frames": cam["frames"]}
     (d / ROS_DIR / "robot.json").write_text(json.dumps(info, ensure_ascii=False, indent=1))
     return {"ok": True, "summary": f"{model} at ({x:.2f}, {y:.2f}), yaw {yaw:.0f} deg"
-            + (f" ({row['name']})" if row else ""),
-            "files": {"usd": str(out), "json": str(d / ROS_DIR / "robot.json")}, **info, "warnings": warnings}
+            + (f" ({row['name']})" if row else "") + (", with a camera" if camera else ""),
+            "files": {"usd": str(out), "json": str(d / ROS_DIR / "robot.json")}, **info, "warnings": warnings,
+            **({"urdf_cached": cached} if prep else {})}

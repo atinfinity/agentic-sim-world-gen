@@ -94,6 +94,10 @@ def test_isaac_needs_usd(tmp_path):
     d = make(tmp_path, [], openings=DOOR)
     r = service.nav_map(d, isaac=True)
     assert not r["ok"] and "compose_scene" in r["error"] and (d / "nav" / "map.pgm").exists()
+    assert "warnings" not in r
+    d = make(tmp_path / "raised", [], openings=DOOR, levels=[{"id": "back", "rect": [0, 3, 4, 4], "height": 0.3}])
+    assert "up to 0.3 m" in service.nav_map(d, isaac=True)["warnings"][-1]
+    assert "warnings" not in service.nav_map(d)
 
 
 def test_with_occupancy_maps_onto_grid(tmp_path):
