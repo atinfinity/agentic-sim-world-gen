@@ -30,6 +30,7 @@ def _make_usd(usd_dir: Path, robot: str) -> str:
     for link in ("base_link", "left_wheel", "right_wheel", "caster", "base_scan"):
         p = UsdGeom.Xform.Define(stage, f"/{robot}/{link}").GetPrim()
         UsdPhysics.RigidBodyAPI.Apply(p)
+    UsdGeom.XformCommonAPI(stage.GetPrimAtPath(f"/{robot}/base_scan")).SetTranslate((0.0, 0.0, 0.25))
     UsdPhysics.CollisionAPI.Apply(UsdGeom.Cube.Define(stage, f"/{robot}/caster/collisions").GetPrim())
     for j in ("left_wheel_joint", "right_wheel_joint", "caster_joint"):
         UsdPhysics.RevoluteJoint.Define(stage, f"/{robot}/joints/{j}")
@@ -87,6 +88,7 @@ def test_writes_layer_json_and_urdf_dir(env, tmp_path):
         assert str(tmp_path) not in text, name
     info = json.loads((d / "ros" / "robot.json").read_text())
     assert info["frame_prims"]["base_link"] == "base_link"
+    assert info["lidar"]["z"] == 0.25  # base_scan above the ground (slam_eval)
     assert info["camera"]["prim"] == "/World/Robot/base_link/agentic_sim_world_gen_camera"
     text = (d / "ros" / "robot.usda").read_text()
     assert "@urdf/diffbot/diffbot/diffbot.usda@" in text
@@ -336,6 +338,7 @@ def test_wheels_start_above_the_ground(env, tmp_path):
     assert _add(d)["pose"]["z"] == pytest.approx(0.01)  # the root link is on the ground
     r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=_axle_height_robot(tmp_path), robot_spec=SPEC)
     assert r["ok"] and r["pose"]["z"] == pytest.approx(0.06)  # wheel bottoms at 0.01, as every robot
+    assert r["lidar"]["z"] == 0.3  # the scan link is measured from the ground too
     stage = Usd.Stage.Open(str(d / "ros" / "robot.usda"))
     t = stage.GetPrimAtPath("/World/Robot").GetAttribute("xformOp:translate").Get()
     assert t[2] == pytest.approx(0.06)

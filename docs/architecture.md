@@ -232,7 +232,7 @@ classDiagram
   plan.json / plan.svg  間取り図を読み込んだとき
   inputs/               入力の写真（出典は <stem>.source.json）
   photo_fit.json / compare.png   写真から推定したときの結果と見比べ
-  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）、keepout_mask・speed_mask の pgm・yaml（区域があるときだけ）
+  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）、keepout_mask・speed_mask の pgm・yaml（区域があるときだけ）、slam_truth の pgm・yaml と slam_eval の json・png（SLAMの地図の採点）
   variants/             シーンのバリエーション（make_variants）
   sdg/                  合成データ
 ```
@@ -587,7 +587,7 @@ workerは仕事ごとにステージを閉じ、その仕事のフォルダの�
 
 - `view_fronts`（`front_views.py`）：各物を想定した正面から撮ります。撮らない物を非アクティブにしたレイヤー`front_views_stage.usda`を開くので、撮る物のアセットだけを読みます。
 - `compare_photo`（`render_view.py`）：写真と同じ視点で描きます。
-- `nav_map(isaac=true)`（`nav_map.py`）：Isaac SimのOccupancy Mapでナビ地図を作ります。
+- `nav_map(isaac=true)`（`nav_map.py`）：Isaac Simのコライダーでナビ地図を作ります（地図の各セルを、そこの床からの高さでPhysXの重なり判定で調べる）。`slam_eval(isaac=true)`も同じスクリプトで、LiDARの高さの薄い帯だけを取ります。
 - `nav_map`は、ロボットを走らせるための出力も書きます（`nav_goals.py`。`isaac=true`でもbboxの地図から作ります）：ドアごとに敷地の中央を向いたスタート姿勢、ゾーンごとに一番開けた点のゴール、床の物ごとに正面の前（物の方を向き、正面から0.10 m）のドッキング姿勢、一番近いスタートから各ゴールへの最短経路です。`nav/goals.json`・`nav/goals.png`と、`nav/nav2/`のNav2のひな形（`launch.py`：この地図・機体の半径・最初のスタートをAMCLの初期姿勢にしてnav2_bringupを起動、`run_goals.py`：nav2_simple_commanderで`goals.yaml`の各ゴールへ走らせる）に書きます。`nav/places.json`（経路なしの名前付きの場所。名前は`^[a-z][a-z0-9_]*$`）と`nav/robot.json`（機体の大きさ）は他のツール向けです。`nav/`のJSONには整数の`format_version`が入ります。
 
   ![konbiniの作例のgoals.png：青い輪がドアのスタート、橙の輪がゾーンのゴール、紫の輪がドッキング姿勢、青い線が経路](images/nav_goals.png)

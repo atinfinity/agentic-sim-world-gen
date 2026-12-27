@@ -71,7 +71,7 @@ URDF は Isaac Sim 6.1 が変換するので、初回は Isaac Sim の Python(`I
 |---|---|
 | `radius`、`height` | いつも [m] |
 | `footprint` | 任意。前後に長いロボットなど、円だと大きすぎるとき。`base_link`から見た多角形の頂点`[[x, y], ...]`(3 点以上、[m]、x が前)。`base_link`の原点を含み、`radius`の円に収まること |
-| `lidar` | いつも。`rays`(整数)・`range_min`・`range_max`・`hz`。`intensity`は任意(既定 200) |
+| `lidar` | いつも。`rays`(整数)・`range_min`・`range_max`・`hz`。`intensity`は任意(既定 200)。`z`も任意(LiDAR の床からの高さ [m]。書かなければ変換した USD から読む) |
 | `drive` | 同じ親リンクの`continuous`関節がちょうど 2 本でないとき`left_joint`と`right_joint`。URDF から読めないとき`wheel_separation`と`wheel_radius`(半径は円柱の collision から読む) |
 | `frames` | URDF に`base_link`が無い、またはよくある名前(`base_scan`・`lidar`・`laser`など)のスキャン用リンクが無いとき、`base_link`と`base_scan`(リンク名) |
 | `camera_mount` | `--camera`を付けるとき。`parent`のリンクと、その上の`xyz` |
@@ -105,6 +105,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `sim` | `true` | Isaac Sim を起動する(`<scene_dir>/ros/robot.usda`を`isaac/ros_run.py`で開く) |
 | `nav2` | `true` | Nav2 と AMCL。`false`なら出発点で`map`→`odom`の static TF を出す |
 | `loopback` | `false` | [シミュレーター無しで](#シミュレーター無しで-nav2-を動かす) Nav2 を動かす。`sim`は無視する |
+| `slam` | `false` | AMCL(`nav2:=false`なら static TF)の代わりに slam_toolbox で[地図を作る](#slam-の地図を作って採点する)。`loopback:=true`とは一緒に使えない |
 | `rviz` | `false` | rviz2 を起動する |
 | `isaac_python` | なし | pip パッケージ`isaacsim`の入った venv の python。`sim:=true`では必須で、省くと理由を出して launch を終える |
 | `scene_dir` | パッケージを作ったときのシーンのパス | シーンのフォルダ |
@@ -214,6 +215,41 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 - 禁止区域は costmap で壁と同じように膨らむので、経路は区域の縁から離れて通る。いまの速度制限は`/speed_limit`に出る。
 - 出発点や目的地が禁止区域の中にあると、`nav-map`が warning を出す。Nav2 はそこへ行かない。
 - シーンの区域を変えたら`nav-map`と`ros2-pkg`をやり直し、ビルドし直す。
+
+### SLAM の地図を作って採点する
+
+slam_toolbox などで作った地図を、シーンから作った正解の地図と比べて点数にする。
+
+```bash
+sudo apt install ros-jazzy-slam-toolbox    # rosdep でも入る
+ros2 launch <name> bringup.launch.py slam:=true isaac_python:=<isaac venv>/bin/python    # 地図だけなら nav2:=false
+# rviz の目的地や teleop でひと回りしてから
+ros2 run nav2_map_server map_saver_cli -f <path>/slam
+uv run agentic-sim-world-gen slam-eval <scene> --map <path>/slam.yaml    # --isaac で collider から作った正解と比べる
+```
+
+`slam-eval`は map_server 形式の地図(mode は trinary と scale)なら、slam_toolbox 以外で作ったものも読む。`--map`を省くと正解の地図だけを書く。MCP では`agentic-sim-world-gen-mcp`の`slam_eval`。
+
+- **正解の地図**(`nav/slam_truth.{pgm,yaml}`)は、シーンを LiDAR の高さ(±2 cm)で切ったもの。`nav/map.*`はロボットの高さまでにある物を全部塗るので、LiDAR に見えないテーブルの天板なども入り、SLAM の地図との比較には向かない。高さは`ros/robot.json`の`lidar.z`で、`--scan-height`でも渡せる。ロボットが出発する床からの高さなので、一段高い床から出発するときはその分だけ上で切る。
+- 既定は物の外形の箱で作る。`--isaac`は Isaac Sim の collider から作る(同じシーンなら 2 回目から再利用)。`/scan`が当たるのは collider なので、椅子の脚のように箱と形が違う物があるときは`--isaac`で比べる。
+- **位置合わせ**: シーンの座標とロボットの出発点の両方を初期値に、±0.5 m・±6° の範囲で一番合う位置を探してから比べる。ずれは`alignment`に出る。どちらからも遠いときは`--initial-pose X,Y,YAW`、合わせずに比べるときは`--no-align`。
+- 出口や部屋の間のドアの開口は採点しない(開いていたか閉じていたかで変わるため)。
+
+| 値(`nav/slam_eval.json`) | 意味 |
+|---|---|
+| `score` | 0〜1。`accuracy.within_tolerance`と、正解の面の全部(調べていない面も含む)のうち見つけた割合の調和平均 |
+| `accuracy` | SLAM が壁とした点から正解の面までの距離。平均、95 % 点、許容(既定は 0.1 m と 2 セルの大きい方)に入った割合 |
+| `completeness.found` | 調べた範囲の正解の面のうち、SLAM の地図にある割合。`missing_objects`は半分以上が抜けた物 |
+| `completeness.explored` | 正解の面のうち、SLAM の地図が unknown のままでない割合。走り足りないとここが下がり、`found`は下がらない |
+| `free_floor_mapped` | 出発点から続く床のうち、SLAM の地図で free になった割合 |
+
+`nav/slam_eval.png`は重ねた絵(黒: 見つけた面、赤: 抜けた面、青: 調べていない面、緑: SLAM の点、橙: 許容から外れた SLAM の点)。
+
+制限:
+
+- `slam:=true`の`map`の原点はロボットの出発点で、シーンの座標ではない。`places.json`の座標はそのままでは目的地にできない。立ち入り禁止と速度制限のマスクも起動しない。`nav2_eval`は AMCL の自己位置を待つので使えない。
+- slam_toolbox 2.8.5(Jazzy の apt)は、地図の +x・+y の端にある壁を落とすことがある。その壁は`missing_objects`に出る。
+- Isaac Sim の`/odom`には誤差が無い。点数は、実機で同じ設定を使ったときより良く出る。
 
 ### コンテナの中で
 

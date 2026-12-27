@@ -1376,7 +1376,7 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
             resolution: float = 0.05, start: tuple[float, float] | None = None, isaac: bool = False) -> list[Any]:
     """2D navigation map for a robot (ROS / Nav2 map_server: nav/map.pgm + map.yaml) and where a robot of
     robot_radius / robot_height can drive from the doors (or start): reachable share, unreachable zones and
-    objects, pockets, with a picture. isaac=true also uses Isaac Sim's Occupancy Map (needs compose_scene).
+    objects, pockets, with a picture. isaac=true also uses Isaac Sim's colliders (needs compose_scene).
     Tell the user what is out of reach and widen the way. robot_radius defaults to the purpose's robot_radius
     (set_purpose), else 0.3 m.
 
@@ -1388,7 +1388,7 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
     get near and open pockets behind furniture, with a picture (dark green: where its center goes, light: what
     it sweeps, white: floor it never reaches, red rings: pockets, blue: start). Tell the user about anything out
     of reach that a robot should get to; widen the way with set_layout / move_object and run it again.
-    isaac=true also makes the map from Isaac Sim's Occupancy Map (rays against the colliders, ~1 min, needs
+    isaac=true also makes the map from Isaac Sim (its colliders in each cell, ~1 min, needs
     compose_scene): table legs instead of boxes, so a low robot drives under tables (nav/map_isaac.*,
     compare.png). Use the robot's own size when the user names one. Also returns `goals`: start poses at
     the doors, a goal per zone and a docking pose in front of each floor object, with path lengths, written to
@@ -1403,6 +1403,28 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
         return [json.dumps(service.with_language(scene_dir, r), ensure_ascii=False)]
     with open(img, "rb") as f:
         return [json.dumps(service.with_language(scene_dir, r), ensure_ascii=False), Image(data=f.read(), format="png")]
+
+
+@mcp.tool(structured_output=False)  # returns text + image
+def slam_eval(scene_dir: str, map_yaml: str | None = None, scan_height: float | None = None, resolution: float = 0.05,
+              tolerance: float | None = None, isaac: bool = False, align: bool = True,
+              initial_pose: tuple[float, float, float] | None = None) -> list[Any]:
+    """Score a SLAM map (map_yaml: map_server yaml, e.g. from map_saver_cli) against the scene's true map at the
+    LiDAR's height, with a picture. Without map_yaml only writes the true map (nav/slam_truth.*).
+
+    score: 0-1; accuracy: how far mapped walls are off; completeness: surfaces found (missing_objects) and explored;
+    alignment: the shift and turn taken out first (align=false: none). scan_height [m]: default from ros/robot.json.
+    isaac=true: true map from the colliders (~1 min, needs compose_scene), closer to the simulated /scan than the
+    objects' boxes. initial_pose: [x, y, yaw_deg] of the SLAM map's frame in the scene, if neither the scene's nor the
+    robot's start."""
+    r = service.slam_eval(scene_dir, map_yaml, scan_height=scan_height, resolution=resolution, tolerance=tolerance,
+                          isaac=isaac, align=align, initial_pose=initial_pose)
+    text = json.dumps(service.with_language(scene_dir, r), ensure_ascii=False)
+    img = (r.get("files") or {}).get("png") if r["ok"] else None
+    if not img:
+        return [text]
+    with open(img, "rb") as f:
+        return [text, Image(data=f.read(), format="png")]
 
 
 @mcp.tool()

@@ -9,6 +9,8 @@
 # Changes from the original (Apache-2.0 section 4(b)): values became tokens, `use_sim_time`
 #   was added to every node, and `set_initial_pose` / `initial_pose` were added to amcl,
 #   bt_navigator.default_server_timeout went from 20 to 200 ms and loopback_simulator.use_sim_time is always false.
+#   The slam_toolbox block at the end is agentic-sim-world-gen's (values: slam_toolbox 2.8.5's
+#   mapper_params_online_sync.yaml, except as noted there).
 #
 # Tokens (replace every occurrence with str.replace; the result has no at-sign left):
 #   USE_SIM_TIME      use_sim_time under every node's ros__parameters (new key), except loopback_simulator  true / false
@@ -25,6 +27,7 @@
 #   SCAN_FRAME        loopback_simulator.scan_frame_id (was base_scan)                       TB3 on Isaac: base_scan
 #   SCAN_TOPIC        amcl.scan_topic (was scan), costmap and collision_monitor scan topic (was /scan, scan)
 #                                                                                              TB3 on Isaac: /scan
+#   SCAN_RANGE_MIN SCAN_RANGE_MAX  slam_toolbox min_laser_range / max_laser_range (was 0.0 / 20.0)       metres
 amcl:
   ros__parameters:
     use_sim_time: @USE_SIM_TIME@
@@ -518,3 +521,57 @@ loopback_simulator:
     scan_angle_max: 3.1415
     scan_angle_increment: 0.02617
     scan_use_inf: true
+# slam:=true only (nav2_bringup's slam_launch.py hands this file to slam_toolbox when it has this block).
+slam_toolbox:
+  ros__parameters:
+    use_sim_time: @USE_SIM_TIME@
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+    odom_frame: "@ODOM_FRAME@"
+    map_frame: "@MAP_FRAME@"
+    base_frame: "@BASE_FRAME@"
+    scan_topic: @SCAN_TOPIC@
+    mode: mapping
+    debug_logging: false
+    throttle_scans: 1
+    transform_publish_period: 0.02
+    map_update_interval: 2.0  # was 5.0
+    resolution: 0.05
+    min_laser_range: @SCAN_RANGE_MIN@
+    max_laser_range: @SCAN_RANGE_MAX@
+    minimum_time_interval: 0.2  # was 0.5
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000
+    use_scan_matching: true
+    use_scan_barycenter: true
+    minimum_travel_distance: 0.2  # was 0.5: rooms here are small
+    minimum_travel_heading: 0.2  # was 0.5
+    scan_buffer_size: 10
+    scan_buffer_maximum_scan_distance: 10.0
+    link_match_minimum_response_fine: 0.1
+    link_scan_maximum_distance: 1.5
+    loop_search_maximum_distance: 3.0
+    do_loop_closing: true
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+    correlation_search_space_dimension: 0.5
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+    distance_variance_penalty: 0.5
+    angle_variance_penalty: 1.0
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true

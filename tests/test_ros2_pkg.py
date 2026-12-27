@@ -102,7 +102,7 @@ def test_launch_py(scene):
     tree = ast.parse(src)
     declared = {n.args[0].value for n in ast.walk(tree)
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "DeclareLaunchArgument"}
-    assert declared == {"sim", "nav2", "rviz", "isaac_python", "scene_dir", "seconds", "loopback"}
+    assert declared == {"sim", "nav2", "slam", "rviz", "isaac_python", "scene_dir", "seconds", "loopback"}
     assert str(scene) in src
 
 
@@ -175,21 +175,29 @@ def test_launch_shuts_down_without_isaac_python_or_when_isaac_exits(scene, monke
     decl = {a.a[0]: a.kw for a in ns["generate_launch_description"]().a[0] if type(a).__name__ == "DeclareLaunchArgument"}
     assert decl["isaac_python"]["default_value"] == ""
 
-
 def test_launch_localization(scene, monkeypatch):
-    """Without loopback: Nav2 with AMCL on the map, or a static map -> odom at the start pose, in simulation time."""
+    """AMCL, slam_toolbox inside Nav2, slam_toolbox alone or a static map -> odom: never two at once."""
+    lidar = {"range_min": 0.16, "range_max": 8.0}
+    (scene / "ros" / "robot.json").write_text(json.dumps({**ROBOT, "lidar": lidar}))
     service.ros2_package(scene)
     pkg = scene / "ros2_pkg" / "cafe"
     ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
-    (nav2,) = ns["_localization"]({"nav2": "true"})
-    args = dict(nav2.kw["launch_arguments"])
-    assert args == {"map": str(pkg / "maps" / "map.yaml"), "params_file": str(pkg / "params" / "nav2_params.yaml"),
-                    "use_sim_time": "true", "autostart": "true"}
-    (tf,) = ns["_localization"]({"nav2": "false"})
-    x, y, z, yaw = ns["START"]
-    assert tf.kw["executable"] == "static_transform_publisher" and tf.kw["parameters"] == [{"use_sim_time": True}]
-    assert tf.kw["arguments"] == ["--x", str(x), "--y", str(y), "--z", str(z), "--yaw", str(yaw),
-                                  "--frame-id", "map", "--child-frame-id", "odom"]
+    acts = ns["generate_launch_description"]().a[0]
+    assert sum(type(a).__name__ == "OpaqueFunction" and a.kw["function"] is ns["_localization"] for a in acts) == 1
+    assert not any(type(a).__name__ == "IncludeLaunchDescription" for a in acts)
+    params = str(pkg / "params" / "nav2_params.yaml")
+    for slam, given in (("false", "False"), ("true", "True"), ("True", "True")):
+        (inc,) = ns["_localization"]({"nav2": "true", "slam": slam})
+        args = dict(inc.kw["launch_arguments"])
+        assert args["slam"] == given and args["params_file"] == params  # nav2 evaluates slam as Python
+    (inc,) = ns["_localization"]({"nav2": "false", "slam": "true"})
+    assert dict(inc.kw["launch_arguments"]) == {"slam_params_file": params, "use_sim_time": "true"}
+    (node,) = ns["_localization"]({"nav2": "false", "slam": "false"})
+    assert node.kw["name"] == "map_to_odom" and node.kw["arguments"][1] == "1.5"
+    st = yaml.safe_load(Path(params).read_text())["slam_toolbox"]["ros__parameters"]
+    assert "map_start_pose" not in st  # slam_toolbox reads it only with a saved map to load
+    assert st["base_frame"] == "base_link"
+    assert (st["min_laser_range"], st["max_laser_range"], st["scan_topic"]) == (0.16, 8.0, "/scan")
 
 
 def test_launch_loopback(scene, monkeypatch):
@@ -200,7 +208,7 @@ def test_launch_loopback(scene, monkeypatch):
     service.ros2_package(scene)
     pkg = scene / "ros2_pkg" / "cafe"
     ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
-    on = {"sim": "true", "nav2": "true", "loopback": "true"}
+    on = {"sim": "true", "nav2": "true", "slam": "false", "loopback": "true"}
     assert ns["_sim"](on) == []  # sim's default is true: loopback:=true alone is enough
     profile = "FASTRTPS_DEFAULT_PROFILES_FILE"
     monkeypatch.setenv(profile, "/mine.xml")  # the user's own profile stays
@@ -249,13 +257,15 @@ def test_launch_loopback(scene, monkeypatch):
     assert after(pose2, ends=ends2) == []  # a function: launch (Jazzy) fails on an empty list
     params = yaml.safe_load((pkg / "params" / "nav2_params.yaml").read_text())
     assert params["loopback_simulator"]["ros__parameters"]["use_sim_time"] is False
+    _, stop = ns["_localization"]({**on, "slam": "true"})
+    assert type(stop).__name__ == "Shutdown" and "slam:=true" in stop.kw["reason"]
 
 
 def test_package_xml(scene):
     service.ros2_package(scene)
     root = ET.parse(scene / "ros2_pkg" / "cafe" / "package.xml").getroot()
     assert root.findtext("name") == "cafe"
-    assert {e.text for e in root.findall("exec_depend")} >= {"launch", "launch_ros", "nav2_bringup", "rviz2"}
+    assert {e.text for e in root.findall("exec_depend")} >= {"launch", "launch_ros", "nav2_bringup", "slam_toolbox", "rviz2"}
 
 
 def test_missing_inputs(scene):
@@ -436,11 +446,11 @@ def _add_masks(scene, stems=("keepout_mask", "speed_mask")):
         (scene / "nav" / f"{stem}.yaml").write_text(f"image: {stem}.pgm\nmode: {mode}\nresolution: 0.05\norigin: [0, 0, 0]\n")
 
 
-def _filter_nodes(scene, monkeypatch, nav2="true", loopback="false"):
+def _filter_nodes(scene, monkeypatch, nav2="true", slam="false", loopback="false"):
     pkg = scene / "ros2_pkg" / "cafe"
     ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
     acts = ns["generate_launch_description"]().a[0]
-    ctx = {"nav2": nav2, "sim": "false", "loopback": loopback}
+    ctx = {"nav2": nav2, "slam": slam, "sim": "false", "loopback": loopback}
     acts += [n for a in acts if type(a).__name__ == "OpaqueFunction" for n in a.kw["function"](ctx)]
     return {a.kw["name"]: a.kw for a in acts if type(a).__name__ == "Node" and a.kw["package"] != "rviz2"
             and a.kw["name"] != "map_to_odom"}
@@ -498,6 +508,7 @@ def test_masks_become_filters(scene, monkeypatch):
     assert {n["parameters"][0]["use_sim_time"] for n in nodes.values()} == {True}
     looped = _filter_nodes(scene, monkeypatch, loopback="true")  # with them, map_server and its manager
     assert {looped[n]["parameters"][0]["use_sim_time"] for n in nodes} == {False}  # the system's clock, as Nav2
+    assert _filter_nodes(scene, monkeypatch, slam="true") == {}  # the masks are in the scene's frame, SLAM's map is not
     ko, sp = nodes["keepout_filter_info_server"]["parameters"][0], nodes["speed_filter_info_server"]["parameters"][0]
     assert (ko["type"], ko["base"], ko["multiplier"], ko["mask_topic"]) == (0, 0.0, 1.0, "/keepout_filter_mask")
     assert (sp["type"], sp["base"], sp["multiplier"], sp["filter_info_topic"]) == (2, 0.0, 0.01, "/speed_filter_info")

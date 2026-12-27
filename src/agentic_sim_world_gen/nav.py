@@ -8,7 +8,7 @@
   raised areas (curbs) higher than `step`. Indoors the edges of raised floors higher than `step` are occupied, and
   so are stairs and railings.
 - "bbox" maps use each object's bounding box (the space under a desk is blocked: the safe side). "isaac" maps
-  take the occupancy from Isaac Sim's Occupancy Map extension (rays against the colliders, scripts/isaac/nav_map.py)
+  take the occupancy from Isaac Sim's colliders (PhysX overlap boxes, scripts/isaac/nav_map.py)
   and keep the room's inside / outside from here.
 - Reach: the robot's center may stand where the nearest blocked cell is at least `radius` away; from the doors
   (or `start`, or the largest open area) it reaches a connected part of that. Zones and floor objects it cannot
@@ -20,6 +20,7 @@ Pure Python (no numpy, Pillow for the PNG).
 from __future__ import annotations
 
 import math
+import re
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -217,9 +218,10 @@ def _extent(geom) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
-def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = RESOLUTION) -> tuple[Grid, list[str]]:
+def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = RESOLUTION,
+          from_floor: bool = True) -> tuple[Grid, list[str]]:
     """Occupancy grid of the scene from the objects' bounding boxes. Returns (grid, warnings).
-    The robot's band starts at the floor of each cell."""
+    The robot's band starts at the floor of each cell; from_floor=False: at z = 0 (one level slice)."""
     from agentic_sim_world_gen.layout.room import RoomGeometry
     from agentic_sim_world_gen.layout.usability import _units
 
@@ -259,7 +261,7 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
                     g.cells[j][i] = FREE
     else:
         fill([(0.0, 0.0), (room.width, 0.0), (room.width, room.depth), (0.0, room.depth)], FREE)
-    raised = has_raised(room)
+    raised = from_floor and has_raised(room)
     floor_at = _ground_z(geom)
 
     beside = _beside(geom, res)
@@ -284,7 +286,8 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
     drive_at = drive_floor(geom, res) if raised else floor_at
 
     def cross(p: Pt, q: Pt) -> bool:
-        return abs(drive_at(p) - drive_at(q)) > robot.step + 1e-9
+        a, b = drive_at(p), drive_at(q)
+        return abs(a - b) > robot.step + 1e-9 if from_floor else (a > robot.step) != (b > robot.step)
 
     if room.outdoor:
         for b in room.buildings:
@@ -302,11 +305,14 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
             if L.height > robot.step:
                 _edges(g, L.poly, f"level:{L.id}", cross)
         for s in room.stairs:
-            fill(lv.footprint(lv.flight(room, s), s.width), OCCUPIED, f"stairs:{s.id}", res / 2)
+            f = lv.flight(room, s)
+            if from_floor or f["base"] + f["rise"] > band[0]:  # else the level slice passes over them
+                fill(lv.footprint(f, s.width), OCCUPIED, f"stairs:{s.id}", res / 2)
         for r in lv.rails(room):
             fill(lv.rail_rect(r), OCCUPIED, f"rail:{r['owner']}", res / 2)
         for c in room.columns:  # columns
-            fill(c.poly, OCCUPIED, f"column:{c.id}", res / 2)
+            if from_floor or c.top(room.height) > band[0]:
+                fill(c.poly, OCCUPIED, f"column:{c.id}", res / 2)
     for u in _units(scene):
         if u.o.layout and u.o.layout.ceiling:
             continue
@@ -461,7 +467,7 @@ def reach(g: Grid, scene: ResolvedScene, robot: Robot | None = None, start: Pt |
     a = c * c
     rep: dict[str, Any] = {
         "robot": {"radius": robot.radius, "height": robot.height, "min_height": robot.min_height,
-                  **({"step": robot.step} if scene.spec.room.outdoor else {})},
+                  **({"step": robot.step} if scene.spec.room.outdoor or robot.step != Robot.step else {})},
         "from": origin,
         "starts": used,
         "free_m2": round(free * a, 2),
@@ -567,8 +573,29 @@ def write_pgm(g: Grid, path: Path) -> None:
 def write_yaml(g: Grid, path: Path, image: str) -> None:
     path.write_text(
         f"image: {image}\nmode: trinary\nresolution: {g.res}\norigin: [{g.x0:.4f}, {g.y0:.4f}, 0.0]\n"
-        "negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n"
+        "negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n"
     )
+
+
+def read_yaml(text: str) -> dict[str, Any]:
+    """The `key: value` lines of a map_server map yaml (values as text, `[a, b]` and `- a` lists as lists of text). Not a
+    yaml library: PyYAML is not a dependency."""
+    meta: dict[str, Any] = {}
+    key = ""
+    for line in text.splitlines():
+        line = re.sub(r"(^|\s)#.*", "", line).strip()
+        if line.startswith("- ") and isinstance(meta.get(key) or [], list):
+            meta[key] = [*(meta.get(key) or []), line[2:].strip()]
+            continue
+        k, sep, value = line.partition(":")
+        if not sep:
+            continue
+        key, value = k.strip(), value.strip()
+        if value.startswith("["):
+            meta[key] = [v.strip() for v in value.strip("[]").split(",")]
+        else:
+            meta[key] = value.strip("'\"")
+    return meta
 
 
 COLORS = {
@@ -730,9 +757,13 @@ def write_masks(mk: dict[str, tuple[Grid, dict[str, Any]]], out_dir: Path) -> di
         write_pgm(m, pgm)
         write_mask_yaml(m, yml, pgm.name, "trinary" if key == "keepout" else "raw")
         files[f"{key}_pgm"], files[f"{key}_yaml"] = str(pgm), str(yml)
-    if mk:
-        js = out_dir / "nav.json"
+    js = out_dir / "nav.json"
+    if mk or js.exists():
         body = json.loads(js.read_text())
+        for key in MASK_STEMS.keys() - mk.keys():
+            body.pop(key, None)
+            for ext in ("pgm", "yaml"):
+                body["files"].pop(f"{key}_{ext}", None)
         body["files"].update({k: Path(v).name for k, v in files.items()})
         body.update({k: v[1] for k, v in mk.items()})
         js.write_text(json.dumps(body, ensure_ascii=False, indent=1))

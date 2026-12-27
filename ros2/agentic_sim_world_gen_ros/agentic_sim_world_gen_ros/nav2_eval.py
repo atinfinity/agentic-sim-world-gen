@@ -417,7 +417,7 @@ def evaluate(
         result["not_run"] = [p.get("id") for p in chosen]
         result["next"] = (
             "AMCL has not converged (no /amcl_pose within 10 s or error over 0.5 m): "
-            "this is not a blocked route; restart bringup and retry"
+            "this is not a blocked route; restart bringup and retry (without slam: slam_toolbox replaces AMCL)"
         )
         return _write(info["scene"], result)
 

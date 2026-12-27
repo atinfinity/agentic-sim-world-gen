@@ -57,8 +57,9 @@ def _package_roots(urdf: Path, names: list[str], given: dict[str, str]) -> tuple
 def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
     """Open the converted USD (pxr) and check it against the row: the wheel joints, an articulation root and the
     frame links must be there. Returns {"ok": False, "error"} or {"ok": True, "frame_prims", "frictionless",
-    "camera_parent"}: prim paths relative to the robot root (the asset's default prim)."""
-    from pxr import Sdf, Usd, UsdPhysics
+    "camera_parent"}: prim paths relative to the robot root (the asset's default prim); and "scan_z", the height [m] of
+    frames.base_scan above that root."""
+    from pxr import Sdf, Usd, UsdGeom, UsdPhysics
 
     stage = Usd.Stage.Open(str(usd))
     default = stage.GetDefaultPrim() if stage else None
@@ -132,7 +133,11 @@ def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
             cam_parent = rel(prims[parent])
     if bad:
         return {"ok": False, "error": "; ".join(bad)}
-    return {"ok": True, "frame_prims": frame_prims, "frictionless": rels, "camera_parent": cam_parent}
+    xf = UsdGeom.XformCache()
+    rel_scan = (xf.GetLocalToWorldTransform(stage.GetPrimAtPath(prims[row["frames"]["base_scan"]]))
+                * xf.GetLocalToWorldTransform(default).GetInverse())
+    return {"ok": True, "frame_prims": frame_prims, "frictionless": rels, "camera_parent": cam_parent,
+            "scan_z": round(float(rel_scan.ExtractTranslation()[2]), 4)}
 
 
 def _prepare_urdf(urdf: str | Path, robot_spec: dict[str, Any] | str | Path | None, camera: bool) -> dict[str, Any]:
@@ -317,6 +322,9 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(src, tmp)  # installed below, after the layer is written
         spec = {**spec, "variants": {}, "frictionless": found["frictionless"]}
+        scan_z = round(found["scan_z"] + lift, 4)  # above the ground
+        if scan_z > 0 and "z" not in spec["lidar"]:
+            spec["lidar"] = {**spec["lidar"], "z": scan_z}
         if found["camera_parent"] is not None:
             spec["camera_mount"] = {**spec["camera_mount"], "parent": found["camera_parent"]}
         if found["frame_prims"]:

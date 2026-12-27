@@ -231,7 +231,7 @@ A scene is "the directory that contains `scene.resolved.json`". The main files c
   plan.json / plan.svg  when a floor plan was imported
   inputs/               input photos (source in <stem>.source.json)
   photo_fit.json / compare.png   results of estimating from photos, and the side-by-side
-  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml), keepout_mask and speed_mask (pgm, yaml; only with such areas)
+  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml), keepout_mask and speed_mask (pgm, yaml; only with such areas); slam_truth (pgm, yaml) and slam_eval (json, png), the score of a SLAM map
   variants/             scene variations (make_variants)
   sdg/                  synthetic data
 ```
@@ -594,7 +594,7 @@ The worker closes the stage after each job and reloads the layers of that job's 
 
 - `view_fronts` (`front_views.py`): photographs each object from its assumed front. It opens a layer `front_views_stage.usda` with the other objects deactivated, so only the assets being photographed are loaded.
 - `compare_photo` (`render_view.py`): renders from the same viewpoint as a photo.
-- `nav_map(isaac=true)` (`nav_map.py`): makes a navigation map with Isaac Sim's Occupancy Map.
+- `nav_map(isaac=true)` (`nav_map.py`): makes a navigation map from the colliders in Isaac Sim (a PhysX overlap box for each cell, measured from the floor there). `slam_eval(isaac=true)` uses the same script for a thin band at the LiDAR's height.
 - `nav_map` also writes outputs for driving a robot in the world (`nav_goals.py`, on the bounding-box map even with `isaac=true`): a start pose at each door facing the middle of the site, a goal at the most open spot of each zone, a docking pose in front of each floor object (facing it, 0.10 m from its front), and the shortest path from the nearest start to each goal. They go to `nav/goals.json`, `nav/goals.png` and a Nav2 template in `nav/nav2/` (`launch.py` for nav2_bringup with this map, the robot's radius and the first start as AMCL's initial pose; `run_goals.py` drives to each goal of `goals.yaml` with nav2_simple_commander). `nav/places.json` (named places without paths, names matching `^[a-z][a-z0-9_]*$`) and `nav/robot.json` (the robot's size) are for other tools. Every JSON file in `nav/` has an integer `format_version`.
 
   ![goals.png of the konbini example: blue rings are starts at the doors, the orange ring a zone goal, purple rings docking poses, blue lines the paths](../images/nav_goals.png)
