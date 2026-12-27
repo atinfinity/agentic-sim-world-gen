@@ -295,6 +295,17 @@ def cmd_building(a: argparse.Namespace) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_rmf_map(a: argparse.Namespace) -> int:
+    r = service.rmf_map(a.scene, not a.no_doors)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(r.get("summary") or r.get("error"))
+        for w in r.get("warnings", []):
+            print("!", w)
+    return 0 if r["ok"] else 1
+
+
 def cmd_place_photos(a: argparse.Namespace) -> int:
     outlines = json.loads(Path(a.outlines).read_text()) if a.outlines else None
     r = service.place_from_photos(a.scene, a.objects or None, not a.dry_run, outlines)
@@ -651,6 +662,14 @@ def build_parser() -> argparse.ArgumentParser:
     bu.add_argument("--maintainer", help="package.xml maintainer, 'Name <email>'")
     bu.add_argument("--json", action="store_true", help="print the whole result")
     bu.set_defaults(fn=cmd_building)
+
+    rm = sub.add_parser("rmf-map", help="Open-RMF building map (<name>.building.yaml: places, lanes, walls, doors, lifts) "
+                        "of a scene with a nav-map, or of a building")
+    rm.add_argument("scene", help="scene directory, or a building.json / its folder")
+    rm.add_argument("--no-doors", action="store_true", help="leave the automatic doors out (without a door adapter RMF "
+                    "waits in front of a door forever; the simulated ones also open by themselves)")
+    rm.add_argument("--json", action="store_true", help="print the whole result")
+    rm.set_defaults(fn=cmd_rmf_map)
 
     mp = sub.add_parser("measure-photo", help="room and aisle widths as the photo's camera sees them")
     mp.add_argument("scene", help="scene directory")

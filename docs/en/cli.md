@@ -298,6 +298,18 @@ agentic-sim-world-gen building building [--name NAME] [--maintainer MAINTAINER] 
 - `--maintainer MAINTAINER` — package.xml maintainer, 'Name <email>'
 - `--json` — print the whole result
 
+## agentic-sim-world-gen rmf-map
+
+Open-RMF building map (<name>.building.yaml: places, lanes, walls, doors, lifts) of a scene with a nav-map, or of a building
+
+```
+agentic-sim-world-gen rmf-map scene [--no-doors] [--json]
+```
+
+- `scene` — scene directory, or a building.json / its folder
+- `--no-doors` — leave the automatic doors out (without a door adapter RMF waits in front of a door forever; the simulated ones also open by themselves)
+- `--json` — print the whole result
+
 ## agentic-sim-world-gen measure-photo
 
 room and aisle widths as the photo's camera sees them

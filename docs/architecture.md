@@ -232,7 +232,7 @@ classDiagram
   plan.json / plan.svg  間取り図を読み込んだとき
   inputs/               入力の写真（出典は <stem>.source.json）
   photo_fit.json / compare.png   写真から推定したときの結果と見比べ
-  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）、keepout_mask・speed_mask の pgm・yaml（区域があるときだけ）、slam_truth の pgm・yaml と slam_eval の json・png（SLAMの地図の採点）、world.sdf（同じ材料のGazeboのワールド）、map3d の pcd・bt・json（3Dの点群とOctoMap）
+  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）、keepout_mask・speed_mask の pgm・yaml（区域があるときだけ）、slam_truth の pgm・yaml と slam_eval の json・png（SLAMの地図の採点）、world.sdf（同じ材料のGazeboのワールド）、map3d の pcd・bt・json（3Dの点群とOctoMap）、`<名前>.building.yaml`・rmf_map.png（Open-RMFの建物地図、`rmf-map`）
   variants/             シーンのバリエーション（make_variants。元のシーンに nav/ があれば1件ごとに nav/ も。isaac=true の地図は除く）
   sdg/                  合成データ
 ```
