@@ -79,6 +79,10 @@ from the doors:
 | `pockets` | open floor it fits in but cannot get to (behind furniture) |
 | `goals` | `starts` (a pose per door, facing the middle), `goals` (the most open spot of each zone, and a docking pose in front of each floor object, facing it) with `path_m` from the nearest start; `no_dock`: objects with no room in front |
 
+For raised floors, stairs and outdoor sites, `nav_map(map_3d=true)` after compose_scene also writes a point cloud and
+an OctoMap in the same frame (`nav/map3d.pcd`, `.bt`; no Isaac Sim). They come from the visible geometry: glass is
+occupied, automatic doors are open, insides of solids are unknown.
+
 Defaults: radius 0.3 m, height 1.2 m (objects lower than 0.05 m are ignored); pass the user's robot size when
 they name one. The default map uses the objects' boxes, so under a desk is blocked. `isaac=true` (after
 `compose_scene`, ~1 min) also maps the colliders in Isaac Sim — legs instead of boxes, so a robot lower than

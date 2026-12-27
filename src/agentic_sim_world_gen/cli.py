@@ -216,6 +216,19 @@ def cmd_nav_map(a: argparse.Namespace) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_map_3d(a: argparse.Namespace) -> int:
+    r = service.map_3d(a.scene, a.resolution, a.closed_doors)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(r.get("summary") or r.get("error"))
+        for w in r.get("warnings", []):
+            print("!", w)
+        for k, v in (r.get("files") or {}).items():
+            print(f"  {k}: {v}")
+    return 0 if r["ok"] else 1
+
+
 def cmd_slam_eval(a: argparse.Namespace) -> int:
     r = service.slam_eval(a.scene, a.map, scan_height=a.scan_height, resolution=a.resolution, tolerance=a.tolerance,
                           isaac=a.isaac, align=not a.no_align, initial_pose=a.initial_pose)
@@ -588,6 +601,13 @@ def build_parser() -> argparse.ArgumentParser:
     nm.add_argument("--isaac", action="store_true", help="also map the colliders in Isaac Sim")
     nm.add_argument("--json", action="store_true", help="print the whole result")
     nm.set_defaults(fn=cmd_nav_map)
+
+    m3 = sub.add_parser("map-3d", help="3D map of the composed scene: point cloud (nav/map3d.pcd) and OctoMap (nav/map3d.bt), without Isaac Sim")
+    m3.add_argument("scene", help="scene directory")
+    m3.add_argument("--resolution", type=float, default=0.05, help="voxel size [m]")
+    m3.add_argument("--closed-doors", action="store_true", help="keep the panels of the automatic doors, closed (default: left out, the doors are open)")
+    m3.add_argument("--json", action="store_true", help="print the whole result")
+    m3.set_defaults(fn=cmd_map_3d)
 
     se = sub.add_parser("slam-eval", help="score a SLAM map (map_server yaml) against the scene's true map at the LiDAR's height")
     se.add_argument("scene", help="scene directory")

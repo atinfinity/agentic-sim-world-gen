@@ -223,6 +223,19 @@ agentic-sim-world-gen nav-map scene [--radius RADIUS] [--height HEIGHT] [--min-h
 - `--isaac` — also map the colliders in Isaac Sim
 - `--json` — print the whole result
 
+## agentic-sim-world-gen map-3d
+
+3D map of the composed scene: point cloud (nav/map3d.pcd) and OctoMap (nav/map3d.bt), without Isaac Sim
+
+```
+agentic-sim-world-gen map-3d scene [--resolution RESOLUTION] [--closed-doors] [--json]
+```
+
+- `scene` — scene directory
+- `--resolution RESOLUTION` — voxel size [m] (default: `0.05`)
+- `--closed-doors` — keep the panels of the automatic doors, closed (default: left out, the doors are open)
+- `--json` — print the whole result
+
 ## agentic-sim-world-gen slam-eval
 
 score a SLAM map (map_server yaml) against the scene's true map at the LiDAR's height

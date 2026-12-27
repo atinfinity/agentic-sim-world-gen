@@ -1377,12 +1377,12 @@ def place_from_photos(scene_dir: str, objects: list[str] | None = None, apply: b
 
 @mcp.tool(structured_output=False)  # returns text + image
 def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: float = 1.2, min_height: float = 0.05,
-            resolution: float = 0.05, start: tuple[float, float] | None = None, isaac: bool = False) -> list[Any]:
-    """2D navigation map for a robot (ROS / Nav2 map_server: nav/map.pgm + map.yaml) and where a robot of
-    robot_radius / robot_height can drive from the doors (or start): reachable share, unreachable zones and
-    objects, pockets, with a picture. isaac=true also uses Isaac Sim's colliders (needs compose_scene).
-    Tell the user what is out of reach and widen the way. robot_radius defaults to the purpose's robot_radius
-    (set_purpose), else 0.3 m.
+            resolution: float = 0.05, start: tuple[float, float] | None = None, isaac: bool = False,
+            map_3d: bool = False) -> list[Any]:
+    """2D navigation map for a robot (Nav2: nav/map.pgm + map.yaml) and where it can drive from the doors (or
+    start): reachable share, unreachable zones / objects, pockets. isaac=true also uses Isaac Sim's colliders,
+    map_3d=true also writes nav/map3d.pcd + .bt (OctoMap); both need compose_scene. Tell the user what is out
+    of reach; widen the way. robot_radius: default the purpose's or 0.3 m.
 
     A 2D navigation map for a robot in ROS / Nav2 map_server format (<scene>/nav/map.pgm + map.yaml, in the
     stage's XY = the map frame) and where a robot of that size can drive. Occupied: walls (doors cut out) and
@@ -1399,8 +1399,14 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
     nav/goals.json with a Nav2 template (nav/nav2/launch.py, run_goals.py, goals.yaml); the picture then shows
     the paths (blue lines) and poses (rings with a heading: blue start, orange zone, purple dock). Also writes
     nav/places.json (named places, no paths) and nav/robot.json (the robot's size) for other tools; every
-    nav/ JSON has an integer format_version."""
+    nav/ JSON has an integer format_version. robot_radius defaults to the purpose's robot_radius (set_purpose).
+    map_3d=true (raised floors, stairs, outdoor sites): a point cloud and an OctoMap of the visible geometry of
+    scene.usda in the same frame, without Isaac Sim, voxels of `resolution`; the result is under `map_3d`. Its free
+    space is worked out from the geometry (not what a sensor saw); insides of solids and under the floor are unknown;
+    glass is occupied, the automatic doors are open."""
     r = service.nav_map(scene_dir, robot_radius, robot_height, min_height, resolution, start, isaac)
+    if map_3d:
+        r["map_3d"] = service.map_3d(scene_dir, resolution)
     files = r.get("files") or {}
     img = r.get("compare") or files.get("goals_png") or files.get("png")
     if not img:

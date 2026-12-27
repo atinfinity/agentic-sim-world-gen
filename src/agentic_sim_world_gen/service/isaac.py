@@ -275,8 +275,11 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
     if draft:
         steps, gif = 0, False
     text = "Isaac Sim で叩き台の 3D を撮影中（物理なし）…" if draft else "Isaac Sim でチェック中（物理を回してスクショ）…"
-    guess = "live" if live and live_available() else "worker" if isaac_worker.enabled() else "headless"
+    from agentic_sim_world_gen.preview.page import mark, scene_hash
+
     d = core._resolved_path(scene).parent
+    made_from = scene_hash(d)  # before the run: an edit while it checks leaves the check stale
+    guess = "live" if live and live_available() else "worker" if isaac_worker.enabled() else "headless"
     with core._long_step(scene, _check_key(draft, gif, orbit, guess), text) as step:
         # no scene.usda: the check fails anyway, so leave the nav outputs alone
         probe, probe_err = (None, None) if draft or steps <= 0 or not (d / "scene.usda").exists() \
@@ -292,9 +295,7 @@ def check_in_isaac(scene: str | Path, steps: int = 240, timeout_s: int = 900, gi
         step.update(ok=bool(r.get("ok")) and not fell_back, key=_check_key(draft, gif, orbit, ran),
                     minus_s=w.get("start_s") or 0)
     if (rep := r.get("report")) is not None:
-        from agentic_sim_world_gen.preview.page import mark
-
-        mark(core._resolved_path(scene).parent, "check")
+        mark(d, "check", made_from)
     rep = rep or {}
     from agentic_sim_world_gen import purpose_check
     from agentic_sim_world_gen.preview.page import prim_summary, with_unresolved
@@ -1244,6 +1245,14 @@ def _nav_view(d: Path) -> dict[str, Any]:
         out[key]["map"] = str(d / NAV_DIR / r["files"]["yaml"])
         if r.get("made_from") != now:
             out[key]["stale"] = "the scene changed since; run nav_map again"
+    try:
+        r = json.loads((d / NAV_DIR / "map3d.json").read_text())
+    except (OSError, ValueError):
+        pass
+    else:
+        out["map_3d"] = {"files": [str(d / NAV_DIR / f) for f in r["files"].values()], "resolution": r["resolution"]}
+        if r.get("made_from") != now:
+            out["map_3d"]["stale"] = "the scene changed since; run nav_map with map_3d again"
     return {"nav": out} if out else {}
 
 

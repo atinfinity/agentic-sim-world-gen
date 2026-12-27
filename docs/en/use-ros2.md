@@ -417,6 +417,58 @@ Limits:
   `missing_objects`.
 - `/odom` of Isaac Sim has no error. Scores are better than with the same settings on a real robot.
 
+### Make a 3D map
+
+For raised floors, stairs and outdoor sites, where a 2D map does not say how high things are, make a 3D map from the
+shapes of the scene. It does not need Isaac Sim.
+
+```bash
+uv run agentic-sim-world-gen compose <scene>
+uv run agentic-sim-world-gen map-3d <scene>       # --resolution (0.05 m), --closed-doors
+```
+
+Over MCP it is `nav_map` with `map_3d=true` (`--closed-doors` is only in the CLI).
+
+| File | What |
+|---|---|
+| `nav/map3d.pcd` | point cloud (PCD v0.7, binary, x y z): one point on the real surface for each occupied voxel |
+| `nav/map3d.bt` | OctoMap (binary) |
+| `nav/map3d.json` | resolution, bounds, number of voxels, the doors that were opened, and what is not in the map |
+
+The frame is the scene's, the same `map` as `nav/map.yaml`. With `slam:=true` the origin of `map` is the robot's start, so
+it does not match.
+
+It is the true map worked out from the shapes, not what a sensor saw:
+
+- **occupied**: surfaces that touch free space. A floor whose top is at z = 0 fills the voxel below it (-0.05 to 0 m).
+- **free**: all space connected to the space over the drivable floor of the 2D map without crossing a surface, also
+  under a desk or between shelves.
+- **unknown** (not written): the inside of objects, walls, floors and closed furniture, below the floor, outside the room.
+
+What goes in:
+
+- The visible shapes of `scene.usda` (purposes default and render), not the colliders.
+- Glass is occupied. A real LiDAR sees through it, so a map made with one differs there.
+- The panels of automatic doors are left out, since they open for the robot. `--closed-doors` keeps them.
+- Objects are where they were placed, not where they settle in physics. The robot is not in the map.
+- Subdivision surfaces are taken before the subdivision, skinned meshes in their bind pose, and cut-out textures (leaves)
+  as whole faces. Curves and points are left out, and so are shapes with NaN values; `warnings` names them.
+
+Both files hold only surfaces, so a solid object is hollow. The map covers the area of the 2D map, up to the highest
+thing in it (at least 2 m and at most 50 m above the floor). For a scene that is too large the resolution gets coarser, as in
+the 2D map; `resolution` has the value used.
+
+To read it in ROS 2 (Jazzy, `ros-jazzy-octomap-server`):
+
+```bash
+ros2 run octomap_server octomap_server_node --ros-args -p octomap_path:=<scene>/nav/map3d.bt -p frame_id:=map \
+  -p occupancy_min_z:=0.1 -p occupancy_max_z:=1.0
+```
+
+`occupancy_min_z` and `occupancy_max_z` say which heights count as obstacles in `/projected_map`. With the defaults the
+floor counts too and nothing is free. They are heights in `map`, not above the floor: a floor higher than 0.1 m becomes an
+obstacle. For the 2D map of a scene with raised floors use `nav/map.*`.
+
 ### Try a LiDAR that is fooled by glass and mirrors
 
 Normally `/scan` sees glass and mirrors like any wall. Start with `optics:=true` and the rays pass through glass to what is

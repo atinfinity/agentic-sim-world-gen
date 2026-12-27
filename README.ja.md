@@ -91,7 +91,7 @@ flowchart TB
 - 見た目：床・壁のマテリアル（Isaac Sim同梱のMDL・CC0のPBR）、照明プリセット、雰囲気（moods）、屋外の地面・道路・建物・空（HDRI）
 - 確認：候補のサムネイル一覧・配置図（ブラウザのプレビューで動かせる）、Isaac Sim 6.1で物理チェック＋スクショ（headlessか、起動中のIsaac Simでライブ）
 - 合成データ：ReplicatorでRGB・bbox・セグメンテーション・深度（COCO / KITTI）
-- ロボット向け：ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）とドアから走れる範囲を`nav_map`で出す（[仕組み「ほかのIsaac Simの処理」](docs/architecture.md#ほかのisaac-simの処理)）
+- ロボット向け：ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）とドアから走れる範囲を`nav_map`で出す。段差や屋外向けに、3Dの点群（.pcd）とOctoMap（.bt）も出せる（`map_3d=true`）（[仕組み「ほかのIsaac Simの処理」](docs/architecture.md#ほかのisaac-simの処理)）
 - 人：`actors: true`を指定すると、床全体のナビメッシュと、`seat`を付けた物への`Sit`エフェクター（omni.anim.behavior のキャラクター用）を入れる。指定しなければ何も書かない（[人を歩かせて座らせる](#人を歩かせて座らせる)）
 - ライセンス：アセットごとに出典・ライセンスをUSDとLICENSES.mdに記録
 
@@ -177,7 +177,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | set_input / compare_photo | 入力写真の出典・撮影カメラの記録 / 写真と同じ視点で描画して並べる（Ubuntuのみ） |
 | fit_photos | 同じ部屋の写真が複数のとき、写真上の目印から部屋の寸法・開口・各カメラを求める |
 | place_from_photos / measure_photo | 写真で位置を求めた物をその位置・向きに置く / 写真と寸法を比べる |
-| nav_map | ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）と、ドアから走れる範囲 |
+| nav_map | ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）と、ドアから走れる範囲。`map_3d=true`で3Dの点群とOctoMapも |
 | slam_eval | SLAMで作った地図を正解の地図（シーンをLiDARの高さで切ったもの）と比べて採点する（[ROS 2](docs/use-ros2.md#slam-の地図を作って採点する)） |
 | make_building | できあがったシーンを階として積み、エレベーターでつなぐ。ロボットがNav2で乗って別の階へ行ける（[ROS 2](docs/use-ros2.md#エレベーターで別の階へ行く)） |
 | make_variants | 完成したシーンのバリエーション（アセット・配置・素材・サイズ）を作る |

@@ -114,7 +114,7 @@ flowchart TD
 アセットの無い窓・カーテン、写真で位置の分からない家具）は`finish`の`report_must_include`に挙げます。
 
 関係するファイル
-- [src/agentic_sim_world_gen/service/](https://github.com/atinfinity/agentic-sim-world-gen/tree/main/src/agentic_sim_world_gen/service)：CLIとMCP共通の操作。パッケージで、共有の部分は`__init__.py`（`_save`・`compose_scene`など）、ほかは`mutate.py`（`create_scene`・`start_scene`・`finish`など）、`isaac.py`（`check_in_isaac`など）、`edits.py`・`fixes.py`・`photos.py`・`read.py`に分かれています
+- [src/agentic_sim_world_gen/service/](https://github.com/atinfinity/agentic-sim-world-gen/tree/main/src/agentic_sim_world_gen/service)：CLIとMCP共通の操作。パッケージで、共有の部分は`__init__.py`（`_save`・`compose_scene`など）、ほかは`mutate.py`（`create_scene`・`start_scene`・`finish`など）、`isaac.py`（`check_in_isaac`など）、`edits.py`・`fixes.py`・`photos.py`・`read.py`・`map3d.py`（`map_3d`）に分かれています
 - [src/agentic_sim_world_gen/mcp_server.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/mcp_server.py)：MCPサーバー（ツールはserviceの関数を呼ぶだけ）
 - [src/agentic_sim_world_gen/cli.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/cli.py)：CLI（`agentic-sim-world-gen ...`）
 - [.claude/skills/world-gen/SKILL.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/.claude/skills/world-gen/SKILL.md)：Claudeが従う手順
@@ -232,7 +232,7 @@ classDiagram
   plan.json / plan.svg  間取り図を読み込んだとき
   inputs/               入力の写真（出典は <stem>.source.json）
   photo_fit.json / compare.png   写真から推定したときの結果と見比べ
-  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）、keepout_mask・speed_mask の pgm・yaml（区域があるときだけ）、slam_truth の pgm・yaml と slam_eval の json・png（SLAMの地図の採点）
+  nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）、keepout_mask・speed_mask の pgm・yaml（区域があるときだけ）、slam_truth の pgm・yaml と slam_eval の json・png（SLAMの地図の採点）、map3d の pcd・bt・json（3Dの点群とOctoMap）
   variants/             シーンのバリエーション（make_variants）
   sdg/                  合成データ
 ```
