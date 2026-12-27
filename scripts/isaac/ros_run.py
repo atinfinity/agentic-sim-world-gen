@@ -8,7 +8,8 @@ listed in the log; OmniGraphs elsewhere, e.g. the doors, keep running). The phys
   /odom, /tf (odom->base_link) robot.json "odom_hz", pose relative to the start pose
   /tf_static (base_link->base_scan) once, transient local
   /scan                       robot.json "lidar": PhysX raycasts (collision shapes only, the robot itself is skipped)
-  /cmd_vel                    -> wheel velocity targets (differential drive from robot.json "drive")
+  /cmd_vel                    -> wheel velocity targets (differential drive from robot.json "drive"); a zero
+                              already set is not written again, so the idle robot can sleep and does not creep
 With robot.json "camera" (add-robot --camera) the main loop also publishes, after each render, at camera.hz
 of sim time (Replicator annotators rgb and distance_to_image_plane on a render product of camera.prim):
   /camera/image_raw (rgb8), /camera/depth/image_raw (32FC1, m), /camera/camera_info, /camera/depth/camera_info
@@ -55,6 +56,7 @@ TOPIC_KEYS = ("clock", "tf", "tf_static", "scan", "odom", "cmd_vel")
 FRAME_KEYS = ("odom", "base_link", "base_scan")
 DRIVE_KEYS = ("left_joint", "right_joint", "wheel_radius", "wheel_separation")
 LIDAR_KEYS = ("rays", "range_min", "range_max", "hz", "intensity")
+SOLVER_ITERATIONS = 64  # position iterations of the robot; the PhysX default is 32
 
 
 def load_robot(usd_path: str | Path) -> dict:
@@ -112,6 +114,36 @@ def apply_reset(art, w0, n_dof: int) -> None:
     art.set_velocities([[0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0]])
     art.set_dof_velocities([[0.0] * n_dof])
     art.set_dof_velocity_targets([[0.0] * n_dof])
+
+
+def tune_solver(robot_prim) -> None:
+    """More solver iterations, so that the wheels come closer to their target speed.
+
+    With PhysX's default 32 position iterations at 60 Hz a robot turns less than commanded (Nova Carter: 14 % of
+    0.1 rad/s) and weaves along a Nav2 path. While the robot moves, 64 keep real time (0.87 x with a camera), 128 run
+    at 0.84 x and 255 at 0.6 x. (On the CPU 255 are free in an empty room, but 20 loose objects make it 0.1 x.)
+    robot_prim: the articulation root.
+    """
+    from pxr import Sdf
+
+    robot_prim.AddAppliedSchema("PhysxArticulationAPI")
+    a = robot_prim.CreateAttribute("physxArticulation:solverPositionIterationCount", Sdf.ValueTypeNames.Int)
+    a.Set(max(SOLVER_ITERATIONS, a.Get() or 0))
+
+
+def write_targets(art, targets: list[float], last: list[float] | None, wake) -> list[float]:
+    """Write the wheel velocity targets [rad/s] and return them, the next call's `last`.
+
+    Every write keeps the articulation awake, and an awake robot creeps by solver error (Nova Carter 0.9 mm/s).
+    So a zero that is already set is not written again, and PhysX can put the robot to sleep. A non-zero target
+    does not always wake a sleeping robot: wake() goes first.
+    """
+    if any(targets):
+        wake()
+    elif targets == last:
+        return targets
+    art.set_dof_velocity_targets([targets])
+    return targets
 
 
 def stamp(t: float) -> tuple[int, int]:
@@ -446,6 +478,7 @@ def main() -> None:
         ann_depth.attach([rp])
         print(f"ros_run: camera {cam['prim']} {cw}x{chh} at {cam['hz']} Hz", flush=True)
 
+    tune_solver(tracked)  # this session only: the usd is not saved
     physics_hz = 60.0
     for p in stage.Traverse():
         if p.IsA(UsdPhysics.Scene):
@@ -487,7 +520,8 @@ def main() -> None:
 
     from isaacsim.core.experimental.prims import Articulation
     from isaacsim.core.simulation_manager import SimulationEvent, SimulationManager
-    from omni.physx import get_physx_scene_query_interface
+    from omni.physx import get_physx_scene_query_interface, get_physx_simulation_interface
+    from pxr import PhysicsSchemaTools, UsdUtils
 
     drive, lidar, topics = robot["drive"], robot["lidar"], robot["topics"]
     art = Articulation(str(tracked.GetPath()))
@@ -496,6 +530,12 @@ def main() -> None:
         finish(1, f"joints {drive['left_joint']} / {drive['right_joint']} not in {dof}")
     iL, iR = dof.index(drive["left_joint"]), dof.index(drive["right_joint"])
     radius, sep = float(drive["wheel_radius"]), float(drive["wheel_separation"])
+    physx, stage_id = get_physx_simulation_interface(), UsdUtils.StageCache.Get().GetId(stage).ToLongInt()
+    bodies = [PhysicsSchemaTools.sdfPathToInt(p.GetPath()) for p in Usd.PrimRange(prim) if p.HasAPI(UsdPhysics.RigidBodyAPI)]
+
+    def wake() -> None:
+        for b in bodies:
+            physx.wake_up(stage_id, b)
 
     # Signals are handled by _on_signal only; rclpy's own handler would shut the context down asynchronously,
     # under the physics callbacks. The one rclpy.shutdown() is in cleanup.
@@ -572,8 +612,8 @@ def main() -> None:
     sq = get_physx_scene_query_interface()
     root_path = args.prim.rstrip("/")
     scan_every, odom_every = every(physics_hz, float(lidar["hz"])), every(physics_hz, float(robot["odom_hz"]))
-    st = {"t": 0.0, "k": 0, "p0": None, "prev": None, "scan_s": 0.0, "nscan": 0, "cam_t": None, "cam_s": 0.0,
-          "ncam": 0, "tilt": 0.0, "door_t": None}
+    st = {"t": 0.0, "k": 0, "p0": None, "prev": None, "targets": None, "scan_s": 0.0, "nscan": 0, "cam_t": None,
+          "cam_s": 0.0, "ncam": 0, "tilt": 0.0, "door_t": None}
 
     def publish_camera(t_img: float) -> None:
         """The annotators' data as Image + CameraInfo, stamped with t_img, the sim time it shows."""
@@ -612,11 +652,11 @@ def main() -> None:
             reset["req"] = False
             apply_reset(art, reset["w0"], len(dof))
             cmd["v"] = cmd["w"] = 0.0
-            st["prev"] = None
+            st["prev"], st["targets"] = None, [0.0] * len(dof)  # apply_reset wrote zeros
         wl, wr = wheel_targets(cmd["v"], cmd["w"], radius, sep)
-        tg = [[0.0] * len(dof)]
-        tg[0][iL], tg[0][iR] = wl, wr
-        art.set_dof_velocity_targets(tg)
+        tg = [0.0] * len(dof)
+        tg[iL], tg[iR] = wl, wr
+        st["targets"] = write_targets(art, tg, st["targets"], wake)
 
     def on_post(dt, _ctx) -> None:
         if stop:

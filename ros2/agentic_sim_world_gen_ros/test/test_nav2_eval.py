@@ -95,6 +95,11 @@ def test_radius_warning(root):
     d["radius"] = 0.05
     p.write_text(json.dumps(d))
     assert len(run(root, FakeClient())["warnings"]) == 1
+    # a polygon robot is compared by its half width: 0.04 m is below the map's 0.05 m, whatever its radius
+    ros = root / "s1" / "ros" / "robot.json"
+    r = json.loads(ros.read_text())
+    ros.write_text(json.dumps({**r, "radius": 0.66, "footprint": [[0.1, 0.04], [0.1, -0.04], [-0.6, -0.04], [-0.6, 0.04]]}))
+    assert run(root, FakeClient())["warnings"] == []
 
 
 def test_plan_failed(root):

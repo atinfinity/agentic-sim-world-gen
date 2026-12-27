@@ -6,7 +6,8 @@ model's radius, and the closed panels of the automatic doors (they are not in th
 - z: the top of the ground at (x, y) (raised floors indoors, raised areas outdoors) or of a solid rug
   (collider = "box") the robot touches + CLEARANCE.
   service.add_robot puts a URDF whose root link is above the bottom of its wheels higher by that much.
-- blocked_by: ids of what the robot's circle would overlap ("wall:<id>", object ids, "curb:<id>", "level:<id>",
+- blocked_by: ids of what the robot (its footprint at the given yaw, or its circle without one) would overlap
+  ("wall:<id>", object ids, "curb:<id>", "level:<id>",
   "door:<id>", "outside" when the center is off the floor). Empty when it can be put there.
 """
 
@@ -15,20 +16,14 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
+from agentic_sim_world_gen import footprint as _fp
+
 if TYPE_CHECKING:
     from agentic_sim_world_gen.scene.spec import ResolvedScene
 
 Pt = tuple[float, float]
 
 CLEARANCE = 0.01  # [m] above the ground; the robot settles by itself when the physics runs
-
-
-def _seg_dist(p: Pt, a: Pt, b: Pt) -> float:
-    ax, ay = a
-    dx, dy = b[0] - ax, b[1] - ay
-    L2 = dx * dx + dy * dy
-    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L2))
-    return math.dist(p, (ax + t * dx, ay + t * dy))
 
 
 def _closed_doors(geom) -> list[tuple[str, Pt, Pt, float]]:
@@ -46,14 +41,9 @@ def _closed_doors(geom) -> list[tuple[str, Pt, Pt, float]]:
     return out
 
 
-def _inside(p: Pt, poly: list[Pt]) -> bool:
-    """p is in the convex polygon (either winding)."""
-    side = [(b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) for a, b in zip(poly, poly[1:] + poly[:1])]
-    return all(s >= 0 for s in side) or all(s <= 0 for s in side)
-
-
-def _solid_rug_top(scene: ResolvedScene, p: Pt, radius: float, robot_top: float) -> float:
-    """The highest top [m] of the solid rugs (collider = "box") under the robot's circle; 0 without one.
+def _solid_rug_top(scene: ResolvedScene, p: Pt, radius: float, poly: list[Pt] | None, robot_top: float) -> float:
+    """The highest top [m] of the solid rugs (collider = "box") under the robot (its footprint, or its circle);
+    0 without one.
     A rug whose bottom is at robot_top [m] or higher is over the robot (one on a table) and does not count."""
     from agentic_sim_world_gen.assets.generic import is_rug
     from agentic_sim_world_gen.layout.array import instances, placed_size
@@ -66,8 +56,12 @@ def _solid_rug_top(scene: ResolvedScene, p: Pt, radius: float, robot_top: float)
             continue
         w, d, h = placed_size(o, pl.asset)
         for inst in instances(o, pl.asset):
-            rug = [(float(q[0]), float(q[1])) for q in footprint(inst.position, (w, d), inst.yaw_deg)]
-            on = _inside(p, rug) or any(_seg_dist(p, a, b) < radius for a, b in zip(rug, rug[1:] + rug[:1]))
+            rug = footprint(inst.position, (w, d), inst.yaw_deg)
+            edges = list(zip(rug, rug[1:] + rug[:1]))
+            if poly:
+                on = _fp.inside(poly[0], rug) or any(_fp.poly_seg_dist(poly, a, b) == 0 for a, b in edges)
+            else:
+                on = _fp.inside(p, rug) or any(_fp.seg_dist(p, a, b) < radius for a, b in edges)
             if on and inst.z < robot_top:
                 top = max(top, inst.z + h)
     return top
@@ -87,9 +81,11 @@ def place_grid(scene: ResolvedScene, model_radius: float, model_height: float | 
 
 
 def check_place(scene: ResolvedScene, model_radius: float, x: float, y: float,
-                model_height: float | None = None, grid: Any = None) -> dict[str, Any]:
+                model_height: float | None = None, footprint: list[list[float]] | None = None,
+                yaw_deg: float = 0.0, grid: Any = None) -> dict[str, Any]:
     """{z, blocked_by} for a robot of radius `model_radius` [m] centered at (x, y): see the module docstring.
     `model_height` [m] is the robot's top: objects whose bottom is above it do not block (default: nav.Robot's).
+    `footprint` (agentic_sim_world_gen.footprint) at `yaw_deg` replaces the circle; `model_radius` must cover it.
     `grid`: place_grid() of the same scene and robot, to try many places."""
     from agentic_sim_world_gen import nav
     from agentic_sim_world_gen.layout.room import RoomGeometry
@@ -98,9 +94,10 @@ def check_place(scene: ResolvedScene, model_radius: float, x: float, y: float,
     p = (float(x), float(y))
     robot = _robot(model_radius, model_height)
     g = grid if grid is not None else place_grid(scene, model_radius, model_height)
-    ground = nav.standing_z(geom, p)
-    z = max(ground, _solid_rug_top(scene, p, model_radius, ground + robot.height)) + CLEARANCE
     blocked: list[str] = []
+    poly = _fp.placed(footprint, *p, yaw_deg) if footprint else None
+    ground = nav.standing_z(geom, p)
+    z = max(ground, _solid_rug_top(scene, p, model_radius, poly, ground + robot.height)) + CLEARANCE
     c = g.cell(p)
     if c is None or g.cells[c[1]][c[0]] == nav.UNKNOWN:
         blocked.append("outside")
@@ -108,11 +105,13 @@ def check_place(scene: ResolvedScene, model_radius: float, x: float, y: float,
     if c is not None:
         for j in range(max(0, c[1] - k), min(g.ny, c[1] + k + 1)):
             for i in range(max(0, c[0] - k), min(g.nx, c[0] + k + 1)):
-                if g.cells[j][i] == nav.OCCUPIED and math.dist(g.center(i, j), p) < model_radius:
+                at = g.center(i, j)
+                if g.cells[j][i] == nav.OCCUPIED and (_fp.inside(at, poly) if poly else math.dist(at, p) < model_radius):
                     who = g.owner.get((i, j), "occupied")
                     if who not in blocked:
                         blocked.append(who)
     for did, a, b, half in _closed_doors(geom):
-        if _seg_dist(p, a, b) < model_radius + half and f"door:{did}" not in blocked:
+        near = _fp.poly_seg_dist(poly, a, b) < half if poly else _fp.seg_dist(p, a, b) < model_radius + half
+        if near and f"door:{did}" not in blocked:
             blocked.append(f"door:{did}")
     return {"z": round(z, 4), "blocked_by": blocked}

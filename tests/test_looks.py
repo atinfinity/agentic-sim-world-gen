@@ -52,7 +52,8 @@ def test_compose_materials_and_lights(tmp_path):
     tex = UsdShade.Shader(stage.GetPrimAtPath("/World/Room/Looks/Floor/DiffuseTexture"))
     assert tex.GetInput("file").Get().path == str((tmp_path / "tex/floor.png").resolve())
     st = floor.GetAttribute("primvars:st").Get()
-    assert max(v[0] for v in st) == pytest.approx((6 + 0.24) / 2 / 2 + 3 / 2)  # meters / tile_m
+    top = [v for v, n in zip(st, floor.GetAttribute("normals").Get(), strict=True) if n[2] > 0.5]
+    assert max(v[0] for v in top) == pytest.approx((6 + 0.24) / 2 / 2 + 3 / 2)  # meters / tile_m
 
     assert stage.GetPrimAtPath("/World/Room/Ceiling").IsValid()
     fixtures = [p for p in stage.GetPrimAtPath("/World/Lights").GetChildren() if p.GetName().startswith("Fixture")]

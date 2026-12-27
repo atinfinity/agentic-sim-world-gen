@@ -35,6 +35,35 @@ def _rot(yaw_deg: float) -> tuple[float, float]:
     return math.cos(r), math.sin(r)
 
 
+# Longest triangle edge of a floor or ground collider (m). On one 67 x 65 m quad a TurtleBot3 rocked by up to
+# 2.7 degrees and did not always come to rest; with 5 m cells it stands still. On a convex hull
+# longer than about 100 times its thickness it could not drive at all.
+FACE_MAX = 5.0
+
+
+def split_triangles(tris, longest: float) -> list:
+    """Triangles ((x, y), ...) cut until no edge is longer than `longest`. An edge is cut at its midpoint by its
+    length alone, so two triangles that share it stay joined; the winding is kept."""
+    out, todo = [], list(tris)
+    while todo:
+        a, b, c = todo.pop()
+        ab, bc, ca = (((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) if math.dist(p, q) > longest else None
+                      for p, q in ((a, b), (b, c), (c, a)))
+        cut = sum(m is not None for m in (ab, bc, ca))
+        if cut == 0:
+            out.append((a, b, c))
+            continue
+        while (ab is None) or (cut == 2 and bc is None):  # turn the triangle: its first edge (and the next) are cut
+            a, b, c, ab, bc, ca = b, c, a, bc, ca, ab
+        if cut == 1:
+            todo += [(a, ab, c), (ab, b, c)]
+        elif cut == 2:
+            todo += [(ab, b, bc), (a, ab, bc), (a, bc, c)]
+        else:
+            todo += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+    return out
+
+
 def box_mesh(stage: Usd.Stage, path: str, center, size, tile_m: float = 1.0, yaw_deg: float = 0.0,
              approx: str | None = None) -> UsdGeom.Mesh:
     """Box as a mesh (world coordinates baked in), size along its own axes, turned by yaw about Z.
@@ -81,13 +110,16 @@ def box_mesh(stage: Usd.Stage, path: str, center, size, tile_m: float = 1.0, yaw
 
 
 def prism_mesh(stage: Usd.Stage, path: str, poly, z0: float, z1: float, tile_m: float = 1.0,
-               approx: str | None = None) -> UsdGeom.Mesh:
-    """Polygon footprint extruded from z0 to z1 (world coordinates), caps ear-clipped into triangles.
+               approx: str | None = None, face_max: float | None = None) -> UsdGeom.Mesh:
+    """Polygon footprint extruded from z0 to z1 (world coordinates), caps ear-clipped into triangles
+    (cut to edges of at most face_max metres, if given: FACE_MAX for what robots drive on).
     UVs: caps x, y / tile_m; sides distance along the outline, z / tile_m. A static collider
     (convex hull if the outline is convex, else the triangle mesh; `approx` overrides)."""
     poly = ccw([tuple(p) for p in poly])
     n = len(poly)
-    tris = triangulate(poly)
+    tris = [tuple(poly[m] for m in t) for t in triangulate(poly)]
+    if face_max:
+        tris = split_triangles(tris, face_max)
     points, counts, indices, st, normals = [], [], [], [], []
 
     def add(face, uv, nrm):
@@ -98,10 +130,10 @@ def prism_mesh(stage: Usd.Stage, path: str, poly, z0: float, z1: float, tile_m: 
         st.extend(Gf.Vec2f(u / tile_m, v / tile_m) for u, v in uv)
         normals.extend([Gf.Vec3f(*nrm)] * len(face))
 
-    for i, j, k in tris:  # top (counter-clockwise seen from above) and bottom (reversed)
-        top = [(*poly[m], z1) for m in (i, j, k)]
+    for tri in tris:  # top (counter-clockwise seen from above) and bottom (reversed)
+        top = [(*p, z1) for p in tri]
         add(top, [p[:2] for p in top], (0, 0, 1))
-        bot = [(*poly[m], z0) for m in (k, j, i)]
+        bot = [(*p, z0) for p in reversed(tri)]
         add(bot, [p[:2] for p in bot], (0, 0, -1))
     u = 0.0
     for i in range(n):

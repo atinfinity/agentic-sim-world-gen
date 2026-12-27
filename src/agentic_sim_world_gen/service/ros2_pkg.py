@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from agentic_sim_world_gen import footprint
 from agentic_sim_world_gen import ros2_pkg as _pkg
 from agentic_sim_world_gen import service as core
 
@@ -78,9 +79,8 @@ def ros2_package(scene_dir: str | Path, name: str | None = None, maintainer: str
         warnings.append("scene.usda was composed from an earlier version of the scene (an edit was not composed): "
                         "Isaac Sim would show the layout before it; run compose_scene, then nav_map and ros2_package again")
     nav_r = nav.get("robot", {}).get("radius")
-    if nav_r is not None and radius > nav_r:
-        warnings.append(f"{robot['model']} has radius {robot['radius']} m, larger than the {nav_r} m nav/ was made for; "
-                        "run nav_map with a larger robot_radius")
+    if small := footprint.map_warning(robot["model"], robot, nav_r):
+        warnings.append(small)
     try:
         files = _pkg.render(pkg, robot, d, d / "nav", nav.get("made_from"), who)
     except (ValueError, KeyError, OSError) as e:

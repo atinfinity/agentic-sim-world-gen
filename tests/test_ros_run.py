@@ -183,3 +183,46 @@ def test_scan_rays_ignore_roll_and_pitch(rr):
         o1, d1 = rr.scan_rays((0, 0, 0), tilted, (0.1, 0.0, 0.2), local)
         assert (d1[:, 2] == 0).all()
         assert d1 == pytest.approx(d0) and o1 == pytest.approx(o0)
+
+
+def test_write_targets_lets_the_idle_robot_sleep_and_wakes_it_to_move(rr):
+    """writing zeros every step keeps the robot awake, and an awake robot creeps."""
+    calls = []
+
+    class Art:
+        def set_dof_velocity_targets(self, t):
+            calls.append(t)
+
+    def step(targets, last):
+        calls.clear()
+        return rr.write_targets(Art(), targets, last, lambda: calls.append("wake"))
+
+    last = step([0.0, 0.0], None)
+    assert calls == [[[0.0, 0.0]]]  # the first zero is written
+    last = step([0.0, 0.0], last)
+    assert calls == []
+    last = step([1.0, 0.0], last)
+    assert calls == ["wake", [[1.0, 0.0]]]
+    last = step([1.0, 0.0], last)
+    assert calls == ["wake", [[1.0, 0.0]]]  # an unchanged command is still written
+    last = step([-1.0, 1.0], last)
+    assert calls == ["wake", [[-1.0, 1.0]]]
+    last = step([0.0, 0.0], last)
+    assert calls == [[[0.0, 0.0]]] and last == [0.0, 0.0]  # the stop is written once
+    step([-0.0, 0.0], last)
+    assert calls == []
+
+
+def test_tune_solver(rr):
+    pytest.importorskip("pxr")
+    from pxr import Usd
+
+    stage = Usd.Stage.CreateInMemory()
+    body = stage.DefinePrim("/World/Robot/base", "Xform")
+    rr.tune_solver(body)
+    count = body.GetAttribute("physxArticulation:solverPositionIterationCount")
+    assert count.Get() == rr.SOLVER_ITERATIONS == 64
+    assert "PhysxArticulationAPI" in body.GetMetadata("apiSchemas").GetAddedOrExplicitItems()
+    count.Set(128)  # an asset that asks for more keeps it
+    rr.tune_solver(body)
+    assert count.Get() == 128

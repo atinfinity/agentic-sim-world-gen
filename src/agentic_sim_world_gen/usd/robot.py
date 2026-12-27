@@ -63,6 +63,7 @@ ROBOTS: dict[str, dict[str, Any]] = {
         # base_link and the wheels reach y +-0.24 (725 x 500 mm overall): the circle about base_link through the rear
         # corners (-0.607, +-0.25). The body is off-centre, so this is larger than half the diagonal (0.44).
         "radius": 0.66,  # [m]
+        "footprint": [[0.14, 0.25], [0.14, -0.25], [-0.607, -0.25], [-0.607, 0.25]],  # that body, in base_link
         "height": 0.6,  # [m] body top 0.41 (Robot_Volume), the XT-32 LiDAR on it at 0.526
         "topics": {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/scan", "odom": "/odom",
                    "cmd_vel": "/cmd_vel"},

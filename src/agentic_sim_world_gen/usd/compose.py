@@ -33,7 +33,7 @@ from agentic_sim_world_gen.scene.walls import applies, default_value, overrides,
 from agentic_sim_world_gen.scene.zone_floors import zone_floors
 from agentic_sim_world_gen.sdg import semantic_class
 from agentic_sim_world_gen.usd.door import build_doors
-from agentic_sim_world_gen.usd.look import bind, box_mesh, build_lights, make_material, prism_mesh
+from agentic_sim_world_gen.usd.look import FACE_MAX, bind, box_mesh, build_lights, make_material, prism_mesh
 from agentic_sim_world_gen.usd.window import build_windows
 
 # usd-core has no http(s) resolver, so every remote reference warns "Could not open asset @https:...".
@@ -96,14 +96,17 @@ def build_room(stage: Usd.Stage, scene: ResolvedScene, root: str = "/World/Room"
     n_areas = len(r.floor_areas) if not r.outdoor else 0
     zone_top = -FLAT_STEP * n_areas
     sink = FLAT_STEP * (n_areas + (1 if zones else 0))
-    floor = box_mesh(stage, f"{root}/Floor", (*slab_c, -t / 2 - sink), slab_s, floor_s["tile_m"]).GetPrim()
+    drive = dict(approx=UsdPhysics.Tokens.none, face_max=FACE_MAX)  # what robots drive on: no big hull or face (FACE_MAX)
+    floor = prism_mesh(stage, f"{root}/Floor", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], -t - sink, 0.0 - sink,
+                       floor_s["tile_m"], **drive).GetPrim()
     bind(floor, floor_m)
     label(floor, "floor")
     if zones:
         UsdGeom.Xform.Define(stage, f"{root}/ZoneFloors")
     for z in zones:
         m = make_material(stage, f"{root}/Looks/Floor_{z['id']}", z["surface"], base_dir)
-        piece = prism_mesh(stage, f"{root}/ZoneFloors/{z['id']}", z["polygon"], -t, zone_top, z["surface"]["tile_m"]).GetPrim()
+        piece = prism_mesh(stage, f"{root}/ZoneFloors/{z['id']}", z["polygon"], -t, zone_top, z["surface"]["tile_m"],
+                           **drive).GetPrim()
         bind(piece, m)
         label(piece, "floor")
         piece.SetCustomDataByKey("agentic_sim_world_gen:zone", z["id"])
@@ -112,7 +115,8 @@ def build_room(stage: Usd.Stage, scene: ResolvedScene, root: str = "/World/Room"
     for i, a in enumerate(r.floor_areas if n_areas else []):
         s = a.surface()
         m = make_material(stage, f"{root}/Looks/Floor_{a.id}", s, base_dir)
-        piece = prism_mesh(stage, f"{root}/FloorAreas/{a.id}", a.poly, -t, -FLAT_STEP * (n_areas - 1 - i), s["tile_m"]).GetPrim()
+        piece = prism_mesh(stage, f"{root}/FloorAreas/{a.id}", a.poly, -t, -FLAT_STEP * (n_areas - 1 - i), s["tile_m"],
+                           **drive).GetPrim()
         bind(piece, m)
         label(piece, "floor")
         piece.SetCustomDataByKey("agentic_sim_world_gen:floor_area", a.id)
@@ -218,7 +222,8 @@ def _build_levels(stage: Usd.Stage, r, root: str, floor_s: dict, base_dir: Path 
     for lv in r.levels:
         s = _own_surface(lv.floor, lv.color, floor_s)
         levels[lv.id] = s
-        m = prism_mesh(stage, f"{root}/Levels/{lv.id}", lv.poly, 0.0, lv.height, s["tile_m"]).GetPrim()
+        m = prism_mesh(stage, f"{root}/Levels/{lv.id}", lv.poly, 0.0, lv.height, s["tile_m"],
+                       approx=UsdPhysics.Tokens.none, face_max=FACE_MAX).GetPrim()
         bind(m, mat(s, f"Level_{lv.id}"))
         label(m, "floor")
         m.SetCustomDataByKey("agentic_sim_world_gen:level", lv.height)
@@ -324,8 +329,9 @@ def _site_parts(stage: Usd.Stage, root: str, areas, buildings, ground_s, slab, b
     ground_m = make_material(stage, f"{root}/Looks/{'Ground' if ground_below else 'Floor'}", ground_s, base_dir)
     n = len(areas)
     x0, y0, x1, y1 = slab
-    ground = box_mesh(stage, f"{root}/Ground", ((x0 + x1) / 2, (y0 + y1) / 2, -FLAT_STEP * (n + ground_below) - GROUND_T / 2),
-                      (x1 - x0, y1 - y0, GROUND_T), ground_s["tile_m"], approx=tri).GetPrim()
+    top = -FLAT_STEP * (n + ground_below)
+    ground = prism_mesh(stage, f"{root}/Ground", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], top - GROUND_T, top,
+                        ground_s["tile_m"], approx=tri, face_max=FACE_MAX).GetPrim()
     bind(ground, ground_m)
     label(ground, "ground")
     if areas:
@@ -334,7 +340,8 @@ def _site_parts(stage: Usd.Stage, root: str, areas, buildings, ground_s, slab, b
         s = resolve_surface(a.surface_or_default, "concrete")
         m = make_material(stage, f"{root}/Looks/Area_{a.id}", s, base_dir)
         top = a.top if a.top > 1e-6 else -FLAT_STEP * (n - 1 - i)
-        mesh = prism_mesh(stage, f"{root}/Areas/{a.id}", a.poly, -0.05, top, s["tile_m"], approx=tri).GetPrim()
+        mesh = prism_mesh(stage, f"{root}/Areas/{a.id}", a.poly, -0.05, top, s["tile_m"], approx=tri,
+                          face_max=FACE_MAX).GetPrim()
         bind(mesh, m)
         label(mesh, a.kind)
         mesh.SetCustomDataByKey("agentic_sim_world_gen:area", a.kind)

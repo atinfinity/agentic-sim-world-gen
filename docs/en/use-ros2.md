@@ -29,14 +29,19 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 - The start is checked first: a pose where the robot would overlap a wall, an object, a curb or a closed automatic
   door, or outside the room, is refused with the ids of what is in the way and nothing is written. Objects count as
   boxes, so the space under a table is refused too. The answer also names up to 5 places of `nav/places.json` where the
-  robot fits: a large robot is often refused at the first start place, just inside the entrance (Nova Carter in 12 of the
-  22 bundled examples, with `nav-map --radius 0.66`). Pass one of the names to `--place`. `--force` puts the robot there anyway, with a warning (physics may push it out).
+  robot fits: pass one of them to `--place`. The first start place is just inside the entrance, closer to the door the
+  smaller `nav-map`'s radius is, so a large robot is often refused there (of the 22 bundled examples, Nova Carter in
+  more than half with the map of `nav-map --radius 0.3` and in 3 with that of `--radius 0.66`). `--force` puts the
+  robot there anyway, with a warning (physics may push it out).
   The robot stands on the floor of that place (a raised floor, a sidewalk, a doorway's sill or a rug with
   `collider` = `box` included).
 - `--camera` adds an RGB-D camera (topics [below](#topics)).
-- `--model nova_carter` puts Isaac Sim's Nova Carter there instead of the TurtleBot3 Burger. Make the map for it with
-  `nav-map --radius 0.66` (`add-robot` warns otherwise). Its topics work, but **Nav2 is not tuned or checked for it**.
-  For now it turns more slowly than commanded and creeps slightly when idle.
+- `--model nova_carter` puts Isaac Sim's Nova Carter there instead of the TurtleBot3 Burger. Its radius
+  is 0.66 m (from `base_link` to the rear corners), but the check of the start and Nav2 use the body's rectangle
+  (`footprint`: 0.14 m ahead, 0.607 m behind, 0.25 m to each side) instead of that circle. `add-robot` warns when
+  `nav-map`'s radius is below half the width (0.25 m). With `--radius 0.66` the map calls places behind a 0.9 m opening
+  unreachable although the robot fits through. Nav2 was checked with it only back and forth between two rooms with a
+  0.9 m opening, not in a furnished room.
 - `ros2-pkg` writes `<scene>/ros2_pkg/<name>/` (replaced whole on every run). `--name` defaults to the scene
   folder's name, made a valid ROS 2 package name. `--maintainer "Name <email>"` sets `package.xml`'s maintainer
   (the default is a placeholder). It warns when `nav/` or `scene.usda` was made from an earlier version of the
@@ -51,7 +56,7 @@ The package:
 | `launch/bringup.launch.py` | Isaac Sim, Nav2 and rviz2 (arguments below) |
 | `launch/loopback_pose.py` | a small node that gives the start pose with `loopback:=true` (the launch starts it) |
 | `maps/map.pgm`, `maps/map.yaml` | the map from `nav/` |
-| `params/nav2_params.yaml` | Nav2 parameters of nav2_bringup (Jazzy) with the robot's radius, frames, scan topic and start pose. `default_server_timeout` is 200 ms instead of 20, so that a goal does not fail when a busy CPU answers late |
+| `params/nav2_params.yaml` | Nav2 parameters of nav2_bringup (Jazzy) with the robot's radius (or its `footprint`), frames, scan topic and start pose. `default_server_timeout` is 200 ms instead of 20, so that a goal does not fail when a busy CPU answers late |
 | `params/fastdds.xml` | Fast DDS profile, used only with `loopback:=true` |
 | `rviz/world.rviz` | map, TF, LaserScan, odometry, the Nav2 plan and the current goal |
 | `isaac/ros_run.py` | the Isaac Sim side (a copy of `scripts/isaac/ros_run.py`) |
@@ -89,6 +94,7 @@ refers to it by a relative path.
 | Key | When it is needed |
 |---|---|
 | `radius`, `height` | always [m] |
+| `footprint` | optional, for a robot that a circle makes too large, such as a long one: the corners `[[x, y], ...]` of a polygon seen from `base_link` (3 or more, [m], x forward). It must contain the origin of `base_link` and fit in the circle of `radius` |
 | `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz`; optional `intensity` (default 200) |
 | `drive` | `left_joint` and `right_joint` when the URDF does not have exactly two `continuous` joints on one parent link; `wheel_separation` and `wheel_radius` when they cannot be read (the radius comes from a cylinder collision) |
 | `frames` | `base_link` and `base_scan` (link names) when the URDF has no `base_link` or no scan link with a usual name (`base_scan`, `lidar`, `laser` ...) |
@@ -207,6 +213,23 @@ env OMNI_KIT_ACCEPT_EULA=YES RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH
 
 The MCP tools `sim_start`, `sim_status` and `sim_stop` of `agentic-sim-world-gen-mcp` do the same in the
 background. Do not run them together with `sim:=true`: that starts a second Isaac Sim.
+
+### Limits of the robot's motion
+
+- Slow turns come out smaller than commanded: PhysX does not iterate enough for the wheels to reach their target speed.
+  `ros_run.py` raises the iterations from the default 32 to 64. Even so, for commands of 0.1 / 0.2 / 0.5 rad/s Nova
+  Carter turns 56 / 93 / 96 % and the TurtleBot3 32 / 53 / 73 % of the angle (Isaac Sim 6.1). Experiments that need
+  a precise heading or absolute travel times are not a good fit.
+- While the command is 0 the wheel targets are not written again: writing them all the time makes a standing robot
+  creep by solver error. A robot that rocks, such as on uneven ground, may still move slightly.
+- The colliders of floors and the ground are cut into triangles with edges of at most 5 m. In a scene composed before
+  that, a TurtleBot3 tilted and could not drive in a room longer than about 100 times the floor's thickness (about 12 m
+  with the default 0.12 m). Run `compose` again to fix it.
+- Even for a robot with a `footprint`, `nav-map`'s reachable area and Nav2's planner use a circle. The planner's circle
+  reaches from `base_link` to the nearest edge (0.14 m for Nova Carter), so a path may lead into a gap narrower than the
+  body; the controller checks the polygon and stops there. Turning on the spot needs the space of `radius`.
+- `isaac/ros_run.py` and the Nav2 parameters are copies inside the package: for an older package, run `add-robot` and
+  `ros2-pkg` again.
 
 ### Automatic doors
 

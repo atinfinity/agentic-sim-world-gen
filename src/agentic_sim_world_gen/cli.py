@@ -566,7 +566,7 @@ def build_parser() -> argparse.ArgumentParser:
     ar.add_argument("scene", help="scene directory")
     ar.add_argument("--model", default="turtlebot3_burger", help="built-in robot: turtlebot3_burger or nova_carter (default turtlebot3_burger); ignored with --urdf")
     ar.add_argument("--urdf", help="your own robot as a URDF file (converted once by Isaac Sim; the model is its robot name)")
-    ar.add_argument("--robot-spec", dest="robot_spec", help="JSON file with what the URDF cannot give (radius, height, lidar, camera_mount ...)")
+    ar.add_argument("--robot-spec", dest="robot_spec", help="JSON file with what the URDF cannot give (radius, footprint, height, lidar, camera_mount ...)")
     arg = ar.add_mutually_exclusive_group()
     arg.add_argument("--place", help="name in nav/places.json (default: the first start)")
     arg.add_argument("--pose", type=_pose_arg, metavar="X,Y,YAW_DEG",
