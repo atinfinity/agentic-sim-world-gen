@@ -5,6 +5,8 @@ sim:=true   start Isaac Sim (ros_run.py on <scene_dir>/ros/robot.usda) with a cl
 sim:=false  Isaac runs elsewhere (a host with the same ROS_DOMAIN_ID, or by hand with ros_run.py)
 nav2:=true  Nav2 with AMCL on the map; nav2:=false a static map -> odom at the robot's start pose
 rviz:=true  rviz2 with the bundled config
+loopback:=true  no simulator at all: nav2_loopback_sim moves the robot exactly as commanded and draws /scan from the map.
+            No physics, no GPU and no localization error; Isaac Sim and AMCL are not started
 """
 
 import os
@@ -19,9 +21,10 @@ from launch.actions import (
     LogInfo,
     OpaqueFunction,
     RegisterEventHandler,
+    SetEnvironmentVariable,
     Shutdown,
 )
-from launch.conditions import IfCondition, UnlessCondition
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
@@ -45,7 +48,7 @@ def _jazzy_lib(isaac_python: str) -> str:
 
 
 def _sim(context):
-    if LaunchConfiguration("sim").perform(context).lower() not in ("true", "1"):
+    if not _on(context, "sim") or _on(context, "loopback"):
         return []
     py = LaunchConfiguration("isaac_python").perform(context)
     if not py:  # there is no `python` to fall back to on ros:jazzy (Ubuntu 24.04)
@@ -68,27 +71,99 @@ def _sim(context):
                                                       on_exit=[Shutdown(reason="Isaac Sim exited")]))]
 
 
-def generate_launch_description():
+def _on(context, name):
+    return LaunchConfiguration(name).perform(context).lower() in ("true", "1")
+
+
+def _then(step, actions):
+    """actions when the process step has done its work; the launch ends when it failed. Nothing starts during a shutdown
+    (Ctrl-C): launch would wait for it for ever."""
+    def on_exit(event, context):
+        if context.is_shutdown:
+            return []
+        if event.returncode != 0:
+            return [Shutdown(reason=f"{event.process_name} failed (exit code {event.returncode})")]
+        return actions
+    return RegisterEventHandler(OnProcessExit(target_action=step, on_exit=on_exit))
+
+
+def _needed(node, name):
+    """End the launch with the node: the others would wait for it for ever."""
+    return RegisterEventHandler(OnProcessExit(target_action=node, on_exit=lambda _, context: (
+        [] if context.is_shutdown else [Shutdown(reason=f"{name} exited")])))
+
+
+def _loopback(params, nav2):
+    """map_server and nav2_loopback_sim in place of a simulator and a localization. The loopback simulator asks for the
+    map once, when it starts, so it starts when /map is out; it stands still until loopback_pose.py gives it START.
+    nav2 (actions) comes last: its costmaps give up when odom -> base is not there in time, and Nav2 stays down."""
+    x, y, _, yaw = START
+    pose = ExecuteProcess(name="loopback_pose", output="screen", cmd=[
+        "python3", str(SHARE / "launch" / "loopback_pose.py"), str(x), str(y), str(yaw), "odom"])
+    wait = ExecuteProcess(name="wait_for_map", output="log", cmd=[
+        "ros2", "topic", "echo", "--once", "--qos-durability", "transient_local", "--qos-reliability", "reliable",
+        "--field", "info", "/map", "nav_msgs/msg/OccupancyGrid"])
+    map_server = Node(package="nav2_map_server", executable="map_server", name="map_server", output="screen",
+                      parameters=[params, {"yaml_filename": str(SHARE / "maps" / "map.yaml")}])
+    manager = Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_map_server",
+                   output="screen", parameters=[{"autostart": True, "node_names": ["map_server"]}])
+    # scan_frame_id: it looks base -> scan up only until it gets the start pose and draws no hits ever after when that
+    # failed; the base frame itself comes from the simulator, so that lookup does not wait for another node.
+    sim = Node(package="nav2_loopback_sim", executable="loopback_simulator", name="loopback_simulator", output="screen",
+               parameters=[params, {"scan_frame_id": "base_link"}],
+               remappings=[("scan", "/scan"), ("odom", "/odom"), ("cmd_vel", "/cmd_vel")])
+    # Nav2 is one process of about ten nodes. On a busy computer Fast DDS 2.14 can stop all of them for good: each waits for
+    # one of a fixed number of send buffers, and who holds them waits for the others. Let it make more when they run out.
+    profile = "FASTRTPS_DEFAULT_PROFILES_FILE"
+    dds = [] if os.environ.get(profile) else [SetEnvironmentVariable(profile, str(SHARE / "params" / "fastdds.xml"))]
+    return [
+        *dds, _needed(map_server, "map_server"), _needed(manager, "lifecycle_manager_map_server"),
+        _needed(sim, "loopback_simulator"), _then(wait, [sim, pose]), _then(pose, nav2),
+        map_server, manager, wait,
+    ]
+
+
+def _localization(context):
+    """Nav2 with AMCL; without Nav2 a static map -> odom. With loopback:=true the loopback simulator gives map -> odom."""
+    params = str(SHARE / "params" / "nav2_params.yaml")
+    if _on(context, "loopback"):
+        # The system's clock for every node. The loopback simulator's /clock is that same time, but a node on
+        # use_sim_time starts at 0 and jumps there with the first message: a costmap that is waiting for the
+        # robot's tf then takes its 60 s for over, and Nav2 stays down.
+        from nav2_common.launch import RewrittenYaml
+        params = RewrittenYaml(source_file=params, param_rewrites={"use_sim_time": "false"}).perform(context)
+        nav2 = [IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(PathJoinSubstitution(
+                [FindPackageShare("nav2_bringup"), "launch", "bringup_launch.py"])),
+            launch_arguments={"params_file": params, "slam": "False", "use_localization": "False",
+                              "use_sim_time": "false", "autostart": "true"}.items())]
+        return _loopback(params, nav2 if _on(context, "nav2") else [])
+    if _on(context, "nav2"):
+        return [IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(PathJoinSubstitution(
+                [FindPackageShare("nav2_bringup"), "launch", "bringup_launch.py"])),
+            launch_arguments={"map": str(SHARE / "maps" / "map.yaml"), "params_file": params,
+                              "use_sim_time": "true", "autostart": "true"}.items())]
     x, y, z, yaw = START
+    return [Node(package="tf2_ros", executable="static_transform_publisher", name="map_to_odom",
+                 arguments=["--x", str(x), "--y", str(y), "--z", str(z), "--yaw", str(yaw),
+                            "--frame-id", "map", "--child-frame-id", "odom"],
+                 parameters=[{"use_sim_time": True}])]
+
+
+def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("sim", default_value="true", description="start Isaac Sim (ros_run.py)"),
         DeclareLaunchArgument("nav2", default_value="true", description="Nav2 + AMCL; false: static map->odom"),
+        DeclareLaunchArgument("loopback", default_value="false",
+                              description="nav2_loopback_sim instead of Isaac Sim and AMCL (no physics, no GPU)"),
         DeclareLaunchArgument("rviz", default_value="false", description="start rviz2"),
         DeclareLaunchArgument("isaac_python", default_value="",
                               description="the pip Isaac Sim's python (<venv>/bin/python); needed by sim:=true"),
         DeclareLaunchArgument("scene_dir", default_value=SCENE_DIR, description="the agentic-sim-world-gen scene folder"),
         DeclareLaunchArgument("seconds", default_value="0", description="Isaac run time in seconds (0: until stopped)"),
         OpaqueFunction(function=_sim),
-        Node(package="tf2_ros", executable="static_transform_publisher", name="map_to_odom",
-             arguments=["--x", str(x), "--y", str(y), "--z", str(z), "--yaw", str(yaw),
-                        "--frame-id", "map", "--child-frame-id", "odom"],
-             parameters=[{"use_sim_time": True}], condition=UnlessCondition(LaunchConfiguration("nav2"))),
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(PathJoinSubstitution(
-                [FindPackageShare("nav2_bringup"), "launch", "bringup_launch.py"])),
-            launch_arguments={"map": str(SHARE / "maps" / "map.yaml"), "params_file": str(SHARE / "params" / "nav2_params.yaml"),
-                              "use_sim_time": "true", "autostart": "true"}.items(),
-            condition=IfCondition(LaunchConfiguration("nav2"))),
+        OpaqueFunction(function=_localization),
         Node(package="rviz2", executable="rviz2", name="rviz2", arguments=["-d", str(SHARE / "rviz" / "world.rviz")],
              parameters=[{"use_sim_time": True}], output="screen", condition=IfCondition(LaunchConfiguration("rviz"))),
     ])

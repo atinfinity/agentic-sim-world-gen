@@ -142,7 +142,8 @@ def test_old_logs_are_removed(env):
 
 def test_env_matches_launch_template():
     """The environment is the one of the generated launch.py's _sim."""
-    robot = {"pose": {"x": 0, "y": 0, "yaw_deg": 0}, "frames": {"odom": "odom"}}
+    robot = {"pose": {"x": 0, "y": 0, "yaw_deg": 0}, "frames": {"odom": "odom", "base_link": "base_link"},
+             "topics": {"scan": "/scan"}}
     text = ros2_pkg.launch_py("pkg", robot, "/s")
     drop = next(ast.literal_eval(n.value) for n in ast.parse(text).body
                 if isinstance(n, ast.Assign) and n.targets[0].id == "ISAAC_ENV_DROP")

@@ -7,10 +7,11 @@
 # License: Apache-2.0 (package.xml of nav2_bringup), http://www.apache.org/licenses/LICENSE-2.0
 #   Copyright the Nav2 contributors (nav2_bringup maintainers: Michael Jeronimo, Steve Macenski, Carlos Orduno).
 # Changes from the original (Apache-2.0 section 4(b)): values became tokens, `use_sim_time`
-#   was added to every node, and `set_initial_pose` / `initial_pose` were added to amcl. Nothing else changed.
+#   was added to every node, and `set_initial_pose` / `initial_pose` were added to amcl,
+#   bt_navigator.default_server_timeout went from 20 to 200 ms and loopback_simulator.use_sim_time is always false.
 #
 # Tokens (replace every occurrence with str.replace; the result has no at-sign left):
-#   USE_SIM_TIME      use_sim_time under every node's ros__parameters (new key)             true / false
+#   USE_SIM_TIME      use_sim_time under every node's ros__parameters (new key), except loopback_simulator  true / false
 #   ROBOT_RADIUS      robot_radius, local_costmap and global_costmap (was 0.22)              metres
 #   INFLATION_RADIUS  inflation_layer.inflation_radius, both costmaps (was 0.70 / 0.7)       metres
 #   INITIAL_X INITIAL_Y INITIAL_YAW  amcl initial_pose x / y / yaw (new; set_initial_pose: true)
@@ -80,7 +81,7 @@ bt_navigator:
     robot_base_frame: base_link
     odom_topic: /odom
     bt_loop_duration: 10
-    default_server_timeout: 20
+    default_server_timeout: 200  # [ms], was 20: on a busy CPU one late answer of the planner aborts the whole goal
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]
@@ -505,7 +506,7 @@ docking_server:
 
 loopback_simulator:
   ros__parameters:
-    use_sim_time: true
+    use_sim_time: false  # it publishes /clock itself; with true it waits for its own clock and never moves
     base_frame_id: "base_link"
     odom_frame_id: "odom"
     map_frame_id: "map"

@@ -4,6 +4,7 @@ import ast
 import importlib.util
 import json
 import re
+import types
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -12,8 +13,9 @@ import yaml
 
 from agentic_sim_world_gen import cli, ros2_pkg, service
 
-EXPECTED = {"package.xml", "CMakeLists.txt", "launch/bringup.launch.py", "maps/map.pgm", "maps/map.yaml",
-            "params/nav2_params.yaml", "rviz/world.rviz", "isaac/ros_run.py", "agentic_sim_world_gen.json"}
+EXPECTED = {"package.xml", "CMakeLists.txt", "launch/bringup.launch.py", "launch/loopback_pose.py", "maps/map.pgm",
+            "maps/map.yaml", "params/nav2_params.yaml", "params/fastdds.xml", "rviz/world.rviz", "isaac/ros_run.py",
+            "agentic_sim_world_gen.json"}
 ROBOT = {"format_version": 1, "model": "turtlebot3_burger", "prim": "/World/Robot",
          "pose": {"x": 1.5, "y": -2.0, "z": 0.01, "yaw_deg": 90.0}, "place": "entrance",
          "topics": {"clock": "/clock", "tf": "/tf", "scan": "/scan", "odom": "/odom", "cmd_vel": "/cmd_vel"},
@@ -37,7 +39,7 @@ def scene(tmp_path):
     return make(tmp_path)
 
 
-def test_writes_nine_files(scene):
+def test_writes_every_file(scene):
     r = service.ros2_package(scene)
     assert r["ok"], r
     assert r["name"] == "cafe"
@@ -71,6 +73,7 @@ def test_no_at_sign_left(scene):
 def test_nav2_params_match_robot(scene):
     service.ros2_package(scene)
     p = yaml.safe_load((scene / "ros2_pkg" / "cafe" / "params" / "nav2_params.yaml").read_text())
+    assert p["bt_navigator"]["ros__parameters"]["default_server_timeout"] == 200  # 20 ms aborts goals on a busy CPU
     assert p["amcl"]["ros__parameters"]["initial_pose"] == {"x": 1.5, "y": -2.0, "z": 0.0, "yaw": pytest.approx(1.5708, abs=1e-4)}
     for c in ("local_costmap", "global_costmap"):
         assert p[c][c]["ros__parameters"]["robot_radius"] == 0.105
@@ -99,7 +102,7 @@ def test_launch_py(scene):
     tree = ast.parse(src)
     declared = {n.args[0].value for n in ast.walk(tree)
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "DeclareLaunchArgument"}
-    assert declared == {"sim", "nav2", "rviz", "isaac_python", "scene_dir", "seconds"}
+    assert declared == {"sim", "nav2", "rviz", "isaac_python", "scene_dir", "seconds", "loopback"}
     assert str(scene) in src
 
 
@@ -118,7 +121,6 @@ def test_urdf_robot_reached_through_scene_dir(scene):
 def _load_launch(path: Path, monkeypatch, share: Path):
     """The generated launch file with stand-in launch / launch_ros modules: each action records its arguments."""
     import sys
-    import types
 
     class Act:
         def __init__(self, *a, **kw):
@@ -126,21 +128,23 @@ def _load_launch(path: Path, monkeypatch, share: Path):
 
     class Conf(Act):
         def perform(self, context):
-            return context[self.a[0]]
+            return context.get(self.a[0], "false") if self.a[0] == "loopback" else context[self.a[0]]
 
     names = {"launch": ["LaunchDescription"],
              "launch.actions": ["DeclareLaunchArgument", "ExecuteProcess", "IncludeLaunchDescription", "LogInfo",
-                                "OpaqueFunction", "RegisterEventHandler", "Shutdown"],
-             "launch.conditions": ["IfCondition", "UnlessCondition"], "launch.event_handlers": ["OnProcessExit"],
+                                "OpaqueFunction", "RegisterEventHandler", "SetEnvironmentVariable", "Shutdown"],
+             "launch.conditions": ["IfCondition"], "launch.event_handlers": ["OnProcessExit"],
              "launch.launch_description_sources": ["PythonLaunchDescriptionSource"],
              "launch.substitutions": ["PathJoinSubstitution"], "launch_ros.actions": ["Node"],
-             "launch_ros.substitutions": ["FindPackageShare"]}
+             "launch_ros.substitutions": ["FindPackageShare"], "nav2_common.launch": ["RewrittenYaml"]}
+    monkeypatch.setitem(sys.modules, "nav2_common", types.ModuleType("nav2_common"))
     for mod, cls in names.items():
         m = types.ModuleType(mod)
         for c in cls:
             setattr(m, c, type(c, (Act,), {}))
         monkeypatch.setitem(sys.modules, mod, m)
     sys.modules["launch.substitutions"].LaunchConfiguration = Conf
+    sys.modules["nav2_common.launch"].RewrittenYaml.perform = lambda self, context: ("rewritten", self.kw)
     ament = types.ModuleType("ament_index_python.packages")
     ament.get_package_share_directory = lambda name: str(share)
     monkeypatch.setitem(sys.modules, "ament_index_python", types.ModuleType("ament_index_python"))
@@ -170,6 +174,82 @@ def test_launch_shuts_down_without_isaac_python_or_when_isaac_exits(scene, monke
     assert ns["_sim"]({**ctx, "sim": "false"}) == []  # sim:=false: nothing waits for Isaac Sim
     decl = {a.a[0]: a.kw for a in ns["generate_launch_description"]().a[0] if type(a).__name__ == "DeclareLaunchArgument"}
     assert decl["isaac_python"]["default_value"] == ""
+
+
+def test_launch_localization(scene, monkeypatch):
+    """Without loopback: Nav2 with AMCL on the map, or a static map -> odom at the start pose, in simulation time."""
+    service.ros2_package(scene)
+    pkg = scene / "ros2_pkg" / "cafe"
+    ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
+    (nav2,) = ns["_localization"]({"nav2": "true"})
+    args = dict(nav2.kw["launch_arguments"])
+    assert args == {"map": str(pkg / "maps" / "map.yaml"), "params_file": str(pkg / "params" / "nav2_params.yaml"),
+                    "use_sim_time": "true", "autostart": "true"}
+    (tf,) = ns["_localization"]({"nav2": "false"})
+    x, y, z, yaw = ns["START"]
+    assert tf.kw["executable"] == "static_transform_publisher" and tf.kw["parameters"] == [{"use_sim_time": True}]
+    assert tf.kw["arguments"] == ["--x", str(x), "--y", str(y), "--z", str(z), "--yaw", str(yaw),
+                                  "--frame-id", "map", "--child-frame-id", "odom"]
+
+
+def test_launch_loopback(scene, monkeypatch):
+    """nav2_loopback_sim in place of Isaac Sim and AMCL; it starts after /map is out, on the system's clock."""
+    fr = {**ROBOT["frames"], "base_link": "my_base", "base_scan": "lidar"}
+    topics = {**ROBOT["topics"], "scan": "/lidar", "odom": "/wheel_odom", "cmd_vel": "/base/cmd_vel"}
+    (scene / "ros" / "robot.json").write_text(json.dumps({**ROBOT, "frames": fr, "topics": topics}))
+    service.ros2_package(scene)
+    pkg = scene / "ros2_pkg" / "cafe"
+    ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
+    on = {"sim": "true", "nav2": "true", "loopback": "true"}
+    assert ns["_sim"](on) == []  # sim's default is true: loopback:=true alone is enough
+    profile = "FASTRTPS_DEFAULT_PROFILES_FILE"
+    monkeypatch.setenv(profile, "/mine.xml")  # the user's own profile stays
+    assert not any(type(a).__name__ == "SetEnvironmentVariable" for a in ns["_localization"](on))
+    monkeypatch.delenv(profile)
+    acts = ns["_localization"](on)
+    assert type(acts[0]).__name__ == "SetEnvironmentVariable"  # before any node
+    assert acts[0].a == (profile, str(pkg / "params" / "fastdds.xml"))
+    dds = ET.parse(acts[0].a[1]).getroot()
+    assert dds.findtext(".//{*}send_buffers/{*}dynamic") == "true"
+    assert dds.find(".//{*}participant").get("is_default_profile") == "true"  # without it nothing uses the profile
+    nodes = {a.kw["name"]: a.kw for a in acts if type(a).__name__ == "Node"}
+    assert set(nodes) == {"map_server", "lifecycle_manager_map_server"}  # no static map -> odom
+    (wait,) = [a for a in acts if type(a).__name__ == "ExecuteProcess"]
+    ends = {id(a.a[0].kw["target_action"]): a.a[0].kw["on_exit"] for a in acts if type(a).__name__ == "RegisterEventHandler"}
+
+    def after(step, code=0, down=False, ends=ends):
+        return ends[id(step)](types.SimpleNamespace(returncode=code, process_name="step-1"),
+                              types.SimpleNamespace(is_shutdown=down))
+
+    assert "/map" in wait.kw["cmd"]
+    sim, pose = after(wait)
+    assert sim.kw["package"] == "nav2_loopback_sim" and sim.kw["parameters"][1] == {"scan_frame_id": "my_base"}
+    assert dict(sim.kw["remappings"]) == {"scan": "/lidar", "odom": "/wheel_odom", "cmd_vel": "/base/cmd_vel"}
+    x, y, _, yaw = ns["START"]
+    assert pose.kw["cmd"] == ["python3", str(pkg / "launch" / "loopback_pose.py"), str(x), str(y), str(yaw), "odom"]
+    ast.parse((pkg / "launch" / "loopback_pose.py").read_text())
+    assert not any(type(a).__name__ == "IncludeLaunchDescription" for a in acts)  # Nav2 waits for the robot's tf
+    (inc,) = after(pose)
+    for step in (wait, pose):
+        assert after(step, down=True) == after(step, code=-2, down=True) == []  # Ctrl-C: nothing new is started
+        (stop,) = after(step, code=1)
+        assert type(stop).__name__ == "Shutdown" and "step-1 failed (exit code 1)" in stop.kw["reason"]
+    server, manager = (next(a for a in acts if a.kw.get("name") == n) for n in ("map_server", "lifecycle_manager_map_server"))
+    for node in (server, manager, sim):
+        assert [type(a).__name__ for a in after(node)] == ["Shutdown"] and after(node, down=True) == []
+    args = dict(inc.kw["launch_arguments"])
+    assert (args["slam"], args["use_localization"], args["use_sim_time"]) == ("False", "False", "false")
+    # every node on the system's clock: a jump from 0 to it makes a waiting costmap give up
+    wall = ("rewritten", {"source_file": str(pkg / "params" / "nav2_params.yaml"), "param_rewrites": {"use_sim_time": "false"}})
+    assert args["params_file"] == sim.kw["parameters"][0] == nodes["map_server"]["parameters"][0] == wall
+    assert not any("use_sim_time" in d for n in (sim.kw, *nodes.values()) for d in n["parameters"] if isinstance(d, dict))
+    bare = ns["_localization"]({**on, "nav2": "false"})
+    ends2 = {id(a.a[0].kw["target_action"]): a.a[0].kw["on_exit"] for a in bare if type(a).__name__ == "RegisterEventHandler"}
+    _, pose2 = after(bare[-1], ends=ends2)
+    assert after(pose2, ends=ends2) == []  # a function: launch (Jazzy) fails on an empty list
+    params = yaml.safe_load((pkg / "params" / "nav2_params.yaml").read_text())
+    assert params["loopback_simulator"]["ros__parameters"]["use_sim_time"] is False
+
 
 def test_package_xml(scene):
     service.ros2_package(scene)
