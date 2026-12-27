@@ -68,16 +68,21 @@ URDF は Isaac Sim 6.1 が変換するので、初回は Isaac Sim の Python(`I
 | キー | 要るとき |
 |---|---|
 | `radius`、`height` | いつも [m] |
-| `lidar` | いつも。`rays`(整数)・`range_min`・`range_max`・`hz` |
+| `lidar` | いつも。`rays`(整数)・`range_min`・`range_max`・`hz`。`intensity`は任意(既定 200) |
 | `drive` | 同じ親リンクの`continuous`関節がちょうど 2 本でないとき`left_joint`と`right_joint`。URDF から読めないとき`wheel_separation`と`wheel_radius`(半径は円柱の collision から読む) |
 | `frames` | URDF に`base_link`が無い、またはよくある名前(`base_scan`・`lidar`・`laser`など)のスキャン用リンクが無いとき、`base_link`と`base_scan`(リンク名) |
 | `camera_mount` | `--camera`を付けるとき。`parent`のリンクと、その上の`xyz` |
+| `frame_prims` | 任意。変換した USD の中で、フレームの prim の名前がリンク名と違うとき、`{"<frame>": "<prim>"}` |
+| `topics` | 任意。`scan`・`odom`・`cmd_vel`などのトピック名 |
+| `odom_hz` | 任意。`/odom`と`/tf`の頻度(既定 30) |
 | `frictionless` | キャスターなど、滑らせるリンク |
 | `packages` | `package://<name>/`のメッシュがあり、URDF より上に同じ名前のフォルダが無いとき、`{"<name>": "<folder>"}` |
 
-足りないものや、型・値の違うもの(`wheel_radius`が 0 など)があると何も書かず、そのキーと、選ぶための関節とリンクの一覧を返す。
+足りないもの、型・値の違うもの(`wheel_radius`が 0 など)、知らないキー(書き間違い)があると何も書かず、そのキーと、選ぶための関節とリンクの一覧を返す。
 
 駆動輪の`<axis>`は、2 本とも`base_link`のフレームで見て左(`0 1 0`)を向いている必要がある。右向きだと、前進の指令でその車輪が逆に回るので断る。
+
+置く位置と`/odom`・`/scan`の基準は`base_link`。ルートリンクが別(`base_footprint`など)で、`base_link`がそこからずれたり向きが違ったりしてもよい。傾いている`base_link`は断る。
 
 車輪の下端がルートリンクより低い URDF(`base_link`が車軸の高さにあるなど)は、その分だけ高く置くので、車輪は床の上から始まる。見るのは駆動輪だけで、駆動輪より低いキャスターは床に入って始まる。
 

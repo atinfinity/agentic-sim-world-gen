@@ -45,7 +45,7 @@
   "prim": "/World/Robot/Geometry/base_footprint/base_link/agentic_sim_world_gen_camera",
   "width": 640,
   "height": 480,
-  "hz": 10,
+  "hz": 5,
   "hfov_deg": 69.0,
   "topics": {
    "image": "/camera/image_raw",

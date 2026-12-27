@@ -1537,11 +1537,30 @@ def tool_help(name: str, model: str | None = None) -> str:
 mcp_schema.compact(mcp._tool_manager)  # smaller tool list; validation keeps the full models
 
 
+def _stop_isaac_on_signals() -> None:
+    """A kill of this server or a closed terminal stops the Isaac Sim run under way too: it has a process group of its
+    own (service.isaac._run_isaac). A tool may run in another thread than the handler, so the group is killed here."""
+    import os
+    import signal
+
+    from agentic_sim_world_gen.service import isaac
+
+    def leave(n, _frame) -> None:
+        isaac.stop_running()
+        signal.signal(n, signal.SIG_DFL)
+        os.kill(os.getpid(), n)
+
+    for s in (signal.SIGHUP, signal.SIGTERM):
+        if signal.getsignal(s) == signal.SIG_DFL:  # one set to be ignored (nohup) stays ignored
+            signal.signal(s, leave)
+
+
 def main() -> None:
     from agentic_sim_world_gen.preview import server
 
     # once per process: previews opened by create_scene (service.start_scene) word themselves for MCP
     server.set_launcher("mcp")
+    _stop_isaac_on_signals()
     mcp.run()
 
 

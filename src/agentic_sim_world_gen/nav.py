@@ -3,8 +3,8 @@
 
 - The map frame is the stage's XY (Z-up, meters); map.yaml's origin is the lower left corner of the grid.
 - Occupied (0): walls (openings cut out; a window counts by its sill / head height) and objects whose height
-  range overlaps the robot's band [min_height, height]. Free (254): the floor inside the room. Unknown (205):
-  outside the room. Outdoors the site is free, buildings and water are occupied and so are the edges of
+  range overlaps the robot's band [min_height, height] above the floor there (a raised floor carries the robot
+  up). Free (254): the floor inside the room. Unknown (205): outside the room. Outdoors the site is free, buildings and water are occupied and so are the edges of
   raised areas (curbs) higher than `step`. Indoors the edges of raised floors higher than `step` are occupied, and
   so are stairs and railings.
 - "bbox" maps use each object's bounding box (the space under a desk is blocked: the safe side). "isaac" maps
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -63,6 +64,7 @@ class Grid:
     cells: list[list[int]]  # [j][i], j = y index from the bottom
     owner: dict[tuple[int, int], str] = field(default_factory=dict)  # occupied cell -> object / wall id
     source: str = "bbox"
+    kept: set[tuple[int, int]] = field(default_factory=set)  # blocked whatever the colliders say: floor edges, water
 
     def center(self, i: int, j: int) -> Pt:
         return (self.x0 + (i + 0.5) * self.res, self.y0 + (j + 0.5) * self.res)
@@ -89,6 +91,29 @@ class Grid:
         return (self.x0, self.y0, self.x0 + self.nx * self.res, self.y0 + self.ny * self.res)
 
 
+def has_raised(room: Any) -> bool:
+    """The floor is not all at z = 0."""
+    return bool(room.areas if room.outdoor else room.levels)
+
+
+def _raised(geom: Any) -> list[tuple[float, list[Pt]]]:
+    """(top, outline) of what RoomGeometry.ground_z looks at."""
+    if not geom.room.outdoor:
+        return [(v.height, v.poly) for v in geom.room.levels]
+    return [(a.top, geom.zones[a.id]) for a in geom.room.areas if a.top > 0]
+
+
+def _ground_z(geom: Any) -> Callable[[Pt], float]:
+    """geom.ground_z for many points: outlines away from the point are skipped by their boxes."""
+    boxes = [(top, poly, min(x for x, _ in poly), min(y for _, y in poly), max(x for x, _ in poly), max(y for _, y in poly))
+             for top, poly in _raised(geom)]
+
+    def at(p: Pt) -> float:
+        return max((t for t, poly, x0, y0, x1, y1 in boxes
+                    if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and point_in_polygon(p, poly)), default=0.0)
+    return at
+
+
 def _overlaps(z: tuple[float, float], band: tuple[float, float]) -> bool:
     return z[0] < band[1] and z[1] > band[0]
 
@@ -102,7 +127,8 @@ def _extent(geom) -> tuple[float, float, float, float]:
 
 
 def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = RESOLUTION) -> tuple[Grid, list[str]]:
-    """Occupancy grid of the scene from the objects' bounding boxes. Returns (grid, warnings)."""
+    """Occupancy grid of the scene from the objects' bounding boxes. Returns (grid, warnings).
+    The robot's band starts at the floor of each cell."""
     from agentic_sim_world_gen.layout.room import RoomGeometry
     from agentic_sim_world_gen.layout.usability import _units
 
@@ -154,53 +180,77 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
         for u0, u1, z0, z1, _ in w.pieces():
             if _overlaps((z0, z1), band):
                 fill(w.rect(u0, u1, -w.thickness / 2, w.thickness / 2), OCCUPIED, f"wall:{w.id}", res / 2)
+    floor_at = _ground_z(geom)
+
+    def cross(p: Pt, q: Pt) -> bool:
+        return abs(floor_at(p) - floor_at(q)) > robot.step
+
     if room.outdoor:
         for b in room.buildings:
             fill(b.poly, OCCUPIED, f"building:{b.id}", res / 2)
         for a in room.areas:
             if a.kind in WATER:
                 fill(a.poly, OCCUPIED, f"area:{a.id}")
+                g.kept.update(g.cells_in(a.poly, 0.0))
             elif a.top > robot.step:
-                _edges(g, a.poly, f"curb:{a.id}")
+                _edges(g, a.poly, f"curb:{a.id}", cross)
     else:  # raised floors: their edges block like curbs; stairs and railings are solid
         from agentic_sim_world_gen.scene import levels as lv
 
         for L in room.levels:
             if L.height > robot.step:
-                _edges(g, L.poly, f"level:{L.id}")
+                _edges(g, L.poly, f"level:{L.id}", cross)
         for s in room.stairs:
             fill(lv.footprint(lv.flight(room, s), s.width), OCCUPIED, f"stairs:{s.id}", res / 2)
         for r in lv.rails(room):
             fill(lv.rail_rect(r), OCCUPIED, f"rail:{r['owner']}", res / 2)
         for c in room.columns:  # columns
             fill(c.poly, OCCUPIED, f"column:{c.id}", res / 2)
+    raised = has_raised(room)
     for u in _units(scene):
         if u.o.layout and u.o.layout.ceiling:
             continue
-        if _overlaps((u.z, u.top), band):
-            fill(u.poly, OCCUPIED, u.id, res / 2)
+        if not raised:
+            if _overlaps((u.z, u.top), band):
+                fill(u.poly, OCCUPIED, u.id, res / 2)
+            continue
+        for i, j in g.cells_in(u.poly, res / 2):  # the robot's band starts at the floor of that cell
+            floor = floor_at(g.center(i, j))
+            if _overlaps((u.z - floor, u.top - floor), band):
+                g.cells[j][i] = OCCUPIED
+                g.owner[(i, j)] = u.id
     return g, warnings
 
 
-def _edges(g: Grid, poly: list[Pt], who: str) -> None:
-    """Mark the cells along a polygon's outline (a curb: the raised area itself is drivable)."""
+def _edges(g: Grid, poly: list[Pt], who: str, cross: Callable[[Pt, Pt], bool]) -> None:
+    """Mark the cells along a polygon's outline (a curb: the raised area itself is drivable) where the robot cannot
+    `cross` from one side to the other: not between two raised areas of the same height."""
     n = len(poly)
     for k in range(n):
         (ax, ay), (bx, by) = poly[k], poly[(k + 1) % n]
         steps = max(1, int(math.dist((ax, ay), (bx, by)) / (g.res / 2)))
+        d = math.dist((ax, ay), (bx, by)) or 1.0
+        off = min(g.res / 2, 0.01)  # just beside the line: a strip narrower than a cell has edges too
+        ox, oy = (ay - by) / d * off, (bx - ax) / d * off
         for s in range(steps + 1):
+            t = min(max(s / steps, 0.5 / steps), 1 - 0.5 / steps)  # at the corner itself the sides are not clear
+            x, y = ax + t * (bx - ax), ay + t * (by - ay)
+            if not cross((x + ox, y + oy), (x - ox, y - oy)):
+                continue
             t = s / steps
             c = g.cell((ax + t * (bx - ax), ay + t * (by - ay)))
             if c is not None and g.cells[c[1]][c[0]] != UNKNOWN:
                 g.cells[c[1]][c[0]] = OCCUPIED
                 g.owner[c] = who
+                g.kept.add(c)
 
 
 def with_occupancy(g: Grid, raw: dict[str, Any]) -> Grid:
     """The bbox grid's inside / outside with the occupancy of an Isaac Sim map (scripts/isaac/nav_map.py:
     {"min": [x, y], "res", "dims": [w, h], "occupied": [cell indices, row-major from min]}).
     Free cells the Isaac map calls occupied become occupied (owner from the bbox map if it had one there,
-    else "isaac"); occupied bbox cells the Isaac map calls free become free."""
+    else "isaac"); occupied bbox cells the Isaac map calls free become free, but for the
+    edges of raised floors and water (`kept`): no collider stands on either side of an edge."""
     mx, my = raw["min"][0], raw["min"][1]
     r = raw["res"]
     w, h = raw["dims"][0], raw["dims"][1]
@@ -215,6 +265,7 @@ def with_occupancy(g: Grid, raw: dict[str, Any]) -> Grid:
             if not (0 <= a < w and 0 <= b < h):
                 continue
             hit = (b * w + a) in occ
+            hit = hit or (i, j) in g.kept
             out.cells[j][i] = OCCUPIED if hit else FREE
             if hit:
                 out.owner[(i, j)] = g.owner.get((i, j), "isaac")

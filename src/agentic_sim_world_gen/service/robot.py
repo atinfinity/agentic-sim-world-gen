@@ -196,6 +196,15 @@ def _at(p: dict[str, Any]) -> tuple[float, float, float]:
     return float(p["x"]), float(p["y"]), float(p["yaw_deg"])
 
 
+def _root_pose(base: tuple[float, float, float] | None, x: float, y: float, yaw: float) -> tuple[float, float, float]:
+    """Where the root link goes so that base_link, at `base` (x, y [m], yaw [rad]) in it, is at (x, y, yaw [deg])."""
+    if not base or not any(base):
+        return x, y, yaw
+    a = math.radians(yaw) - base[2]
+    return (x - math.cos(a) * base[0] + math.sin(a) * base[1], y - math.sin(a) * base[0] - math.cos(a) * base[1],
+            math.degrees(a))
+
+
 def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: str | None = None,
               pose: tuple[float, float, float] | None = None, camera: bool = False,
               force: bool = False, urdf: str | Path | None = None,
@@ -306,7 +315,8 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
     else:
         ref = _robot.asset_ref(spec)
     try:
-        _robot.write_layer(usd, out, spec, ref, x, y, yaw, z, camera=camera)
+        _robot.write_layer(usd, out, spec, ref, *_root_pose(prep["uspec"].base_in_root if prep else None, x, y, yaw), z,
+                           camera=camera)
         if prep:
             old = atomic.temp_for(dest)
             had = dest.exists()

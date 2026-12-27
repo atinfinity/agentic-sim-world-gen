@@ -54,6 +54,18 @@ def isaac_python() -> Path | None:
     return py if py.exists() else None
 
 
+_isaac_groups: set[int] = set()  # process groups of the Isaac Sim runs under way
+
+
+def stop_running() -> None:
+    """Kill the Isaac Sim runs under way (for a signal handler: the process is about to end)."""
+    for pgid in list(_isaac_groups):
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
 def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subprocess.CompletedProcess | None, dict[str, Any]]:
     """Run a script of scripts/isaac with Isaac Sim's Python. Returns (process, error dict or {})."""
     py = isaac_python()
@@ -70,6 +82,7 @@ def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subproces
     # running (it holds its GPU memory and goes on writing its files).
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
                           stdin=subprocess.DEVNULL) as p:  # DEVNULL: never block on the EULA prompt
+        _isaac_groups.add(p.pid)
         try:
             out, errors = p.communicate(timeout=timeout_s)
         except BaseException:  # a timeout, or Ctrl-C, which does not reach the new group by itself
@@ -78,6 +91,8 @@ def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subproces
             except (ProcessLookupError, PermissionError):
                 pass
             raise
+        finally:
+            _isaac_groups.discard(p.pid)
     return subprocess.CompletedProcess(cmd, p.returncode, out, errors), {}
 
 

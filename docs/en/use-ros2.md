@@ -87,18 +87,24 @@ refers to it by a relative path.
 | Key | When it is needed |
 |---|---|
 | `radius`, `height` | always [m] |
-| `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz` |
+| `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz`; optional `intensity` (default 200) |
 | `drive` | `left_joint` and `right_joint` when the URDF does not have exactly two `continuous` joints on one parent link; `wheel_separation` and `wheel_radius` when they cannot be read (the radius comes from a cylinder collision) |
 | `frames` | `base_link` and `base_scan` (link names) when the URDF has no `base_link` or no scan link with a usual name (`base_scan`, `lidar`, `laser` ...) |
 | `camera_mount` | with `--camera`: the `parent` link and `xyz` on it |
+| `frame_prims` | optional: `{"<frame>": "<prim>"}` when a frame's prim in the converted USD has another name than its link |
+| `topics` | optional: names for `scan`, `odom`, `cmd_vel` and the other topics |
+| `odom_hz` | optional: rate of `/odom` and `/tf` (default 30) |
 | `frictionless` | links that slide, such as casters |
 | `packages` | `{"<name>": "<folder>"}` for `package://<name>/` meshes when no folder above the URDF has that name |
 
-When something is missing or has a wrong type or value (such as a `wheel_radius` of 0), nothing is written, and the answer
+When something is missing, has a wrong type or value (such as a `wheel_radius` of 0) or is a key it does not know (a typo), nothing is written, and the answer
 names those keys and lists the joints and links to choose from.
 
 The `<axis>` of both drive wheels must point left (`0 1 0`) as seen in the frame of `base_link`. With an axis to the
 right that wheel would turn backward on a forward command, so the URDF is refused.
+
+The pose, `/odom` and `/scan` are those of `base_link`. It may be away from the root link (such as `base_footprint`) or
+turned against it. A tilted `base_link` is refused.
 
 A URDF whose wheels reach below its root link (such as a `base_link` at axle height) is put higher by that much, so its
 wheels start above the floor. Only the drive wheels count: a caster that reaches lower than them starts in the floor.

@@ -17,6 +17,13 @@ TOPICS = {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/s
           "cmd_vel": "/cmd_vel"}
 SCAN_LINKS = ("base_scan", "lidar", "laser", "scan", "lidar_link", "laser_link", "base_laser", "laser_frame")
 LIDAR_REQUIRED = ("rays", "range_min", "range_max", "hz")
+# the keys of robot_spec; another one is refused (_unknown)
+SPEC_KEYS = ("radius", "height", "drive", "lidar", "frames", "frame_prims", "topics", "odom_hz",
+             "camera_mount", "frictionless", "packages")
+DRIVE_KEYS = ("left_joint", "right_joint", "wheel_radius", "wheel_separation")
+LIDAR_KEYS = (*LIDAR_REQUIRED, "intensity")
+FRAME_KEYS = ("odom", "base_link", "base_scan")
+CAMERA_KEYS = ("parent", "xyz")
 DEFAULT_INTENSITY = 200.0
 
 
@@ -31,6 +38,7 @@ class UrdfSpec:
     meshes: list[str] = field(default_factory=list)  # mesh filenames as written
     inputs: list[str] = field(default_factory=list)  # local files whose bytes the conversion depends on
     wheel_bottom: float = 0.0  # [m] lowest point of the drive wheels in the root link's frame
+    base_in_root: tuple[float, float, float] = (0.0, 0.0, 0.0)  # base_link in the root link's frame: x, y [m], yaw [rad]
 
     @property
     def ok(self) -> bool:
@@ -61,6 +69,19 @@ def _num(v: Any) -> bool:
         return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
     except OverflowError:  # an int too large for a float
         return False
+
+
+def _unknown(user: dict[str, Any]) -> list[str]:
+    """Keys nobody reads: a misspelled one would leave the value of the URDF in place without a word."""
+    out = []
+    for where, d, known in (("", user, SPEC_KEYS), ("drive.", user.get("drive"), DRIVE_KEYS),
+                            ("lidar.", user.get("lidar"), LIDAR_KEYS), ("frames.", user.get("frames"), FRAME_KEYS),
+                            ("topics.", user.get("topics"), TOPICS),
+                            ("camera_mount.", user.get("camera_mount"), CAMERA_KEYS)):
+        for k in d if isinstance(d, dict) else ():
+            if k not in known:
+                out.append(f"{where}{k} (unknown key; one of: {', '.join(known)})")
+    return out
 
 
 def _names(v: Any) -> bool:
@@ -162,6 +183,8 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
                 return _floats(cyl.get("radius"), f"{path}: wheel cylinder radius")[0]
         return None
 
+    missing += _unknown(user)
+
     # drive: the user's names, else the two continuous joints (left = the larger y)
     drive_in = user.get("drive")
     drive: dict[str, Any] = {}
@@ -230,6 +253,15 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     for k in ("base_link", "base_scan"):
         if k in frames and frames[k] not in links:
             missing.append(f"frames.{k} {frames[k]!r} is not a link (links: {', '.join(links)})")
+
+    if frames.get("base_link") in links:
+        at, ex = _to_root(out.joints, frames["base_link"], [0.0] * 3, [1.0, 0.0, 0.0])
+        up = _to_root(out.joints, frames["base_link"], [0.0] * 3, [0.0, 0.0, 1.0])[1]
+        if not up[2] > 0.999:  # not: a NaN is refused too
+            missing.append(f"frames.base_link ({frames['base_link']!r} is tilted against the URDF's root link; /odom and /scan "
+                           "need a level one: name another link or change the joint's rpy)")
+        else:
+            out.base_in_root = (at[0], at[1], math.atan2(ex[1], ex[0]))
 
     if not bad and frames.get("base_link") in links:
         # ros_run.py turns both wheels by +v/r to go forward (x of base_link): right only about an axis to the left (y)

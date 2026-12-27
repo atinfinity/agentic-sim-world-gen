@@ -158,6 +158,19 @@ def tilt_deg(q) -> float:
     return math.degrees(math.acos(max(-1.0, min(1.0, 1 - 2 * (q[1] ** 2 + q[2] ** 2)))))
 
 
+def quat_mul(a, b) -> tuple[float, float, float, float]:
+    """a * b of quaternions (w, x, y, z): first b, then a."""
+    aw, ax, ay, az = a
+    bw, bx, by, bz = b
+    return (aw * bw - ax * bx - ay * by - az * bz, aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw)
+
+
+def link_pose(pos, q, off, off_q) -> tuple[np.ndarray, tuple[float, float, float, float]]:
+    """The world pose of a link at (off, off_q) in a body at the world pose (pos, q); q: w, x, y, z."""
+    return np.asarray(pos, float) + quat_to_rot(*q) @ np.asarray(off, float), quat_mul(q, off_q)
+
+
 def scan_rays(pos, q, scan_off, local) -> tuple[np.ndarray, np.ndarray]:
     """(origin (3,), dirs (n, 3)) of the /scan rays in the world. Only the yaw of q is used (roll and pitch are
     ignored), as /tf and /odom are planar: origin = pos + Rz(yaw) @ scan_off, dirs = local rotated by Rz(yaw).
@@ -370,6 +383,12 @@ def main() -> None:
     qr = rel.ExtractRotationQuat()
     scan_q = (qr.GetReal(), *qr.GetImaginary())  # w, x, y, z
     scan_rot = quat_to_rot(*scan_q)
+    # PhysX gives the pose of the articulation's root, which may be another link (base_footprint -> base_link)
+    brel = xc.GetLocalToWorldTransform(base_prim) * xc.GetLocalToWorldTransform(tracked).GetInverse()
+    base_off = np.array(brel.ExtractTranslation(), float)
+    qb = brel.ExtractRotationQuat()
+    base_q = (qb.GetReal(), *qb.GetImaginary())
+    result["base_in_tracked"] = [round(float(v), 5) for v in (*base_off, *base_q)]
     if cam:
         from pxr import Gf
 
@@ -526,6 +545,7 @@ def main() -> None:
         t = st["t"]
         pub_clock.publish(Clock(clock=to_time(t)))
         pos, q = (a.numpy()[0].astype(float) for a in art.get_world_poses())  # q: w, x, y, z
+        pos, q = link_pose(pos, q, base_off, base_q)  # of base_link
         yaw = yaw_of(q)
         st["tilt"] = max(st["tilt"], tilt_deg(q))
         if st["p0"] is None:
