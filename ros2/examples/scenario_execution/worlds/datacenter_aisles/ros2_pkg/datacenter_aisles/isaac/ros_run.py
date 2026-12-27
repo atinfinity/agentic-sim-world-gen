@@ -102,6 +102,18 @@ def rel_pose(p0: tuple[float, float, float], pos, yaw: float) -> tuple[float, fl
     return c * dx - s * dy, s * dx + c * dy, _wrap(yaw - a0)
 
 
+def apply_reset(art, w0, n_dof: int) -> None:
+    """Teleport the articulation back to w0 = (positions, orientations) and zero every velocity.
+
+    The Isaac API calls (Articulation.set_world_poses / set_velocities / set_dof_velocities /
+    set_dof_velocity_targets) live only here.
+    """
+    art.set_world_poses(w0[0], w0[1])
+    art.set_velocities([[0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0]])
+    art.set_dof_velocities([[0.0] * n_dof])
+    art.set_dof_velocity_targets([[0.0] * n_dof])
+
+
 def stamp(t: float) -> tuple[int, int]:
     """(sec, nanosec) of t [s], nanosec always below 1e9."""
     sec = int(math.floor(t))
@@ -344,7 +356,7 @@ def main() -> None:
         from rclpy.signals import SignalHandlerOptions
         from rosgraph_msgs.msg import Clock
         from sensor_msgs.msg import CameraInfo, Image, LaserScan
-        from std_msgs.msg import Float32
+        from std_msgs.msg import Empty, Float32
         from std_srvs.srv import SetBool, Trigger
         from tf2_msgs.msg import TFMessage
     except ImportError as e:
@@ -524,6 +536,13 @@ def main() -> None:
     for d in doors:
         _door_services(d)
 
+    reset = {"req": False, "w0": None}  #: back to the start pose, applied in on_pre
+
+    def _on_reset(_m) -> None:
+        reset["req"] = True
+
+    node.create_subscription(Empty, topics.get("reset_pose", "/reset_pose"), _on_reset, 10)
+
     def to_time(t: float):
         sec, nsec = stamp(t)
         return Time(sec=sec, nanosec=nsec)
@@ -587,6 +606,13 @@ def main() -> None:
         if stop:
             return
         rclpy.spin_once(node, timeout_sec=0)
+        if reset["w0"] is None:
+            reset["w0"] = tuple(a.numpy().copy() for a in art.get_world_poses())
+        if reset["req"]:
+            reset["req"] = False
+            apply_reset(art, reset["w0"], len(dof))
+            cmd["v"] = cmd["w"] = 0.0
+            st["prev"] = None
         wl, wr = wheel_targets(cmd["v"], cmd["w"], radius, sep)
         tg = [[0.0] * len(dof)]
         tg[0][iL], tg[0][iR] = wl, wr

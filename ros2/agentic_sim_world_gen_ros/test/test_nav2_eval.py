@@ -115,6 +115,20 @@ def test_stuck(root):
     assert g["dist_to_goal_m"] == 0.53
 
 
+def test_first_zero_feedback_is_not_progress(root):
+    # Nav2's first feedback has distance_remaining 0 (no path yet); a drive shrinking after it is not stuck
+    fb = [(0.1, 0.0)] + [(5.0, 4.0 - i) for i in range(4)]
+    g = run(root, FakeClient({(1.5, 2.13): {"feedback": fb}}))["goals"][2]
+    assert g["status"] == "reached"
+
+
+def test_first_zero_feedback_then_no_progress_is_stuck(root):
+    fb = [(0.1, 0.0)] + [(5.0, 1.5)] * 4  # 0 is skipped; 1.5 never shrinks after it: stuck after 15 s
+    c = FakeClient({(1.5, 2.13): {"feedback": fb, "end": (1.5, 1.6, 0.0)}})
+    g = run(root, c)["goals"][2]
+    assert g["status"] == "stuck" and c.cancels == 1
+
+
 def test_off_goal_and_nav_failed_and_timeout(root):
     abort = {"status": "aborted", "error_code": 105, "error_msg": "x"}
     c = FakeClient(
@@ -167,7 +181,7 @@ def test_not_converged(root):
 def test_stale_map(root, tmp_path):
     stale = tmp_path / "stale.pgm"
     stale.write_bytes(PKG_MAP.read_bytes() + b"x")
-    with pytest.raises(EvalError, match="ros2-package"):
+    with pytest.raises(EvalError, match="ros2-pkg"):
         run(root, FakeClient(), pkg_map=stale)
     assert not (root / "s1" / "nav2_eval").exists()
 
@@ -180,14 +194,14 @@ OK = {"ok": True, "length_m": 2.0, "error_code": 0, "error_msg": ""}
 
 
 def test_ready_wait_then_reached(root):
-    c = FakeClient({(1.5, 2.13): {"plan_seq": [_fail(202), _fail(202), OK]}})
+    c = FakeClient({(1.5, 2.13): {"plan_seq": [_fail(202), _fail(207), OK]}})
     r = run(root, c, places=["dock:shelf", "room"])
     assert r["nav2"] == "ok" and r["ready_wait_s"] > 0
     assert r["goals"][0]["status"] == "reached"
     assert all(g["status"] != "plan_failed" for g in r["goals"])
 
 
-@pytest.mark.parametrize("code", [202, None])
+@pytest.mark.parametrize("code", [202, 207, None])
 def test_not_ready(root, code):
     c = FakeClient({(1.5, 2.13): {"plan": _fail(code)}})
     r = run(root, c, places=["dock:shelf", "room"])
@@ -243,3 +257,173 @@ def test_nav_rejected_keeps_not_ready(root):
     r = run(root, c, places=["dock:shelf", "room"])
     assert r["nav2"] == "not_ready" and r["goals"] == [] and r["not_run"] == ["dock:shelf", "room"]
     assert r["ready_error"]["error_msg"] == REJ["error_msg"] and r["rate"] is None
+
+
+def test_stale_masks(root, tmp_path):  #: the package's costmap filter masks must match nav/'s
+    pkg = tmp_path / "pkg" / "maps"
+    pkg.mkdir(parents=True)
+    shutil.copy(PKG_MAP, pkg / "map.pgm")
+    nav = root / "s1" / "nav"
+    (nav / "keepout_mask.pgm").write_bytes(b"P5\n1 1\n255\n\x00")
+    with pytest.raises(EvalError, match="keepout_mask.pgm.*ros2-pkg"):  # only nav/ has it
+        run(root, FakeClient(), pkg_map=pkg / "map.pgm")
+    (pkg / "keepout_mask.pgm").write_bytes(b"P5\n1 1\n255\n\xfe")
+    with pytest.raises(EvalError, match="keepout_mask.pgm"):  # different
+        run(root, FakeClient(), pkg_map=pkg / "map.pgm")
+    shutil.copy(nav / "keepout_mask.pgm", pkg / "keepout_mask.pgm")
+    (pkg / "speed_mask.yaml").write_text("mode: raw\n")
+    with pytest.raises(EvalError, match="speed_mask.yaml"):  # only the package has it
+        run(root, FakeClient(), pkg_map=pkg / "map.pgm")
+    (pkg / "speed_mask.yaml").unlink()
+    assert run(root, FakeClient(), pkg_map=pkg / "map.pgm")["rate"] is not None
+
+
+class ResetClient(FakeClient):
+    """FakeClient plus the reset interface; records every call in self.calls."""
+
+    def __init__(self, script=None, start=(1.0, 2.0, 90.0), subscribers=True, odom_ok=True, clear_ok=True, amcl_ok=True):
+        super().__init__(script, true=start)
+        self.start, self.subscribers, self.odom_ok, self.clear_ok, self.amcl_ok = start, subscribers, odom_ok, clear_ok, amcl_ok
+        self.calls = []
+        self._odom = (5.0, 5.0, 0.0)
+        self._held = True
+
+    def plan(self, goal):
+        self.calls.append("plan")
+        return super().plan(goal)
+
+    def go(self, goal, limit_s, on_feedback):
+        self.calls.append("go")
+        return super().go(goal, limit_s, on_feedback)
+
+    def cancel(self):
+        self.calls.append("cancel")
+        super().cancel()
+
+    def amcl_pose(self):
+        if not self.amcl_ok:
+            return None
+        return super().amcl_pose()
+
+    def request_reset(self):
+        self.calls.append("request_reset")
+        if not self.subscribers:
+            return False
+        self._true = self.start
+        self._odom = (0.0, 0.0, 0.0) if self.odom_ok else (3.0, 0.0, 0.0)
+        return True
+
+    def odom_pose(self):
+        return self._odom
+
+    def send_initial_pose(self):
+        self.calls.append("initialpose")
+
+    def clear_costmaps(self):
+        self.calls.append("clear")
+        return self.clear_ok
+
+
+def _dock_rows(r):
+    return [g for g in r["goals"] if g["id"] == "dock:shelf"]
+
+
+def _last_segment(calls):
+    i = len(calls) - 1 - calls[::-1].index("request_reset")
+    return calls[i - 1:]  # from the cancel before the last request_reset
+
+
+@pytest.mark.parametrize("first", [
+    {},  # reached
+    {"end": (0.5, 0.5, 0.0), "feedback": [(1.0, 3.0), (20.0, 3.0)]},  # stuck
+    {"feedback": [(1.0, 3.0), (20.0, 3.0)], "end": (3.0, 1.0, 10.0)},  # stuck elsewhere
+])
+def test_reset_start_same_start_pose_and_calls(root, first):
+    ref = ResetClient()
+    run(root, ref, reset_start=True)
+    c = ResetClient({(2.005, 0.305): first}) if first else ResetClient()
+    r = run(root, c, reset_start=True)
+    assert r["goals"][0]["id"] == "door" and r["goals"][0]["status"] == ("stuck" if first else "reached")
+    last = r["goals"][-1]
+    assert last["id"] == "dock:shelf" and last["start_pose"] == [1.0, 2.0, 90.0]
+    assert [g["start_pose"] for g in r["goals"]] == [[1.0, 2.0, 90.0]] * 3
+    assert _last_segment(c.calls) == _last_segment(ref.calls)
+    assert r["start"] == "reset" and "reset" not in r
+    assert c.calls[:4] == ["cancel", "request_reset", "initialpose", "clear"]
+    assert c.calls.count("request_reset") == 3 and c.calls.index("request_reset") < c.calls.index("plan")
+
+
+def test_reset_start_false_unchanged(root):
+    c = FakeClient()
+    r = run(root, c)
+    assert r["start"] == "continue" and "reset" not in r
+    assert [g["status"] for g in r["goals"]] == ["reached"] * 3
+
+
+def test_reset_start_plan_only(root):
+    c = ResetClient()
+    r = run(root, c, reset_start=True, plan_only=True)
+    assert [g["status"] for g in r["goals"]] == ["planned"] * 3
+    assert c.calls.count("request_reset") == 3 and "go" not in c.calls
+
+
+def test_reset_no_subscriber(root):
+    r = run(root, ResetClient(subscribers=False), reset_start=True)
+    assert r["reset"] == "failed" and r["goals"] == [] and r["not_run"] == ALL
+    assert "ros2-pkg" in r["next"] and r["rate"] is None
+
+
+def test_reset_odom_does_not_return(root):
+    r = run(root, ResetClient(odom_ok=False), reset_start=True)
+    assert r["reset"] == "failed" and r["not_run"] == ALL and r["goals"] == []
+
+
+def test_reset_not_converged_mid_loop(root):
+    c = ResetClient()
+    orig = c.send_initial_pose
+    state = {"n": 0}
+
+    def initial():
+        orig()
+        state["n"] += 1
+        if state["n"] == 2:
+            c.amcl_ok = False
+
+    c.send_initial_pose = initial
+    r = run(root, c, reset_start=True)
+    assert r["localization"] == "not_converged" and len(r["goals"]) == 1
+    assert r["not_run"] == ALL[1:] and "AMCL" in r["next"]
+    assert r["nav2"] == "ok" and "reset" not in r
+
+
+def test_reset_clear_failure_mid_loop(root):
+    c = ResetClient()
+    calls = {"n": 0}
+    orig = c.clear_costmaps
+
+    def clear():
+        calls["n"] += 1
+        orig()
+        return calls["n"] != 2
+
+    c.clear_costmaps = clear
+    r = run(root, c, reset_start=True)
+    assert r["reset"] == "failed" and len(r["goals"]) == 1 and r["not_run"] == ALL[1:]
+    assert "ros2-pkg" in r["next"]
+
+
+def test_reset_ignores_stale_amcl_before_initialpose(root):
+    class Stale(ResetClient):
+        """amcl_pose is a stale far-off pose until send_initial_pose drops it (then follows the true pose)."""
+
+        stale = True
+
+        def amcl_pose(self):
+            return (9.0, 9.0) if self.stale else super().amcl_pose()
+
+        def send_initial_pose(self):
+            super().send_initial_pose()
+            self.stale = False
+
+    r = run(root, Stale(), reset_start=True)
+    assert r.get("localization") != "not_converged" and [g["status"] for g in r["goals"]] == ["reached"] * 3

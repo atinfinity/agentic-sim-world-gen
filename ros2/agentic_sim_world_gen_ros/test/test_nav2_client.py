@@ -11,11 +11,13 @@ try:
     import rclpy
     from geometry_msgs.msg import PoseWithCovarianceStamped
     from nav2_msgs.action import ComputePathToPose, NavigateToPose
+    from nav2_msgs.srv import ClearEntireCostmap
     from nav_msgs.msg import Odometry
     from rclpy.action import ActionServer, CancelResponse
     from rclpy.context import Context
     from rclpy.executors import MultiThreadedExecutor
     from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy, qos_profile_sensor_data
+    from std_msgs.msg import Empty
 except ImportError:  # rclpy only exists in a ROS 2 environment; ci.sh runs this in ros:jazzy
     if os.environ.get("AGENTIC_SIM_WORLD_GEN_ROS_REQUIRE_MCP") == "1":
         raise
@@ -42,6 +44,16 @@ class Fake:
         self.odom = self.node.create_publisher(Odometry, "/odom", qos_profile_sensor_data)
         q = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
         self.amcl = self.node.create_publisher(PoseWithCovarianceStamped, "/amcl_pose", q)
+        self.resets = []
+        self.inits = []
+        self.with_costmaps = True
+        self.cleared = []
+        self.reset_sub = None
+        self.init_sub = self.node.create_subscription(PoseWithCovarianceStamped, "/initialpose", self.inits.append, 1)
+        self.clear_srvs = [
+            self.node.create_service(ClearEntireCostmap, n, self._clear)
+            for n in ("/global_costmap/clear_entirely_global_costmap", "/local_costmap/clear_entirely_local_costmap")
+        ]
         self.ex = MultiThreadedExecutor(context=self.ctx, num_threads=4)
         self.ex.add_node(self.node)
         self.stop = threading.Event()
@@ -62,6 +74,10 @@ class Fake:
             a.pose.pose.orientation.w = 1.0
             self.amcl.publish(a)
             time.sleep(0.1)
+
+    def _clear(self, _req, resp):
+        self.cleared.append(1)
+        return resp
 
     def _plan(self, handle):
         handle.succeed()
@@ -167,3 +183,74 @@ def test_go_cancel_from_feedback_and_timeout(client):
     assert r["status"] == "canceled"
     r = c.go(GOAL, 1.0)
     assert r["status"] == "timeout"
+
+
+def test_request_reset_false_without_subscriber(client):
+    _fake, c = client
+    c._server_timeout_s = 0.5
+    assert c.request_reset() is False
+
+
+def test_request_reset_waits_for_late_subscriber(client):
+    fake, c = client
+    c._server_timeout_s = 5.0
+    timer = threading.Timer(
+        0.5, lambda: setattr(fake, "reset_sub", fake.node.create_subscription(Empty, "/reset_pose", fake.resets.append, 1))
+    )
+    timer.start()
+    try:
+        assert c.request_reset() is True
+    finally:
+        timer.cancel()
+
+
+def test_send_initial_pose_drops_held_amcl(client):
+    _fake, c = client
+    assert c.amcl_pose() is not None
+    c.send_initial_pose()
+    assert c.amcl_pose() is None
+
+
+def test_request_reset_publishes_and_drops_amcl(client):
+    fake, c = client
+    fake.reset_sub = fake.node.create_subscription(Empty, "/reset_pose", fake.resets.append, 1)
+    deadline = time.monotonic() + 5
+    while not c._reset_pub.get_subscription_count() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert c.request_reset() is True
+    deadline = time.monotonic() + 5
+    while not fake.resets and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert fake.resets
+
+
+def test_odom_pose_is_raw_odom(client):
+    _, c = client
+    x, y, yaw = c.odom_pose()
+    assert (x, y, yaw) == pytest.approx((1.0, 0.0, 0.0), abs=1e-6)
+
+
+def test_send_initial_pose_uses_robot_json_pose(client):
+    fake, c = client
+    deadline = time.monotonic() + 5
+    while not c._init_pub.get_subscription_count() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    c.send_initial_pose()
+    deadline = time.monotonic() + 5
+    while not fake.inits and time.monotonic() < deadline:
+        time.sleep(0.05)
+    m = fake.inits[0]
+    assert m.header.frame_id == "map"
+    assert (m.pose.pose.position.x, m.pose.pose.position.y) == pytest.approx((2.0, 1.0))
+    assert m.pose.pose.orientation.z == pytest.approx(0.7071068, abs=1e-5)
+    assert (m.pose.covariance[0], m.pose.covariance[7]) == (0.25, 0.25)
+    assert m.pose.covariance[35] == pytest.approx(0.0685, abs=1e-3)
+
+
+def test_clear_costmaps_true_then_false_without_service(client):
+    fake, c = client
+    assert c.clear_costmaps() is True and len(fake.cleared) == 2
+    for s in fake.clear_srvs:
+        fake.node.destroy_service(s)
+    c._server_timeout_s = 0.5
+    assert c.clear_costmaps() is False

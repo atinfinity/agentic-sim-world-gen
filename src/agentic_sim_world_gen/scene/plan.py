@@ -91,6 +91,10 @@ class Zone(BaseModel):
         description="this zone's floor (preset or surface object); 'room' = Room.floor; default: guessed from "
         "the name (和室 -> tatami, 洗面 / 浴室 / トイレ / 玄関 -> tile_white), else Room.floor",
     )
+    speed_limit: float | None = Field(
+        default=None, gt=0, le=1.0,
+        description="robot speed limit [m/s] (Nav2 speed mask)",
+    )
 
     @field_validator("floor")
     @classmethod

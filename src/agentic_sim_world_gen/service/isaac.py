@@ -1109,10 +1109,14 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
     if start is not None:
         rep["start_arg"] = [float(start[0]), float(start[1])]
     files = nav.write(g, rep, out)
+    # keepout / speed masks for Nav2's costmap filters: only when the scene has keep-clear areas or speed limits
+    mk = nav.masks(g, s)
+    files.update(nav.write_masks(mk, out))
     result: dict[str, Any] = {"ok": True, "summary": nav.summary(rep), "files": files,
                               "robot_radius": robot_radius,
                               **{k: v for k, v in rep.items()
-                                 if not k.startswith("_") and k not in ("made_from", "start_arg", "resolution_arg")}}
+                                 if not k.startswith("_") and k not in ("made_from", "start_arg", "resolution_arg")},
+                              **{k: v[1] for k, v in mk.items()}}
     # start / goal poses, paths and the Nav2 template, on the bbox map (also with isaac=true)
     ps = nav_goals.poses(g, s, rep, robot)
     files.update(nav_goals.write_nav2(ps, out, Path(files["yaml"]).name))
@@ -1127,6 +1131,7 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
     result["goals"] = {"summary": nav_goals.summary(ps), "starts": ps["starts"],
                        "goals": [{k: v for k, v in x.items() if k != "path"} for x in ps["goals"]],
                        **{k: ps[k] for k in ("no_dock", "more_objects", "no_paths") if k in ps}}
+    warnings += nav.in_keepout(mk, ps)
     if start is not None and not any(x.get("at") for x in rep["starts"]):
         warnings.append(f"start {list(start)} is not a spot where the robot fits (within 1 m); nothing is reachable")
     if isaac:

@@ -1271,11 +1271,17 @@ class ResolvedScene(BaseModel):
         tmp.replace(path)
 
     def to_json_dict(self) -> dict[str, Any]:
-        """model_dump without the opt-in fields left at their default (#102): objects' fixed=False and
-        seat=None, spec.actors=None, an empty spec.room_given. load() fills them back, so the round trip is
-        unchanged. fixed=False is kept: it overrides the fixed default of a fill target."""
+        """model_dump without the opt-in fields left at their default: objects' fixed=False and
+        seat=None, spec.actors=None, an empty spec.room_given, zones' and areas' speed_limit=None. load() fills them back,
+        so the round trip is unchanged. fixed=False is kept: it overrides the fixed default of a fill target."""
         d = self.model_dump()
         spec = d["spec"]
+        room = spec.get("room") or {}
+        regions = list(room.get("areas") or []) + list((room.get("site") or {}).get("areas") or [])
+        regions += (room.get("plan") or {}).get("zones") or []
+        for r in regions:
+            if r.get("speed_limit") is None:
+                r.pop("speed_limit", None)
         if spec.get("actors") is None:
             spec.pop("actors", None)
         if not spec.get("room_given"):

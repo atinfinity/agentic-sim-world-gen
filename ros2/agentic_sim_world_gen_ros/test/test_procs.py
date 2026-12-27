@@ -34,7 +34,7 @@ def env(tmp_path, monkeypatch):
 def test_ros2_package(tmp_path):
     scene = tmp_path / "s"
     (scene / "ros2_pkg" / "w_pkg").mkdir(parents=True)
-    with pytest.raises(OutputsError, match="ros2-package"):
+    with pytest.raises(OutputsError, match="ros2-pkg"):
         outputs.ros2_package(str(scene))
     (scene / "ros2_pkg" / "w_pkg" / "agentic_sim_world_gen.json").write_text(json.dumps({"name": "w_pkg"}))
     out = outputs.ros2_package(str(scene))

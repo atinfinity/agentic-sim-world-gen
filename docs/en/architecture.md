@@ -231,7 +231,7 @@ A scene is "the directory that contains `scene.resolved.json`". The main files c
   plan.json / plan.svg  when a floor plan was imported
   inputs/               input photos (source in <stem>.source.json)
   photo_fit.json / compare.png   results of estimating from photos, and the side-by-side
-  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml)
+  nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml), keepout_mask and speed_mask (pgm, yaml; only with such areas)
   variants/             scene variations (make_variants)
   sdg/                  synthetic data
 ```

@@ -1301,6 +1301,7 @@ The nested argument types named above.
 - `surface`?: str|Surface — default by kind (road asphalt, sidewalk paving, ...)
 - `height`?: num — top above the ground [m]; sidewalk default 0.15 (curb)
 - `keep_clear`?: bool — objects outside this zone must not stand here (default: road, crosswalk, water)
+- `speed_limit`?: num — robot speed limit [m/s] (Nav2 speed mask)
 
 ## Array
 
@@ -1985,3 +1986,4 @@ Panelling on the lower part of the walls (腰壁).
 - `name`?: str — display name, e.g. 寝室
 - `polygon`: [[num,num]] — interior outline (either winding)
 - `floor`?: str|Surface — this zone's floor (preset or surface object); 'room' = Room.floor; default: guessed from the name (和室 -> tatami, 洗面 / 浴室 / トイレ / 玄関 -> tile_white), else Room.floor
+- `speed_limit`?: num — robot speed limit [m/s] (Nav2 speed mask)

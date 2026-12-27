@@ -255,7 +255,7 @@ def nav_inputs(scene: str, root: str | None = None) -> dict[str, Any]:
 
 
 ROS2_PKG_DIR = "ros2_pkg"
-ROS2_PKG_HINT = "run agentic-sim-world-gen ros2-package for this scene first"
+ROS2_PKG_HINT = "run agentic-sim-world-gen ros2-pkg for this scene first"
 
 
 # agentic_sim_world_gen.preview.page: preview.json keeps made_from.usd, the scene_hash the last compose wrote scene.usda from;

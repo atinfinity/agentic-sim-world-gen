@@ -188,6 +188,24 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 - `false`は挟み込みを見ない。ドアの間にロボットがいても、閉まろうとして押す。
 - この機能より前に作ったパッケージには入っていない。`ros2-pkg`を実行し直す。
 
+### 立ち入り禁止と速度制限
+
+ロボットに入ってほしくない区域や、速度を落とさせたい区域がシーンにあると、`nav-map`が Nav2 の costmap filter 用のマスクを`nav/`に書き、`ros2-pkg`が起動に組み込む。どちらも無いシーンでは何も変わらない。
+
+- 立ち入り禁止(keepout): 屋外の部屋の`areas`のうち、物を置かない区域(`road`・`water`と、`keep_clear: true`のもの)。`crosswalk`は除く(歩道どうしを渡れるように)。
+- 速度制限: 間取りの`zones`か屋外の`areas`に`speed_limit`(m/s、0 より大きく 1.0 以下)を書く。重なる所は小さいほう。Nav2 のパラメータの最高速度(0.5 m/s)より大きい値は書かない。0.1 以上にする(Nav2 の設定は 10 秒で 0.5 m 進まないと止まったとみなすので、0.05 m/s 以下では走りきれない)。
+- 室内の部屋の地図は壁までなので、部屋の外(`site`)の区域は使わない。
+
+| ファイル | 内容 |
+|---|---|
+| `nav/keepout_mask.pgm`、`.yaml` | 地図と同じ大きさ・原点・解像度。禁止区域は 0、ほかは 254 |
+| `nav/speed_mask.pgm`、`.yaml` | `mode: raw`。値は速度制限の 100 倍(0.1 m/s なら 10)、制限なしは 0 |
+
+- `nav2:=true`のとき、launch がマスクごとに`map_server`と`costmap_filter_info_server`を起動する。
+- 禁止区域は costmap で壁と同じように膨らむので、経路は区域の縁から離れて通る。いまの速度制限は`/speed_limit`に出る。
+- 出発点や目的地が禁止区域の中にあると、`nav-map`が warning を出す。Nav2 はそこへ行かない。
+- シーンの区域を変えたら`nav-map`と`ros2-pkg`をやり直し、ビルドし直す。
+
 ### コンテナの中で
 
 コンテナの中で`sim:=true`にするには Vulkan が要る。`--gpus all`、`NVIDIA_DRIVER_CAPABILITIES`に`graphics`(または`all`)、イメージに NVIDIA の Vulkan ICD を置く(`vulkaninfo`で確かめる)。
@@ -234,5 +252,12 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 ふつうは`bringup_start`(`sim=true`、`nav2=true`)→ ok になるまで`check_topics` → `nav2_eval`の順に呼ぶ。
 `nav2_eval`は Nav2 が目的地を受け付けるまで待つ。`nav2: "not_ready"`が返ったら、もう一度呼ぶ。場所ごとに`status`(`reached`・`off_goal`・`stuck`・`timeout`・`nav_failed`・`plan_failed`)を返し、着かなかったときは止まった所の近くの物体を挙げる。
 その物体を動かし(`move_object`)、`compose_scene`(編集では`scene.usda`は書き直されず、ロボットのレイヤーはそれを取り込む)、`nav_map`と`ros2_package`をやり直し、`bringup_stop`と`bringup_start`で起動し直して、もう一度`nav2_eval`を呼ぶ。
+
+`nav2_eval`の追加の引数:
+
+- `reset_start=true`: 目的地ごとに、ロボットを出発点(`robot.json`の pose)へ戻してから走らせる。既定は、前の目的地で止まった所から次へ向かう。そのままだと、ある場所の結果が前の場所の終わり方に左右されるので、置き場所を比べるときはこちらを使う。戻すのは出発点だけ。戻せなかったときは`reset: "failed"`、AMCL が落ち着かないときは`localization: "not_converged"`を返し、残りの場所は`not_run`に入る。
+- `record=true`: 評価の間のトピック(`/clock`・`/tf`・`/tf_static`・`/odom`・`/cmd_vel`・`/plan`・`/amcl_pose`・`/speed_limit`・`/map`と scan)を、rosbag2(MCAP)で`<scene>/nav2_eval/bag/`に記録する(前の記録は置き換える)。カメラは記録しない。`ros2 bag play <scene>/nav2_eval/bag`で再生する。
+
+`reset_start`は Isaac Sim で動かしているときに使える(`ros_run.py`が`/reset_pose`を受ける。`loopback:=true`では使えない)。この機能より前に作ったパッケージは、`ros2-pkg`を実行し直す。
 
 サーバーとテストの詳しいことは [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md)(英語)。

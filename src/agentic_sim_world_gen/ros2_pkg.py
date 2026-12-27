@@ -64,8 +64,50 @@ def _fill(text: str, tokens: dict[str, str], what: str) -> str:
     return text
 
 
-def nav2_params(robot: dict[str, Any]) -> str:
-    """params/nav2_params.yaml: the Jazzy parameters with the robot's radius, frames, scan topic and start pose."""
+# Costmap filter masks: nav/<stem>.{pgm,yaml} written by agentic_sim_world_gen.nav.write_masks, in FILTERS order.
+# type: costmap_filter_info_server's filter type (0 keepout, 2 speed limit in m/s); value = base + multiplier * mask.
+# layer: the filter goes in `plugins:` before inflation_layer, not in `filters:`. Jazzy applies `filters:` to the
+# combined costmap after inflation, so a keepout there is not inflated: the planner then hugs its edge and the
+# controller stalls at its corners. As a layer it is inflated like a wall.
+FILTERS: dict[str, dict[str, Any]] = {
+    "keepout": {"stem": "keepout_mask", "plugin": "nav2_costmap_2d::KeepoutFilter", "type": 0, "multiplier": 1.0,
+                "costmaps": ("local", "global"), "layer": True},
+    "speed": {"stem": "speed_mask", "plugin": "nav2_costmap_2d::SpeedFilter", "type": 2, "multiplier": 0.01,
+              "costmaps": ("global",), "layer": False},
+}
+SPEED_LIMIT_TOPIC = "/speed_limit"  # controller_server's speed_limit_topic default ("speed_limit") resolves to it
+_PLUGINS_LINE = {"local": '      plugins: ["voxel_layer", "inflation_layer"]\n',
+                 "global": '      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]\n'}
+
+
+def mask_filters(map_dir: str | Path) -> list[str]:
+    """The filters whose mask (pgm and yaml) is in map_dir (nav/), in FILTERS order."""
+    map_dir = Path(map_dir)
+    return [k for k, f in FILTERS.items()
+            if (map_dir / f"{f['stem']}.pgm").is_file() and (map_dir / f"{f['stem']}.yaml").is_file()]
+
+
+def _filter_params(costmap: str, filters: list[str]) -> tuple[str, str]:
+    """One costmap's plugins line and the lines after it: the `filters:` line and the filters' blocks.
+    Without filters, the template's line and ""."""
+    line = _PLUGINS_LINE[costmap]
+    names = [k for k in filters if costmap in FILTERS[k]["costmaps"]]
+    layers = [f'"{k}_filter"' for k in names if FILTERS[k]["layer"]]
+    plugins = line.replace('"inflation_layer"', ", ".join([*layers, '"inflation_layer"']))
+    others = [f'"{k}_filter"' for k in names if not FILTERS[k]["layer"]]
+    out = "      filters: [" + ", ".join(others) + "]\n" if others else ""
+    for k in names:
+        out += (f"      {k}_filter:\n        plugin: \"{FILTERS[k]['plugin']}\"\n        enabled: True\n"
+                f"        filter_info_topic: \"/{k}_filter_info\"\n")
+        if k == "speed":
+            out += f"        speed_limit_topic: \"{SPEED_LIMIT_TOPIC}\"\n"
+    return plugins, out
+
+
+def nav2_params(robot: dict[str, Any], filters: list[str] | tuple[str, ...] = ()) -> str:
+    """params/nav2_params.yaml: the Jazzy parameters with the robot's radius, frames, scan topic and start pose.
+    `filters` (mask_filters) adds the costmap filters to the costmaps (see FILTERS' layer); none leaves the template
+    as is."""
     p, fr = robot["pose"], robot["frames"]
     radius = float(robot["radius"])
     inflation = NAV2.get(robot["model"], {}).get("inflation_radius", round(3 * radius, 3))
@@ -75,7 +117,14 @@ def nav2_params(robot: dict[str, Any]) -> str:
         "BASE_FRAME": fr["base_link"], "ODOM_FRAME": fr["odom"], "MAP_FRAME": "map",
         "SCAN_FRAME": fr["base_scan"], "SCAN_TOPIC": robot["topics"]["scan"],
     }
-    return _fill((DATA / "nav2_params.jazzy.yaml").read_text(encoding="utf-8"), tokens, "nav2_params")
+    text = _fill((DATA / "nav2_params.jazzy.yaml").read_text(encoding="utf-8"), tokens, "nav2_params")
+    for costmap, line in _PLUGINS_LINE.items():
+        plugins, add = _filter_params(costmap, list(filters))
+        if plugins != line or add:
+            if text.count(line) != 1:
+                raise ValueError(f"nav2_params: the {costmap} costmap's plugins line is not in the template once")
+            text = text.replace(line, plugins + add)
+    return text
 
 
 # The map pane of world.rviz (1400 x 900 window minus the Displays panel and toolbars), in pixels.
@@ -145,8 +194,9 @@ def rviz_config(robot: dict[str, Any], map_dir: str | Path | None = None) -> str
     return _fill((DATA / "world.rviz").read_text(encoding="utf-8"), tokens, "world.rviz")
 
 
-def package_xml(name: str, model: str, maintainer: tuple[str, str] = DEFAULT_MAINTAINER) -> str:
+def package_xml(name: str, model: str, maintainer: tuple[str, str] = DEFAULT_MAINTAINER, filters: bool = False) -> str:
     who, email = maintainer
+    more = "  <exec_depend>nav2_map_server</exec_depend>\n  <exec_depend>nav2_lifecycle_manager</exec_depend>\n" if filters else ""
     return f"""<?xml version="1.0"?>
 <package format="3">
   <name>{name}</name>
@@ -162,7 +212,7 @@ def package_xml(name: str, model: str, maintainer: tuple[str, str] = DEFAULT_MAI
   <exec_depend>nav2_common</exec_depend>
   <exec_depend>nav2_loopback_sim</exec_depend>
   <exec_depend>rviz2</exec_depend>
-  <export>
+{more}  <export>
     <build_type>ament_cmake</build_type>
   </export>
 </package>
@@ -347,7 +397,7 @@ def generate_launch_description():
         OpaqueFunction(function=_localization),
         Node(package="rviz2", executable="rviz2", name="rviz2", arguments=["-d", str(SHARE / "rviz" / "world.rviz")],
              parameters=[{"use_sim_time": True}], output="screen", condition=IfCondition(LaunchConfiguration("rviz"))),
-    ])
+@FILTERS@    ])
 '''
 
 _FASTDDS = """<?xml version="1.0" encoding="UTF-8"?>
@@ -421,32 +471,66 @@ if __name__ == "__main__":
 '''
 
 
-def launch_py(name: str, robot: dict[str, Any], scene_dir: str | Path) -> str:
+# One mask server + filter info server per mask and a lifecycle manager for them, with nav2:=true.
+_FILTERS_IF = '''        OpaqueFunction(function=lambda context: [] if not _on(context, "nav2") else [
+'''
+_FILTER_NODES = '''        Node(package="nav2_map_server", executable="map_server", name="@KEY@_filter_mask_server", output="screen",
+             parameters=[{"use_sim_time": not _on(context, "loopback"),
+                          "yaml_filename": str(SHARE / "maps" / "@STEM@.yaml"),
+                          "topic_name": "/@KEY@_filter_mask", "frame_id": "map"}]),
+        Node(package="nav2_map_server", executable="costmap_filter_info_server", name="@KEY@_filter_info_server",
+             output="screen",
+             parameters=[{"use_sim_time": not _on(context, "loopback"), "type": @TYPE@,
+                          "filter_info_topic": "/@KEY@_filter_info",
+                          "mask_topic": "/@KEY@_filter_mask", "base": 0.0, "multiplier": @MULTIPLIER@}]),
+'''
+_FILTER_MANAGER = '''        Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_costmap_filters",
+             output="screen", parameters=[{"use_sim_time": not _on(context, "loopback"), "autostart": True,
+                                           "node_names": @NODES@}]),
+'''
+
+
+def _filter_nodes(filters: list[str] | tuple[str, ...]) -> str:
+    out, nodes = "", []
+    for k in filters:
+        f = FILTERS[k]
+        out += _fill(_FILTER_NODES, {"KEY": k, "STEM": f["stem"], "TYPE": str(f["type"]),
+                                     "MULTIPLIER": repr(f["multiplier"])}, "filter nodes")
+        nodes += [f"{k}_filter_mask_server", f"{k}_filter_info_server"]
+    if not nodes:
+        return ""
+    out += _fill(_FILTER_MANAGER, {"NODES": repr(nodes)}, "filter manager")
+    return _FILTERS_IF + "".join("    " + ln for ln in out.splitlines(keepends=True)) + "        ]),\n"
+
+
+def launch_py(name: str, robot: dict[str, Any], scene_dir: str | Path, filters: list[str] | tuple[str, ...] = ()) -> str:
     p = robot["pose"]
     start = (float(p["x"]), float(p["y"]), 0.0, math.radians(float(p["yaw_deg"])))
     tokens = {"NAME": name, "SCENE_DIR": repr(str(scene_dir)), "ODOM_FRAME": robot["frames"]["odom"],
               "BASE_FRAME": robot["frames"]["base_link"],
               "SCAN_TOPIC": robot["topics"]["scan"], "ODOM_TOPIC": robot["topics"].get("odom", "/odom"),
               "CMD_VEL_TOPIC": robot["topics"].get("cmd_vel", "/cmd_vel"),
-              "START": repr(tuple(round(v, 4) for v in start))}
+              "START": repr(tuple(round(v, 4) for v in start)), "FILTERS": _filter_nodes(filters)}
     return _fill(_LAUNCH, tokens, "bringup.launch.py")
 
 
 def render(name: str, robot: dict[str, Any], scene_dir: str | Path, map_dir: str | Path, made_from: str | None,
            maintainer: tuple[str, str] = DEFAULT_MAINTAINER) -> dict[str, bytes]:
     """Every file of the package, {path relative to the package: bytes}. `robot` is ros/robot.json, `map_dir`
-    holds map.pgm and map.yaml (nav/). Raises ValueError if a token is left in a template."""
+    holds map.pgm and map.yaml (nav/), and the costmap filter masks if the scene has them (copied to maps/,
+    started by the launch, listed in agentic_sim_world_gen.json). Raises ValueError if a token is left in a template."""
     import json
 
     map_dir = Path(map_dir)
+    filters = mask_filters(map_dir)
     info = {"format_version": FORMAT_VERSION, "scene_dir": str(scene_dir), "made_from": made_from,
-            "model": robot["model"], "name": name}
+            "model": robot["model"], "name": name, **({"filters": filters} if filters else {})}
     text = {
-        "package.xml": package_xml(name, robot["model"], maintainer),
+        "package.xml": package_xml(name, robot["model"], maintainer, bool(filters)),
         "CMakeLists.txt": cmake_lists(name),
-        "launch/bringup.launch.py": launch_py(name, robot, scene_dir),
+        "launch/bringup.launch.py": launch_py(name, robot, scene_dir, filters),
         "launch/loopback_pose.py": _LOOPBACK_POSE,
-        "params/nav2_params.yaml": nav2_params(robot),
+        "params/nav2_params.yaml": nav2_params(robot, filters),
         "params/fastdds.xml": _FASTDDS,
         "rviz/world.rviz": rviz_config(robot, map_dir),
         "agentic_sim_world_gen.json": json.dumps(info, ensure_ascii=False, indent=1),
@@ -454,6 +538,10 @@ def render(name: str, robot: dict[str, Any], scene_dir: str | Path, map_dir: str
     files = {k: v.encode("utf-8") for k, v in text.items()}
     files["maps/map.pgm"] = (map_dir / "map.pgm").read_bytes()
     files["maps/map.yaml"] = (map_dir / "map.yaml").read_bytes()
+    for k in filters:
+        for ext in ("pgm", "yaml"):
+            f = f"{FILTERS[k]['stem']}.{ext}"
+            files[f"maps/{f}"] = (map_dir / f).read_bytes()
     files["isaac/ros_run.py"] = ROS_RUN.read_bytes()
     return dict(sorted(files.items()))
 

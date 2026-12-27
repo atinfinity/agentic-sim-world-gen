@@ -642,3 +642,112 @@ def write(g: Grid, rep: dict[str, Any], out_dir: Path, stem: str = "map") -> dic
                 files={"pgm": pgm.name, "yaml": yml.name, "png": png.name})
     js.write_text(json.dumps(body, ensure_ascii=False, indent=1))
     return {"pgm": str(pgm), "yaml": str(yml), "png": str(png), "json": str(js)}
+
+
+# --- costmap filter masks -------------------------------------------------------------------------
+# Nav2's keepout and speed filters read a mask (a map_server map) on the same grid as map.pgm. They are
+# written only when the scene has something to put in them, so a scene without keep-clear areas or speed limits
+# keeps exactly the files it had before.
+
+KEEPOUT_SKIP = {"crosswalk"}  # a crosswalk crosses a keep-clear road: keeping it free keeps the sidewalks joined
+SPEED_STEP = 0.01  # [m/s] per mask value: costmap_filter_info base 0.0, multiplier 0.01 (type 2, absolute)
+MASK_STEMS = {"keepout": "keepout_mask", "speed": "speed_mask"}
+
+
+def _regions(scene: ResolvedScene) -> list[tuple[str, Any, list[Pt]]]:
+    """(kind, model, polygon) of the room's plan zones and of the areas of an outdoor room or of its site."""
+    room = scene.spec.room
+    out: list[tuple[str, Any, list[Pt]]] = []
+    if room.plan is not None:
+        out += [("zone", z, [tuple(p) for p in z.polygon]) for z in room.plan.zones]
+    areas = list(room.areas) + (list(room.site.areas) if room.site is not None else [])
+    out += [("area", a, a.poly) for a in areas]
+    return out
+
+
+def masks(g: Grid, scene: ResolvedScene) -> dict[str, tuple[Grid, dict[str, Any]]]:
+    """{"keepout": (mask, summary), "speed": (mask, summary)} on g's grid; a mask with no cell set is left out.
+
+    keepout (trinary): OCCUPIED in the areas that keep objects out (Area.clear: road, water, keep_clear=true)
+    except crosswalks, FREE elsewhere (the space in front of doors is not keepout: the robot passes it). The grid is
+    the map's: an indoor room's map ends at its walls, so the areas of the site around it are not in the masks.
+    speed (raw): round(speed_limit / SPEED_STEP) (1..100) in the zones / areas with a speed_limit, the lowest
+    where they overlap, 0 (no limit) elsewhere."""
+    regions = _regions(scene)
+    out: dict[str, tuple[Grid, dict[str, Any]]] = {}
+    keep = Grid(g.x0, g.y0, g.res, g.nx, g.ny, [[FREE] * g.nx for _ in range(g.ny)], source="keepout")
+    rows = []
+    for kind, a, poly in regions:
+        if kind != "area" or not a.clear or a.kind in KEEPOUT_SKIP:
+            continue
+        for i, j in g.cells_in(poly):
+            keep.cells[j][i] = OCCUPIED
+        rows.append((a.id, poly))
+    for poly in [poly for kind, a, poly in regions if kind == "area" and a.kind in KEEPOUT_SKIP]:
+        for i, j in g.cells_in(poly):
+            keep.cells[j][i] = FREE
+    if n := keep.count(OCCUPIED):
+        per = [(aid, sum(keep.cells[j][i] == OCCUPIED for i, j in g.cells_in(poly))) for aid, poly in rows]
+        out["keepout"] = (keep, {"areas": [{"id": k, "cells": v} for k, v in per if v], "cells": n})
+    speed = Grid(g.x0, g.y0, g.res, g.nx, g.ny, [[0] * g.nx for _ in range(g.ny)], source="speed")
+    limits = []
+    for kind, a, poly in regions:
+        if a.speed_limit is None:
+            continue
+        v = min(100, max(1, round(a.speed_limit / SPEED_STEP)))
+        cells = list(g.cells_in(poly))
+        for i, j in cells:
+            if speed.cells[j][i] == 0 or v < speed.cells[j][i]:
+                speed.cells[j][i] = v
+        if cells:
+            limits.append({"id": a.id, "kind": kind, "speed_limit": a.speed_limit, "cells": len(cells)})
+    if limits:
+        n = sum(1 for row in speed.cells for v in row if v)
+        out["speed"] = (speed, {"zones": limits, "cells": n})
+    return out
+
+
+def write_mask_yaml(g: Grid, path: Path, image: str, mode: str) -> None:
+    path.write_text(
+        f"image: {image}\nmode: {mode}\nresolution: {g.res}\norigin: [{g.x0:.4f}, {g.y0:.4f}, 0.0]\n"
+        "negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n"
+    )
+
+
+def write_masks(mk: dict[str, tuple[Grid, dict[str, Any]]], out_dir: Path) -> dict[str, str]:
+    """keepout_mask.{pgm,yaml} / speed_mask.{pgm,yaml} in out_dir for the masks in `mk` (others left over from an
+    earlier map are removed), and their names and summaries added to nav.json. Returns {"keepout_pgm": path, ...}."""
+    import json
+
+    files: dict[str, str] = {}
+    for key, stem in MASK_STEMS.items():
+        pgm, yml = out_dir / f"{stem}.pgm", out_dir / f"{stem}.yaml"
+        if key not in mk:
+            for f in (pgm, yml):
+                f.unlink(missing_ok=True)
+            continue
+        m = mk[key][0]
+        write_pgm(m, pgm)
+        write_mask_yaml(m, yml, pgm.name, "trinary" if key == "keepout" else "raw")
+        files[f"{key}_pgm"], files[f"{key}_yaml"] = str(pgm), str(yml)
+    if mk:
+        js = out_dir / "nav.json"
+        body = json.loads(js.read_text())
+        body["files"].update({k: Path(v).name for k, v in files.items()})
+        body.update({k: v[1] for k, v in mk.items()})
+        js.write_text(json.dumps(body, ensure_ascii=False, indent=1))
+    return files
+
+
+def in_keepout(mk: dict[str, tuple[Grid, dict[str, Any]]], ps: dict[str, Any]) -> list[str]:
+    """Warnings for the starts / goals of nav_goals.poses() that stand in the keepout mask."""
+    if "keepout" not in mk:
+        return []
+    m = mk["keepout"][0]
+    out = []
+    for what, rows in (("start", ps.get("starts", [])), ("goal", ps.get("goals", []))):
+        for p in rows:
+            c = m.cell((p["x"], p["y"]))
+            if c is not None and m.cells[c[1]][c[0]] == OCCUPIED:
+                out.append(f"{what} {p['id']} ({p['x']:g}, {p['y']:g}) is in a keepout area: Nav2 will not drive there")
+    return out
