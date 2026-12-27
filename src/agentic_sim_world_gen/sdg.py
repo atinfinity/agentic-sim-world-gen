@@ -298,7 +298,7 @@ def plan(scene: ResolvedScene, sdg: SdgSpec | None = None) -> dict:
             t = rng.choice(targets)
             x, y = room_c
             if math.dist((x, y), t.center[:2]) < 0.05:  # right above it: straight down has no "up" for the picture
-                x += 0.05
+                x = t.center[0] + 0.05
             pose = {"position": [round(x, 4), round(y, 4), round(_r(rng, cam.height), 4)],
                     "look_at": [round(v, 4) for v in t.center], "target": t.id}
         pose["hfov_deg"] = round(_r(rng, cam.hfov_deg), 3)

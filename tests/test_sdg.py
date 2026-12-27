@@ -87,14 +87,16 @@ def test_cameras_stand_in_free_space(tmp_path):
         assert "light_scale" in f and "color_temp_k" in f and "floor_color" not in f
 
 
-def test_fallback_camera_does_not_look_straight_down(tmp_path):
+@pytest.mark.parametrize("x", [1.5, 1.52, 1.55, 1.46])
+def test_fallback_camera_does_not_look_straight_down(tmp_path, x):
     """Nowhere to stand: the camera goes to the room center, but not exactly above an object there."""
     spec = {"name": "tight", "room": {"width": 3.0, "depth": 3.0, "height": 2.5},
-            "objects": [{"id": "table", "query": "coffee table", "position": [1.5, 1.5]}]}
+            "objects": [{"id": "table", "query": "coffee table", "position": [x, 1.5]}]}
     _, s = make(tmp_path, spec)
     pl = plan(s, SdgSpec(frames=5, camera={"distance": [5.0, 6.0]}))
     cams = [f["camera"] for f in pl["frames"]]
-    assert all(c["position"][:2] == [1.55, 1.5] for c in cams)  # the fallback pose
+    assert "room center" in pl["warnings"][0]  # the fallback pose
+    assert all(math.dist(c["position"][:2], (1.5, 1.5)) < 0.11 for c in cams)
     assert all(math.dist(c["position"][:2], c["look_at"][:2]) > 0.04 for c in cams)
 
 
