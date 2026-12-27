@@ -181,7 +181,7 @@ def test_not_converged(root):
 def test_stale_map(root, tmp_path):
     stale = tmp_path / "stale.pgm"
     stale.write_bytes(PKG_MAP.read_bytes() + b"x")
-    with pytest.raises(EvalError, match="ros2-package"):
+    with pytest.raises(EvalError, match="ros2-pkg"):
         run(root, FakeClient(), pkg_map=stale)
     assert not (root / "s1" / "nav2_eval").exists()
 
@@ -265,7 +265,7 @@ def test_stale_masks(root, tmp_path):  #: the package's costmap filter masks mus
     shutil.copy(PKG_MAP, pkg / "map.pgm")
     nav = root / "s1" / "nav"
     (nav / "keepout_mask.pgm").write_bytes(b"P5\n1 1\n255\n\x00")
-    with pytest.raises(EvalError, match="keepout_mask.pgm.*ros2-package"):  # only nav/ has it
+    with pytest.raises(EvalError, match="keepout_mask.pgm.*ros2-pkg"):  # only nav/ has it
         run(root, FakeClient(), pkg_map=pkg / "map.pgm")
     (pkg / "keepout_mask.pgm").write_bytes(b"P5\n1 1\n255\n\xfe")
     with pytest.raises(EvalError, match="keepout_mask.pgm"):  # different
@@ -370,7 +370,7 @@ def test_reset_start_plan_only(root):
 def test_reset_no_subscriber(root):
     r = run(root, ResetClient(subscribers=False), reset_start=True)
     assert r["reset"] == "failed" and r["goals"] == [] and r["not_run"] == ALL
-    assert "ros2-package" in r["next"] and r["rate"] is None
+    assert "ros2-pkg" in r["next"] and r["rate"] is None
 
 
 def test_reset_odom_does_not_return(root):
@@ -409,7 +409,7 @@ def test_reset_clear_failure_mid_loop(root):
     c.clear_costmaps = clear
     r = run(root, c, reset_start=True)
     assert r["reset"] == "failed" and len(r["goals"]) == 1 and r["not_run"] == ALL[1:]
-    assert "ros2-package" in r["next"]
+    assert "ros2-pkg" in r["next"]
 
 
 def test_reset_ignores_stale_amcl_before_initialpose(root):

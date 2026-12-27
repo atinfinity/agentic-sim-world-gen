@@ -152,11 +152,12 @@ def nav2_eval(
     if not record:
         with Nav2Client(scene) as c:
             return evaluate(scene, c, **kwargs)
-    # check the inputs before recording, so a stale map leaves no bag
-    from .nav2_eval import check_map_fresh
+    # check the inputs before recording: a stale map or a wrong place must not replace the last bag
+    from .nav2_eval import _pick_places, check_map_fresh
 
     info = outputs.eval_inputs(scene)
     check_map_fresh(info["nav_map"], pkg_map)
+    _pick_places(info["places"], places)
     rec = bag.Recorder(info["scene"]).start()
     result: dict[str, Any] | None = None
     try:

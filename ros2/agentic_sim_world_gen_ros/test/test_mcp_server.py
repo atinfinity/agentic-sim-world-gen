@@ -188,6 +188,11 @@ def test_nav2_eval_record_stops_recorder_on_error(root, monkeypatch):
         call("nav2_eval", scene="s1", record=True)
     assert events == []
 
+    monkeypatch.setattr(ne, "check_map_fresh", lambda *a: None)
+    with pytest.raises(ToolError, match="unknown places"):
+        call("nav2_eval", scene="s1", places=["typo"], record=True)
+    assert events == []  # the last bag is still there
+
 
 def test_nav2_eval_record_unclosed_bag_is_warning(root, monkeypatch):
     import agentic_sim_world_gen_ros.nav2_eval as ne

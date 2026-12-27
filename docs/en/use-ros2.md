@@ -240,7 +240,8 @@ filters to `nav/` and `ros2-pkg` puts them in the launch. A scene with neither s
 - Keepout: the `areas` of an outdoor room where no objects are placed (`road`, `water`, and any with `keep_clear: true`),
   except a `crosswalk`, so that the robot can cross from one sidewalk to the other.
 - Speed limit: give a `speed_limit` (m/s, above 0 and up to 1.0) to `zones` of a floor plan or `areas` of an outdoor room.
-  Where they overlap, the lowest counts. Keep it at or below the maximum speed in the Nav2 parameters (0.5 m/s).
+  Where they overlap, the lowest counts. Keep it at or below the maximum speed in the Nav2 parameters (0.5 m/s),
+  and at 0.1 or more: the parameters take less than 0.5 m in 10 s as being stuck, so 0.05 m/s or less does not work.
 - The map of an indoor room ends at its walls, so the areas around the building (`site`) are not used.
 
 | File | What |

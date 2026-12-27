@@ -58,7 +58,7 @@ RESET_SETTLE_S = 0.5  # sim seconds between the two odom reads that must agree
 RESET_SETTLE_M = 0.01
 NEAR_N = 2
 ROUTE_NEAR_M = 1.0
-STALE_MAP_MSG = "the map in the ROS 2 package differs from nav/map.pgm: rerun ros2-package and restart bringup"
+STALE_MAP_MSG = "the map in the ROS 2 package differs from nav/map.pgm: rerun ros2-pkg and restart bringup"
 # costmap filter masks: nav/ has them only when the scene has keepout areas / speed limits, and the package's
 # maps/ must have the same ones (a mask missing on either side differs too)
 MASK_FILES = ("keepout_mask.pgm", "keepout_mask.yaml", "speed_mask.pgm", "speed_mask.yaml")
@@ -323,7 +323,7 @@ NOT_READY_NEXT = (
 LOCALIZATION_NEXT = "the robot's localization (AMCL) drifted while driving: do not move objects; check bringup and retry"
 RESET_NEXT = (
     "the robot did not return to its start (no /reset_pose subscriber, or /odom did not return): this is not a "
-    "blocked route. The package may come from an old ros_run: rerun ros2-package, restart bringup and retry, "
+    "blocked route. The package may come from an old ros_run: rerun ros2-pkg, restart bringup and retry, "
     "or run without reset_start"
 )
 NEXT_HINT = (
