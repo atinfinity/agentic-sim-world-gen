@@ -327,7 +327,7 @@
 <text x="597.6" y="793.6" text-anchor="middle" font-weight="bold">outdoor_trash</text>
 <text x="597.6" y="807.6" text-anchor="middle" fill="#444" font-size="10">0.29×0.39×0.65m</text>
 </g>
-<g class="wg-obj" data-id="ramen5" data-label="インスタントラーメン（箱入り食品で代用）" aria-label="インスタントラーメン（箱入り食品で代用）、x 1.04 m、y 2.61 m、向き -90°" data-x="1.0393" data-y="2.6117" data-yaw="-90.000" data-front="0.000" data-r="0.067">
+<g class="wg-obj" data-id="ramen5" data-label="Instant ramen (boxed food as a stand-in)" aria-label="Instant ramen (boxed food as a stand-in)、x 1.04 m、y 2.61 m、向き -90°" data-x="1.0393" data-y="2.6117" data-yaw="-90.000" data-front="0.000" data-r="0.067">
 <polygon points="438.3,598.0 438.3,600.5 446.9,600.5 446.9,598.0" fill="#4e79a7" fill-opacity="0.35" stroke="#333" stroke-width="1.5"/>
 <polygon points="438.3,594.8 438.3,597.3 446.9,597.3 446.9,594.8" fill="#4e79a7" fill-opacity="0.35" stroke="#333" stroke-width="1.5"/>
 <polygon points="447.6,598.0 447.6,600.5 456.2,600.5 456.2,598.0" fill="#4e79a7" fill-opacity="0.35" stroke="#333" stroke-width="1.5"/>
