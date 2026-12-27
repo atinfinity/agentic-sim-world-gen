@@ -1,0 +1,29 @@
+{
+  "name": "two_rooms_door",
+  "room": {
+    "width": 8.1,
+    "depth": 3.1,
+    "height": 2.4,
+    "wall_thickness": 0.1,
+    "floor": "wood_light",
+    "walls": "paint_white",
+    "lighting": "office",
+    "plan": {
+      "walls": [
+        {"id": "south", "start": [0.05, 0.05], "end": [8.05, 0.05]},
+        {"id": "east", "start": [8.05, 0.05], "end": [8.05, 3.05]},
+        {"id": "north", "start": [8.05, 3.05], "end": [0.05, 3.05]},
+        {"id": "west", "start": [0.05, 3.05], "end": [0.05, 0.05]},
+        {"id": "middle", "start": [4.05, 0.05], "end": [4.05, 3.05]}
+      ],
+      "zones": [
+        {"id": "west_room", "polygon": [[0.1, 0.1], [4.0, 0.1], [4.0, 3.0], [0.1, 3.0]]},
+        {"id": "east_room", "polygon": [[4.1, 0.1], [8.0, 0.1], [8.0, 3.0], [4.1, 3.0]]}
+      ]
+    },
+    "openings": [
+      {"id": "door", "kind": "door", "wall": "middle", "offset": 1.5, "width": 1.2, "style": "auto_sliding"}
+    ]
+  },
+  "objects": []
+}

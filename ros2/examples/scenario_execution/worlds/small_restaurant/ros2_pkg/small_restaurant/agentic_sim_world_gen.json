@@ -1,0 +1,7 @@
+{
+ "format_version": 1,
+ "scene_dir": "/path/to/scenes/small_restaurant",
+ "made_from": "3da01f79ded47715",
+ "model": "turtlebot3_burger",
+ "name": "small_restaurant"
+}

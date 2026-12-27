@@ -1,0 +1,7 @@
+{
+ "format_version": 1,
+ "scene_dir": "/path/to/scenes/datacenter_aisles",
+ "made_from": "b4395976e72f49a8",
+ "model": "turtlebot3_burger",
+ "name": "datacenter_aisles"
+}

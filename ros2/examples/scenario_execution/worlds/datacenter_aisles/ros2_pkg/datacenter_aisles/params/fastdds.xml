@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- bringup.launch.py loopback:=true: Fast DDS makes another send buffer when none is free, instead of waiting for one -->
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <profiles>
+    <participant profile_name="default_participant" is_default_profile="true">
+      <rtps>
+        <allocation>
+          <send_buffers>
+            <preallocated_number>0</preallocated_number>
+            <dynamic>true</dynamic>
+          </send_buffers>
+        </allocation>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

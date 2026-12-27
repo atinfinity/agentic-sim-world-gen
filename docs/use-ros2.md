@@ -3,12 +3,12 @@
 プレビュー(試験的)
 
 できあがったシーンにロボット(TurtleBot3 Burger・Nova Carter・自分の URDF)を置き、ROS 2 Jazzy のパッケージ(launch・地図・Nav2 のパラメータ・rviz の設定)を書き出して、Isaac Sim の中で Nav2 で走らせる。
-ROS 2 側の MCP サーバーが、そのパッケージの起動、トピックの確認、シーンの場所を目的地にした Nav2 の評価を行う。
+ROS 2 側の MCP サーバーが、そのパッケージの起動、トピックの確認、シーンの場所を目的地にした Nav2 の評価を行う。Nav2 だけを[シミュレーター無しで](#シミュレーター無しで-nav2-を動かす)動かすこともできる。
 
 必要なもの:
 
 - agentic-sim-world-gen で作り、compose 済みのシーン(`scene.usda`)
-- pip で入れた Isaac Sim 6.1(ROS 2 Jazzy のブリッジのライブラリが同梱されている)
+- pip で入れた Isaac Sim 6.1(ROS 2 Jazzy のブリッジのライブラリが同梱されている)。`loopback:=true`だけなら要らない
 - `nav2_bringup`と`rviz2`の入った ROS 2 Jazzy(Ubuntu 24.04)。同じマシンでもコンテナでもよい
 
 ## 1. ロボットとパッケージ
@@ -34,8 +34,10 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 |---|---|
 | `package.xml`、`CMakeLists.txt` | ament_cmake。データだけ |
 | `launch/bringup.launch.py` | Isaac Sim・Nav2・rviz2 の起動(引数は下) |
+| `launch/loopback_pose.py` | `loopback:=true`のとき、出発姿勢を渡す小さいノード(launch が起動する) |
 | `maps/map.pgm`、`maps/map.yaml` | `nav/`の地図 |
-| `params/nav2_params.yaml` | nav2_bringup(Jazzy)のパラメータに、ロボットの半径・フレーム・scan のトピック・初期位置を入れたもの |
+| `params/nav2_params.yaml` | nav2_bringup(Jazzy)のパラメータに、ロボットの半径・フレーム・scan のトピック・初期位置を入れたもの。`default_server_timeout`は 20 ms でなく 200 ms(CPU が混んで返事が遅れても、目的地が失敗しないように) |
+| `params/fastdds.xml` | `loopback:=true`のときだけ使う Fast DDS の設定 |
 | `rviz/world.rviz` | 地図・TF・LaserScan・オドメトリ・Nav2 の経路・いまの目的地 |
 | `isaac/ros_run.py` | Isaac Sim 側(`scripts/isaac/ros_run.py`のコピー) |
 | `agentic_sim_world_gen.json` | パッケージの元になったシーン |
@@ -101,6 +103,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 |---|---|---|
 | `sim` | `true` | Isaac Sim を起動する(`<scene_dir>/ros/robot.usda`を`isaac/ros_run.py`で開く) |
 | `nav2` | `true` | Nav2 と AMCL。`false`なら出発点で`map`→`odom`の static TF を出す |
+| `loopback` | `false` | [シミュレーター無しで](#シミュレーター無しで-nav2-を動かす) Nav2 を動かす。`sim`は無視する |
 | `rviz` | `false` | rviz2 を起動する |
 | `isaac_python` | なし | pip パッケージ`isaacsim`の入った venv の python。`sim:=true`では必須で、省くと理由を出して launch を終える |
 | `scene_dir` | パッケージを作ったときのシーンのパス | シーンのフォルダ |
@@ -110,6 +113,25 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 ROS 2 側にも`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`を付け、`ROS_DOMAIN_ID`はネットワーク上のほかの ROS 2 と重ならない番号にする。
 
 初回はシェーダーのコンパイルがあり、トピックが出るまで数分かかる。
+
+### シミュレーター無しで Nav2 を動かす
+
+```bash
+sudo apt install ros-jazzy-nav2-loopback-sim    # rosdep でも入る
+ros2 launch <name> bringup.launch.py loopback:=true
+```
+
+Nav2 に付属する nav2_loopback_sim が、`cmd_vel`のとおりにロボットを動かし、`/scan`を地図から作る。GPU も Isaac Sim も要らない。目的地・Behavior Tree・シナリオの筋書きを速く試すためのもの。
+
+- 物理も自己位置の誤差も無い。壁にぶつかっても止まらず、すべりも段差も無い。実際に走れるか、LiDAR や AMCL の良し悪しは、Isaac Sim で確かめる。
+- `/scan`は base フレームで出る。地図に無い物は見えない。カメラは無い。
+- `sim`は無視する(`isaac_python`は要らない)。
+- rviz2 以外の全ノードを実時間で動かす(`use_sim_time`は false)。シミュレーターが出す`/clock`も実時間なので、`use_sim_time:=true`の自作ノードもそのまま使える。
+- 出発姿勢は、パッケージを作ったときの`ros/robot.json`の pose。`/initialpose`を送ると、その場所へ移る。
+- `map_server`や`loopback_simulator`が落ちると、理由を出して全体が終わる。`ros2 launch`の終了コードはそのときも 0 なので、スクリプトからは目的地に着いたかで判断する。止めるときは SIGINT(Ctrl-C)を送る。SIGTERM だとノードが残る。
+- Fast DDS の設定`params/fastdds.xml`を環境変数`FASTRTPS_DEFAULT_PROFILES_FILE`で渡す。送信バッファが足りなくなったら増やす設定で、これが無いと、CPU が混んでいるとき Nav2 が起動中に止まったままになることがある。この変数を自分で設定しているときは上書きしない(作業フォルダの`DEFAULT_FASTRTPS_PROFILES.xml`も優先される)。そのときは、自分のプロファイルに`send_buffers`の`dynamic`を足す。
+
+3 つのワールドで名前の場所まで走らせ、結果を JUnit 形式の`test.xml`に残すことを 1 コマンドで行う例(scenario_execution の OpenSCENARIO 2)が [ros2/examples/scenario_execution](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/examples/scenario_execution/README.md)(英語)にある。同じフォルダに、Isaac Sim で自動ドアをロボットの目の前で閉め、また開ける例もある。
 
 ### トピック
 

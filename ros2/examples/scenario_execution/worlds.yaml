@@ -1,0 +1,15 @@
+# One document per run: each starts another world (package = map + launch) with that world's places.
+drive_to_place:
+  package: study_room
+  places_json: worlds/study_room/nav/places.json
+  goal: dock_bookshelf
+---
+drive_to_place:
+  package: small_restaurant
+  places_json: worlds/small_restaurant/nav/places.json
+  goal: dock_t3
+---
+drive_to_place:
+  package: datacenter_aisles
+  places_json: worlds/datacenter_aisles/nav/places.json
+  goal: dock_extinguisher

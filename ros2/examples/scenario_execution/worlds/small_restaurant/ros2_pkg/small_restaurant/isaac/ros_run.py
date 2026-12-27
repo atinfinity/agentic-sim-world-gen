@@ -1,0 +1,699 @@
+"""Open a robot layer (robot.usda from `agentic-sim-world-gen add_robot`) in Isaac Sim 6.1 (headless), play it and keep stepping,
+with the ROS 2 side done by one rclpy node in this process. On exit (time up, SIGINT or SIGTERM) print one JSON:
+the robot's first and last position (of its articulation root), frames, elapsed seconds, simulated seconds, RTF.
+
+How it works: the asset's OmniGraphs and RTX LiDAR below --prim are deactivated at start (their prims are
+listed in the log; OmniGraphs elsewhere, e.g. the doors, keep running). The physics-step callbacks do the rest:
+  /clock                      every physics step (sim time)
+  /odom, /tf (odom->base_link) robot.json "odom_hz", pose relative to the start pose
+  /tf_static (base_link->base_scan) once, transient local
+  /scan                       robot.json "lidar": PhysX raycasts (collision shapes only, the robot itself is skipped)
+  /cmd_vel                    -> wheel velocity targets (differential drive from robot.json "drive")
+With robot.json "camera" (add-robot --camera) the main loop also publishes, after each render, at camera.hz
+of sim time (Replicator annotators rgb and distance_to_image_plane on a render product of camera.prim):
+  /camera/image_raw (rgb8), /camera/depth/image_raw (32FC1, m), /camera/camera_info, /camera/depth/camera_info
+  frame camera_optical_frame; /tf_static gets base_link -> camera_link -> camera_optical_frame. The annotators
+  return the scene as it was RENDER_LAG main-loop updates ago, and the stamp is the sim time of that update.
+For every automatic door of the scene (style auto_sliding), <id> being its prim name (entry-1 -> entry_1):
+  /doors/<id>/open            std_srvs/SetBool: true holds it open, false holds it shut, whatever its sensor sees
+  /doors/<id>/auto            std_srvs/Trigger: back to the sensor
+  /doors/<id>/position        std_msgs/Float32, 10 Hz of sim time: 0 shut .. 1 open, of the panel that is open less
+Names, frames and rates come from robot.json next to the usd (the prims of base_link and base_scan are found by
+name below --prim, through robot.json "frame_prims" when the asset names them otherwise). The main loop renders at
+--render-hz and never runs faster than real time.
+
+Run with the pip Isaac Sim's Python. The bundled Jazzy libraries must be on LD_LIBRARY_PATH *before* the
+process starts (the script cannot set it), and the RMW must be fastrtps:
+    J=<venv>/lib/python3.12/site-packages/isaacsim/exts/isaacsim.ros2.core/jazzy/lib
+    env OMNI_KIT_ACCEPT_EULA=YES RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$J \
+        ROS_DOMAIN_ID=45 FASTDDS_BUILTIN_TRANSPORTS=UDPv4 \
+        <venv>/bin/python scripts/isaac/ros_run.py out/study/robot.usda --seconds 300 --out out/study/ros_run.json
+Do not set ROS_DISTRO (the bundled libraries are used). Do not set ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST: with it
+a ros:jazzy container on the same host saw the topics but received no data.
+--seconds 0 runs until SIGINT/SIGTERM.
+
+Exit code: 0 ok, 1 stage/robot problem (also a robot.json without the keys this script needs: run add-robot again),
+2 the ros2 bridge or rclpy did not load (usually the env above is missing).
+Verified on Isaac Sim 6.1.0 (pip, RTX 2080 Ti).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import signal
+import sys
+import time
+from collections import deque
+from pathlib import Path
+
+import numpy as np
+
+TOPIC_KEYS = ("clock", "tf", "tf_static", "scan", "odom", "cmd_vel")
+FRAME_KEYS = ("odom", "base_link", "base_scan")
+DRIVE_KEYS = ("left_joint", "right_joint", "wheel_radius", "wheel_separation")
+LIDAR_KEYS = ("rays", "range_min", "range_max", "hz", "intensity")
+
+
+def load_robot(usd_path: str | Path) -> dict:
+    """robot.json next to `usd_path`. ValueError (saying what to do) if it is missing or lacks a key used here."""
+    path = Path(usd_path).resolve().parent / "robot.json"
+    if not path.is_file():
+        raise ValueError(f"{path} not found: run add-robot again")
+    robot = json.loads(path.read_text())
+    missing = []
+    for section, keys in (("topics", TOPIC_KEYS), ("frames", FRAME_KEYS), ("drive", DRIVE_KEYS), ("lidar", LIDAR_KEYS)):
+        got = robot.get(section)
+        if not isinstance(got, dict):
+            missing.append(section)
+            continue
+        missing += [f"{section}.{k}" for k in keys if k not in got]
+    if "odom_hz" not in robot:
+        missing.append("odom_hz")
+    if missing:
+        raise ValueError(f"{path} lacks {', '.join(missing)}: run add-robot again")
+    return robot
+
+
+def frame_prim_name(robot: dict, key: str) -> str:
+    """The prim below the robot that frame `key` (a FRAME_KEYS entry) sits on: robot.json "frame_prims" maps a frame
+    name to a path relative to the robot prim (Nova Carter: front_2d_lidar is chassis_link/sensors/front_RPLidar);
+    without an entry it is the frame's name, the first prim of that name below the robot."""
+    frame = robot["frames"][key]
+    return (robot.get("frame_prims") or {}).get(frame, frame)
+
+
+def wheel_targets(v: float, w: float, radius: float, sep: float) -> tuple[float, float]:
+    """(left, right) wheel angular velocity [rad/s] for forward speed v [m/s] and yaw rate w [rad/s]."""
+    return (v - w * sep / 2) / radius, (v + w * sep / 2) / radius
+
+
+def _wrap(a: float) -> float:
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+def rel_pose(p0: tuple[float, float, float], pos, yaw: float) -> tuple[float, float, float]:
+    """(x, y, yaw) of the pose (pos[0], pos[1], yaw) in the frame of p0 = (x0, y0, yaw0)."""
+    x0, y0, a0 = p0
+    c, s = math.cos(-a0), math.sin(-a0)
+    dx, dy = pos[0] - x0, pos[1] - y0
+    return c * dx - s * dy, s * dx + c * dy, _wrap(yaw - a0)
+
+
+def stamp(t: float) -> tuple[int, int]:
+    """(sec, nanosec) of t [s], nanosec always below 1e9."""
+    sec = int(math.floor(t))
+    nsec = int(round((t - sec) * 1e9))
+    if nsec >= 1_000_000_000:
+        sec, nsec = sec + 1, nsec - 1_000_000_000
+    return sec, nsec
+
+
+def is_self_hit(body: str, root_path: str) -> bool:
+    """True if the rigid body at path `body` is the robot (`root_path`) or below it; a sibling such as /World/Robot2 is not."""
+    return body == root_path or body.startswith(root_path.rstrip("/") + "/")
+
+
+def odom_twist(prev: tuple[float, float, float], cur: tuple[float, float, float], dt: float) -> tuple[float, float]:
+    """(v, w): forward speed [m/s] and yaw rate [rad/s] from two odom poses (x, y, yaw) dt seconds apart."""
+    dx, dy = cur[0] - prev[0], cur[1] - prev[1]
+    v = (math.cos(cur[2]) * dx + math.sin(cur[2]) * dy) / dt
+    return v, _wrap(cur[2] - prev[2]) / dt
+
+
+def every(physics_hz: float, hz: float) -> int:
+    """Physics steps per output at `hz` (at least 1)."""
+    return max(1, round(physics_hz / hz))
+
+
+def ray_dirs(n: int) -> np.ndarray:
+    """(n, 3) unit vectors in the scan frame: angle i * 2pi / n from +X, counter-clockwise, in the XY plane."""
+    ang = np.arange(n) * (2 * math.pi / n)
+    return np.stack([np.cos(ang), np.sin(ang), np.zeros(n)], 1)
+
+
+def clip_ranges(d, rmin: float, rmax: float) -> np.ndarray:
+    """Distances outside [rmin, rmax] become inf."""
+    d = np.asarray(d, float)
+    return np.where((d >= rmin) & (d <= rmax), d, math.inf)
+
+
+def scan_intensities(ranges, rmin: float, rmax: float, value: float) -> np.ndarray:
+    """Per-ray intensity: `value` for hit points inside [rmin, rmax], 0.0 for the others (non-finite or outside)."""
+    r = np.asarray(ranges, float)
+    return np.where(np.isfinite(r) & (r >= rmin) & (r <= rmax), float(value), 0.0)
+
+
+def quat_to_rot(w: float, x: float, y: float, z: float) -> np.ndarray:
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                     [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                     [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+
+
+def yaw_of(q) -> float:
+    """Yaw [rad] of the quaternion q = (w, x, y, z): the rotation about +Z of its heading."""
+    return math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))
+
+
+def tilt_deg(q) -> float:
+    """Angle [deg] between the body's +Z axis and world +Z for the quaternion q = (w, x, y, z) (0 when level)."""
+    return math.degrees(math.acos(max(-1.0, min(1.0, 1 - 2 * (q[1] ** 2 + q[2] ** 2)))))
+
+
+def quat_mul(a, b) -> tuple[float, float, float, float]:
+    """a * b of quaternions (w, x, y, z): first b, then a."""
+    aw, ax, ay, az = a
+    bw, bx, by, bz = b
+    return (aw * bw - ax * bx - ay * by - az * bz, aw * bx + ax * bw + ay * bz - az * by,
+            aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw)
+
+
+def pose_in(link, body) -> tuple[np.ndarray, tuple[float, float, float, float]]:
+    """The pose (position, w x y z) of a link in a body, from their world transforms (Gf.Matrix4d)."""
+    rel = link * body.GetInverse()
+    q = rel.ExtractRotationQuat()
+    return np.array(rel.ExtractTranslation(), float), (q.GetReal(), *q.GetImaginary())
+
+
+def link_pose(pos, q, off, off_q) -> tuple[np.ndarray, tuple[float, float, float, float]]:
+    """The world pose of a link at (off, off_q) in a body at the world pose (pos, q); q: w, x, y, z."""
+    return np.asarray(pos, float) + quat_to_rot(*q) @ np.asarray(off, float), quat_mul(q, off_q)
+
+
+def scan_rays(pos, q, scan_off, local) -> tuple[np.ndarray, np.ndarray]:
+    """(origin (3,), dirs (n, 3)) of the /scan rays in the world. Only the yaw of q is used (roll and pitch are
+    ignored), as /tf and /odom are planar: origin = pos + Rz(yaw) @ scan_off, dirs = local rotated by Rz(yaw).
+    `local` are the rays in base_link (ray_dirs rotated by the scan frame); with a level scan frame their z is 0."""
+    a = yaw_of(q)
+    c, s = math.cos(a), math.sin(a)
+    rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    return np.asarray(pos, float) + rot @ np.asarray(scan_off, float), np.asarray(local, float) @ rot.T
+
+
+# camera_link (x forward, y left, z up) -> camera_optical_frame (z forward, x right, y down), as (w, x, y, z):
+# rpy (-pi/2, 0, -pi/2), the usual ROS optical frame.
+OPTICAL_Q = (0.5, -0.5, 0.5, -0.5)
+
+
+def camera_k(width: int, height: int, hfov_deg: float) -> tuple[float, float, float, float]:
+    """(fx, fy, cx, cy) [px] of a pinhole camera with square pixels and horizontal field of view hfov_deg."""
+    fx = (width / 2) / math.tan(math.radians(hfov_deg) / 2)
+    return fx, fx, width / 2, height / 2
+
+
+def camera_info_mats(width: int, height: int, hfov_deg: float) -> tuple[list[float], list[float], list[float]]:
+    """(k, r, p) of sensor_msgs/CameraInfo for the ideal camera of camera_k (no distortion, no stereo)."""
+    fx, fy, cx, cy = camera_k(width, height, hfov_deg)
+    k = [fx, 0.0, cx, 0.0, fy, cy, 0.0, 0.0, 1.0]
+    r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    p = [fx, 0.0, cx, 0.0, 0.0, fy, cy, 0.0, 0.0, 0.0, 1.0, 0.0]
+    return k, r, p
+
+
+def rgb8(rgba) -> np.ndarray:
+    """(h, w, 3) uint8 C-contiguous from the rgb annotator's (h, w, 4) (or (h, w, 3)) array."""
+    a = np.asarray(rgba)
+    if a.dtype != np.uint8:  # float 0..1
+        a = np.clip(np.rint(np.asarray(a, float) * 255.0), 0, 255).astype(np.uint8)
+    return np.ascontiguousarray(a[..., :3])
+
+
+def depth_32fc1(depth) -> np.ndarray:
+    """(h, w) float32 [m] from distance_to_image_plane: no return (+inf) stays +inf (REP 118), any other
+    non-finite or non-positive value becomes NaN."""
+    d = np.asarray(depth, np.float32)
+    if d.ndim == 3:
+        d = d[..., 0]
+    out = np.where(np.isfinite(d) & (d > 0), d, np.float32(np.nan)).astype(np.float32)
+    out[np.isposinf(d)] = np.inf
+    return np.ascontiguousarray(out)
+
+
+def camera_link_rows(cam_rows) -> np.ndarray:
+    """camera_link's axes (x forward, y left, z up) as rows, from the USD camera's axes as rows (x right, y up,
+    z backward; a USD camera looks along -Z), all in the same parent frame."""
+    c = np.asarray(cam_rows, float)
+    c = c / np.linalg.norm(c, axis=1, keepdims=True)
+    return np.stack([-c[2], -c[0], c[1]])
+
+
+# The annotators' data right after app.update() shows the scene of this many updates before (measured on Isaac Sim
+# 6.1.0 at --render-hz 30, robot turning at 0.8 rad/s: the depth fits the pose of 2 updates ago in 227 of 227 images).
+RENDER_LAG = 2
+
+
+def render_time(times, lag: int = RENDER_LAG) -> float | None:
+    """The sim time the annotators' data shows; times: the sim time after each update so far (the last few are
+    enough), oldest first. None while nothing that old exists."""
+    return times[-1 - lag] if len(times) > lag else None
+
+
+def due(t: float, last: float | None, hz: float) -> bool:
+    """True if an output at `hz` is due at sim time t, the last one having gone at `last` (None: none yet).
+    Counts 1/hz slots of sim time, so the mean rate is hz whatever the caller's own rate is (if not below hz)."""
+    if last is None:
+        return True
+    eps = 1e-6
+    return math.floor(t * hz + eps) > math.floor(last * hz + eps)
+
+
+DOOR_HZ = 10.0
+
+
+def door_constants(mode: str, travel: float) -> tuple[float, float]:
+    """(open, shut): what the door's sensor graph writes to the drives when it sees something / nothing.
+    The same value twice holds the door there."""
+    return {"open": (travel, travel), "shut": (0.0, 0.0), "auto": (travel, 0.0)}[mode]
+
+
+def door_position(moved, travel: float) -> float:
+    """0 shut .. 1 open from the distance [m] each panel is from its shut position."""
+    return min(max(min(moved) / travel, 0.0), 1.0)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("usd", help="robot.usda")
+    ap.add_argument("--seconds", type=float, default=0, help="wall-clock seconds to run (0 = until SIGINT/SIGTERM)")
+    ap.add_argument("--out", help="also write the JSON here")
+    ap.add_argument("--prim", default="/World/Robot", help="robot prim whose position is reported")
+    ap.add_argument("--render-hz", type=float, default=30, help="main loop (render) rate; 0 = every physics step")
+    args = ap.parse_args()
+    args.usd = os.path.abspath(args.usd)  # Kit does not find the sublayer ../scene.usda of a relative path
+
+    stop = False
+
+    def _on_signal(signum, frame) -> None:
+        nonlocal stop
+        stop = True
+
+    signal.signal(signal.SIGINT, _on_signal)
+    signal.signal(signal.SIGTERM, _on_signal)
+
+    from isaacsim import SimulationApp
+
+    app = SimulationApp({"headless": True, "width": 640, "height": 480})
+
+    # Kit may install its own handlers at startup: take the signals back
+    signal.signal(signal.SIGINT, _on_signal)
+    signal.signal(signal.SIGTERM, _on_signal)
+
+    result: dict = {"usd": args.usd, "prim": args.prim, "start": None, "end": None, "frames": 0, "seconds": 0.0}
+    cleanup: list = []
+
+    def finish(code: int, error: str | None = None) -> None:
+        if error:
+            result["error"] = error
+        for fn in cleanup:
+            try:
+                fn()
+            except Exception as e:  # keep going: the JSON matters most
+                print(f"cleanup failed: {e}", file=sys.stderr, flush=True)
+        text = json.dumps(result, ensure_ascii=False, allow_nan=False)
+        print(text, flush=True)
+        if args.out:
+            with open(args.out, "w") as f:
+                f.write(text + "\n")
+        app.close()
+        sys.exit(code)
+
+    from isaacsim.core.utils.extensions import enable_extension
+
+    enable_extension("isaacsim.ros2.bridge")
+    enable_extension("omni.physx.graph")  # the automatic doors' sensor nodes; must be on before the stage opens
+    for _ in range(10):
+        app.update()
+    import omni.kit.app
+
+    env_hint = (
+        "check RMW_IMPLEMENTATION=rmw_fastrtps_cpp and that "
+        "LD_LIBRARY_PATH has <venv>/lib/python3.12/site-packages/isaacsim/exts/isaacsim.ros2.core/jazzy/lib "
+        "(set before launch)"
+    )
+    if not omni.kit.app.get_app().get_extension_manager().is_extension_enabled("isaacsim.ros2.bridge"):
+        finish(2, f"isaacsim.ros2.bridge did not enable: {env_hint}")
+    try:
+        import rclpy
+        from builtin_interfaces.msg import Time
+        from geometry_msgs.msg import TransformStamped, Twist
+        from nav_msgs.msg import Odometry
+        from rclpy.node import Node
+        from rclpy.qos import DurabilityPolicy, QoSProfile
+        from rclpy.signals import SignalHandlerOptions
+        from rosgraph_msgs.msg import Clock
+        from sensor_msgs.msg import CameraInfo, Image, LaserScan
+        from std_msgs.msg import Float32
+        from std_srvs.srv import SetBool, Trigger
+        from tf2_msgs.msg import TFMessage
+    except ImportError as e:
+        finish(2, f"rclpy did not import ({e}): {env_hint}")
+
+    import carb
+    import omni.timeline
+    import omni.usd
+    from pxr import Usd, UsdGeom, UsdPhysics
+
+    try:
+        robot = load_robot(args.usd)
+    except ValueError as e:
+        finish(1, str(e))
+
+    ctx = omni.usd.get_context()
+    opened = ctx.open_stage(args.usd)
+    ok, err = opened if isinstance(opened, tuple) else (opened, "")  # 6.1 returns a bool
+    if not ok:
+        finish(1, f"cannot open {args.usd}: {err}")
+    for _ in range(10):
+        app.update()
+    while ctx.get_stage_loading_status()[2] > 0:  # files still loading
+        app.update()
+    stage = ctx.get_stage()
+    prim = stage.GetPrimAtPath(args.prim)
+    if not prim.IsValid():
+        finish(1, f"prim {args.prim} not found in {args.usd}")
+
+    # The reference root (--prim) stays where it was placed: PhysX moves the links below it. Report the
+    # articulation root (the robot body) when there is one.
+    tracked = next((p for p in Usd.PrimRange(prim) if p.HasAPI(UsdPhysics.ArticulationRootAPI)), prim)
+    result["tracked"] = str(tracked.GetPath())
+
+    def position() -> list[float]:
+        m = UsdGeom.XformCache(Usd.TimeCode.Default()).GetLocalToWorldTransform(tracked)
+        return [round(v, 4) for v in m.ExtractTranslation()]
+
+    # Deactivate the asset's own ROS graphs and RTX LiDAR, below the robot only (the doors' graphs stay).
+    off = [p for p in Usd.PrimRange(prim) if p.GetTypeName() in ("OmniGraph", "OmniLidar")]
+    for p in off:
+        p.SetActive(False)
+    print("ros_run: deactivated", [str(p.GetPath()) for p in off], flush=True)
+
+    frames = robot["frames"]
+    cam = robot.get("camera")
+    cam_prim = stage.GetPrimAtPath(cam["prim"]) if cam else None
+    if cam and not (cam_prim and cam_prim.IsValid()):
+        finish(1, f"camera prim {cam['prim']} not found in {args.usd}: run add-robot --camera again")
+    base_name, scan_name = frame_prim_name(robot, "base_link"), frame_prim_name(robot, "base_scan")
+
+    def frame_prim(name: str):
+        if "/" in name:  # a path relative to the robot prim
+            p = stage.GetPrimAtPath(f"{prim.GetPath()}/{name}")
+            return p if p.IsValid() else None
+        return next((p for p in Usd.PrimRange(prim) if p.GetName() == name), None)
+
+    base_prim, scan_prim = frame_prim(base_name), frame_prim(scan_name)
+    if base_prim is None or scan_prim is None:
+        finish(1, f"prim {base_name} or {scan_name} not found below {args.prim}")
+    xc = UsdGeom.XformCache()
+    rel = xc.GetLocalToWorldTransform(scan_prim) * xc.GetLocalToWorldTransform(base_prim).GetInverse()
+    scan_off = np.array(rel.ExtractTranslation(), float)  # base_scan in base_link
+    qr = rel.ExtractRotationQuat()
+    scan_q = (qr.GetReal(), *qr.GetImaginary())  # w, x, y, z
+    scan_rot = quat_to_rot(*scan_q)
+    # PhysX gives the pose of the articulation's root, which may be another link (base_footprint -> base_link)
+    base_off, base_q = pose_in(xc.GetLocalToWorldTransform(base_prim), xc.GetLocalToWorldTransform(tracked))
+    result["base_in_tracked"] = [round(float(v), 5) for v in (*base_off, *base_q)]
+    if cam:
+        from pxr import Gf
+
+        crel = xc.GetLocalToWorldTransform(cam_prim) * xc.GetLocalToWorldTransform(base_prim).GetInverse()
+        cam_off = np.array(crel.ExtractTranslation(), float)  # camera_link in base_link
+        rows = camera_link_rows([list(crel.GetRow3(i)) for i in range(3)])
+        cq = Gf.Matrix4d().SetRotate(Gf.Matrix3d(*rows.flatten().tolist())).ExtractRotationQuat()
+        cam_q = (cq.GetReal(), *cq.GetImaginary())
+        enable_extension("omni.replicator.core")
+        app.update()
+        import omni.replicator.core as rep
+
+        cw, chh = int(cam["width"]), int(cam["height"])
+        rp = rep.create.render_product(cam["prim"], (cw, chh), name="agentic_sim_world_gen_camera")
+        ann_rgb = rep.AnnotatorRegistry.get_annotator("rgb")
+        ann_depth = rep.AnnotatorRegistry.get_annotator("distance_to_image_plane")
+        ann_rgb.attach([rp])
+        ann_depth.attach([rp])
+        print(f"ros_run: camera {cam['prim']} {cw}x{chh} at {cam['hz']} Hz", flush=True)
+
+    physics_hz = 60.0
+    for p in stage.Traverse():
+        if p.IsA(UsdPhysics.Scene):
+            a = p.GetAttribute("physxScene:timeStepsPerSecond")
+            if a and a.Get():
+                physics_hz = float(a.Get())
+    if args.render_hz > 0:
+        from isaacsim.core.rendering_manager import RenderingManager
+
+        RenderingManager.set_dt(1.0 / args.render_hz)
+        carb.settings.get_settings().set_int("/persistent/simulation/minFrameRate", 1)
+
+    # Nobody sees the viewport of a headless run, but Kit renders it on every update (about 10 ms of 43 with the camera).
+    from omni.kit.viewport.utility import get_active_viewport
+
+    viewport = get_active_viewport()
+    if viewport is not None:
+        viewport.updates_enabled = False
+
+    doors = []  # before play: the panels are shut
+    for p in stage.Traverse():
+        d = p.GetCustomDataByKey("agentic_sim_world_gen:door")
+        if d:
+            panels = [stage.GetPrimAtPath(f"{p.GetPath()}/Panel_{s}") for s in "LR"]
+            consts = [stage.GetPrimAtPath(f"{p.GetPath()}/Sensor/{n}").GetAttribute("inputs:value") for n in ("open", "shut")]
+            doors.append({"id": p.GetName(), "travel": float(d["travel"]), "panels": panels, "consts": consts, "req": None})
+
+    def panel_positions(door: dict) -> list:
+        c = UsdGeom.XformCache(Usd.TimeCode.Default())
+        return [c.GetLocalToWorldTransform(q).ExtractTranslation() for q in door["panels"]]
+
+    for d in doors:
+        d["shut"] = panel_positions(d)
+    result["doors"] = [d["id"] for d in doors]
+
+    result["start"] = position()
+    omni.timeline.get_timeline_interface().play()
+    app.update()
+
+    from isaacsim.core.experimental.prims import Articulation
+    from isaacsim.core.simulation_manager import SimulationEvent, SimulationManager
+    from omni.physx import get_physx_scene_query_interface
+
+    drive, lidar, topics = robot["drive"], robot["lidar"], robot["topics"]
+    art = Articulation(str(tracked.GetPath()))
+    dof = list(art.dof_names)
+    if drive["left_joint"] not in dof or drive["right_joint"] not in dof:
+        finish(1, f"joints {drive['left_joint']} / {drive['right_joint']} not in {dof}")
+    iL, iR = dof.index(drive["left_joint"]), dof.index(drive["right_joint"])
+    radius, sep = float(drive["wheel_radius"]), float(drive["wheel_separation"])
+
+    # Signals are handled by _on_signal only; rclpy's own handler would shut the context down asynchronously,
+    # under the physics callbacks. The one rclpy.shutdown() is in cleanup.
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    node = Node("agentic_sim_world_gen_isaac")
+    cleanup.append(node.destroy_node)
+    cleanup.append(rclpy.shutdown)
+    pub_clock = node.create_publisher(Clock, topics["clock"], 10)
+    pub_odom = node.create_publisher(Odometry, topics["odom"], 10)
+    pub_scan = node.create_publisher(LaserScan, topics["scan"], 10)
+    pub_tf = node.create_publisher(TFMessage, topics["tf"], 100)
+    pub_tfs = node.create_publisher(TFMessage, topics["tf_static"], QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    if cam:
+        ctop, cfr = cam["topics"], cam["frames"]
+        pub_img = node.create_publisher(Image, ctop["image"], 10)
+        pub_depth = node.create_publisher(Image, ctop["depth"], 10)
+        pub_info = node.create_publisher(CameraInfo, ctop["camera_info"], 10)
+        pub_dinfo = node.create_publisher(CameraInfo, ctop["depth_camera_info"], 10)
+        ck, cr, cpm = camera_info_mats(cw, chh, float(cam["hfov_deg"]))
+    cmd = {"v": 0.0, "w": 0.0}
+
+    def _on_cmd(m) -> None:
+        cmd["v"], cmd["w"] = m.linear.x, m.angular.z
+
+    node.create_subscription(Twist, topics["cmd_vel"], _on_cmd, 10)
+
+    def _door_services(d: dict) -> None:  # the main loop applies d["req"]: no USD edits inside a physics step
+        def _ask(mode: str, res):
+            d["req"] = mode
+            res.success, res.message = True, mode
+            return res
+
+        name = f"/doors/{d['id']}"
+        node.create_service(SetBool, f"{name}/open", lambda q, res: _ask("open" if q.data else "shut", res))
+        node.create_service(Trigger, f"{name}/auto", lambda _q, res: _ask("auto", res))
+        d["pub"] = node.create_publisher(Float32, f"{name}/position", 10)
+
+    for d in doors:
+        _door_services(d)
+
+    def to_time(t: float):
+        sec, nsec = stamp(t)
+        return Time(sec=sec, nanosec=nsec)
+
+    ts = TransformStamped()
+    ts.header.frame_id, ts.child_frame_id = frames["base_link"], frames["base_scan"]
+    ts.transform.translation.x, ts.transform.translation.y, ts.transform.translation.z = map(float, scan_off)
+    ts.transform.rotation.w, ts.transform.rotation.x = float(scan_q[0]), float(scan_q[1])
+    ts.transform.rotation.y, ts.transform.rotation.z = float(scan_q[2]), float(scan_q[3])
+    statics = [ts]
+
+    def _static(parent: str, child: str, xyz, q) -> TransformStamped:
+        s = TransformStamped()
+        s.header.frame_id, s.child_frame_id = parent, child
+        s.transform.translation.x, s.transform.translation.y, s.transform.translation.z = map(float, xyz)
+        s.transform.rotation.w, s.transform.rotation.x = float(q[0]), float(q[1])
+        s.transform.rotation.y, s.transform.rotation.z = float(q[2]), float(q[3])
+        return s
+
+    if cam:  # one message: /tf_static keeps only the last one (depth 1)
+        statics += [_static(frames["base_link"], cfr["link"], cam_off, cam_q),
+                    _static(cfr["link"], cfr["optical"], (0.0, 0.0, 0.0), OPTICAL_Q)]
+    pub_tfs.publish(TFMessage(transforms=statics))
+
+    n, rmin, rmax = int(lidar["rays"]), float(lidar["range_min"]), float(lidar["range_max"])
+    local = ray_dirs(n) @ scan_rot.T  # rays in base_link
+    sq = get_physx_scene_query_interface()
+    root_path = args.prim.rstrip("/")
+    scan_every, odom_every = every(physics_hz, float(lidar["hz"])), every(physics_hz, float(robot["odom_hz"]))
+    st = {"t": 0.0, "k": 0, "p0": None, "prev": None, "scan_s": 0.0, "nscan": 0, "cam_t": None, "cam_s": 0.0,
+          "ncam": 0, "tilt": 0.0, "door_t": None}
+
+    def publish_camera(t_img: float) -> None:
+        """The annotators' data as Image + CameraInfo, stamped with t_img, the sim time it shows."""
+        import array
+
+        c0 = time.perf_counter()
+        rgb, depth = ann_rgb.get_data(), ann_depth.get_data()
+        if rgb is None or depth is None or np.asarray(rgb).size == 0 or np.asarray(depth).size == 0:
+            return  # nothing rendered yet
+        rgb, depth = rgb8(rgb), depth_32fc1(depth)
+        hdr_t = to_time(t_img)
+        for pub, arr, enc, bpp in ((pub_img, rgb, "rgb8", 3), (pub_depth, depth, "32FC1", 4)):
+            m = Image()
+            m.header.stamp, m.header.frame_id = hdr_t, cfr["optical"]
+            m.height, m.width = int(arr.shape[0]), int(arr.shape[1])
+            m.encoding, m.is_bigendian, m.step = enc, 0, int(arr.shape[1]) * bpp
+            m.data = array.array("B", arr.astype(arr.dtype.newbyteorder("<"), copy=False).tobytes())
+            pub.publish(m)
+        for pub in (pub_info, pub_dinfo):
+            ci = CameraInfo()
+            ci.header.stamp, ci.header.frame_id = hdr_t, cfr["optical"]
+            ci.height, ci.width = chh, cw
+            ci.distortion_model, ci.d = "plumb_bob", [0.0] * 5
+            ci.k, ci.r, ci.p = ck, cr, cpm
+            pub.publish(ci)
+        st["cam_s"] += time.perf_counter() - c0
+        st["ncam"] += 1
+
+    def on_pre(dt, _ctx) -> None:
+        if stop:
+            return
+        rclpy.spin_once(node, timeout_sec=0)
+        wl, wr = wheel_targets(cmd["v"], cmd["w"], radius, sep)
+        tg = [[0.0] * len(dof)]
+        tg[0][iL], tg[0][iR] = wl, wr
+        art.set_dof_velocity_targets(tg)
+
+    def on_post(dt, _ctx) -> None:
+        if stop:
+            return
+        st["t"] += dt
+        st["k"] += 1
+        t = st["t"]
+        pub_clock.publish(Clock(clock=to_time(t)))
+        pos, q = (a.numpy()[0].astype(float) for a in art.get_world_poses())  # q: w, x, y, z
+        pos, q = link_pose(pos, q, base_off, base_q)  # of base_link
+        yaw = yaw_of(q)
+        st["tilt"] = max(st["tilt"], tilt_deg(q))
+        if st["p0"] is None:
+            st["p0"] = (pos[0], pos[1], yaw)
+        if st["k"] % odom_every == 0:
+            ox, oy, oa = rel_pose(st["p0"], pos, yaw)
+            pv = st["prev"]
+            v = w = 0.0
+            if pv:
+                v, w = odom_twist(pv[:3], (ox, oy, oa), t - pv[3])
+            st["prev"] = (ox, oy, oa, t)
+            o = Odometry()
+            o.header.stamp, o.header.frame_id, o.child_frame_id = to_time(t), frames["odom"], frames["base_link"]
+            o.pose.pose.position.x, o.pose.pose.position.y = ox, oy
+            o.pose.pose.orientation.z, o.pose.pose.orientation.w = math.sin(oa / 2), math.cos(oa / 2)
+            o.twist.twist.linear.x, o.twist.twist.angular.z = v, w
+            pub_odom.publish(o)
+            tf = TransformStamped()
+            tf.header, tf.child_frame_id = o.header, frames["base_link"]
+            tf.transform.translation.x, tf.transform.translation.y = ox, oy
+            tf.transform.rotation = o.pose.pose.orientation
+            pub_tf.publish(TFMessage(transforms=[tf]))
+        if st["k"] % scan_every == 0:
+            c0 = time.perf_counter()
+            org, dirs = scan_rays(pos, q, scan_off, local)
+            o3 = (float(org[0]), float(org[1]), float(org[2]))
+            dist = np.full(n, math.inf)
+            for i in range(n):
+                best = [math.inf]
+
+                def hit(h, best=best) -> bool:
+                    if not is_self_hit(h.rigid_body, root_path) and h.distance < best[0]:
+                        best[0] = h.distance
+                    return True
+
+                d = dirs[i]
+                sq.raycast_all(o3, (float(d[0]), float(d[1]), float(d[2])), rmax, hit)
+                dist[i] = best[0]
+            m = LaserScan()
+            m.header.stamp, m.header.frame_id = to_time(t), frames["base_scan"]
+            m.angle_min, m.angle_max, m.angle_increment = 0.0, 2 * math.pi * (n - 1) / n, 2 * math.pi / n
+            m.scan_time, m.range_min, m.range_max = 1.0 / float(lidar["hz"]), rmin, rmax
+            rng = clip_ranges(dist, rmin, rmax)
+            m.ranges = rng.astype(np.float32).tolist()
+            m.intensities = scan_intensities(rng, rmin, rmax, float(lidar["intensity"])).astype(np.float32).tolist()
+            pub_scan.publish(m)
+            st["scan_s"] += time.perf_counter() - c0
+            st["nscan"] += 1
+
+    cbs = [SimulationManager.register_callback(on_pre, SimulationEvent.PHYSICS_PRE_STEP),
+           SimulationManager.register_callback(on_post, SimulationEvent.PHYSICS_POST_STEP)]
+    cleanup.insert(0, lambda: [SimulationManager.deregister_callback(c) for c in cbs])
+
+    times: deque[float] = deque(maxlen=RENDER_LAG + 1)  # sim time after each update
+    t0 = time.time()
+    while not stop and (args.seconds <= 0 or time.time() - t0 < args.seconds):
+        if not stop:
+            rclpy.spin_once(node, timeout_sec=0)
+        for d in doors:
+            if d["req"]:
+                for a, v in zip(d["consts"], door_constants(d["req"], d["travel"])):
+                    a.Set(v)
+                d["req"] = None
+        app.update()
+        result["frames"] += 1
+        if doors and not stop and due(st["t"], st["door_t"], DOOR_HZ):
+            st["door_t"] = st["t"]
+            for d in doors:
+                moved = [(a - b).GetLength() for a, b in zip(panel_positions(d), d["shut"])]
+                d["pub"].publish(Float32(data=door_position(moved, d["travel"])))
+        if cam and not stop:
+            times.append(st["t"])
+            t_img = render_time(times)
+            if t_img is not None and due(t_img, st["cam_t"], float(cam["hz"])):
+                st["cam_t"] = t_img
+                publish_camera(t_img)
+        ahead = st["t"] - (time.time() - t0)  # never faster than real time
+        if ahead > 0:
+            time.sleep(ahead)
+    wall = time.time() - t0
+    result["seconds"] = round(wall, 2)
+    result["end"] = position()
+    result["stopped_by_signal"] = stop
+    result["sim"] = round(st["t"], 2)
+    result["rtf"] = round(st["t"] / max(wall, 1e-6), 3)
+    result["render_hz"] = args.render_hz
+    result["tilt_max_deg"] = round(st["tilt"], 3)
+    result["scan_ms"] = round(st["scan_s"] * 1e3 / max(st["nscan"], 1), 2)
+    if cam:
+        result["ncam"] = st["ncam"]
+        result["cam_ms"] = round(st["cam_s"] * 1e3 / max(st["ncam"], 1), 2)
+    finish(0)
+
+
+if __name__ == "__main__":
+    main()

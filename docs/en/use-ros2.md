@@ -4,12 +4,12 @@ Preview (experimental)
 
 Put a robot (TurtleBot3 Burger, Nova Carter or your own URDF) into a finished scene, write a ROS 2 Jazzy package for it (launch, map, Nav2
 parameters, rviz config) and drive it in Isaac Sim with Nav2. A second MCP server on the ROS 2 side starts the
-package, checks its topics and sends the scene's places to Nav2 as goals.
+package, checks its topics and sends the scene's places to Nav2 as goals. Nav2 also runs [without a simulator](#nav2-without-a-simulator).
 
 What you need:
 
 - A scene made with agentic-sim-world-gen and composed (`scene.usda`)
-- Isaac Sim 6.1 installed with pip (it bundles the ROS 2 Jazzy bridge libraries)
+- Isaac Sim 6.1 installed with pip (it bundles the ROS 2 Jazzy bridge libraries). Not needed for `loopback:=true`
 - ROS 2 Jazzy (Ubuntu 24.04) with `nav2_bringup` and `rviz2`, on the same machine or in a container
 
 ## 1. Robot and package
@@ -49,8 +49,10 @@ The package:
 |---|---|
 | `package.xml`, `CMakeLists.txt` | ament_cmake, data only |
 | `launch/bringup.launch.py` | Isaac Sim, Nav2 and rviz2 (arguments below) |
+| `launch/loopback_pose.py` | a small node that gives the start pose with `loopback:=true` (the launch starts it) |
 | `maps/map.pgm`, `maps/map.yaml` | the map from `nav/` |
-| `params/nav2_params.yaml` | Nav2 parameters of nav2_bringup (Jazzy) with the robot's radius, frames, scan topic and start pose |
+| `params/nav2_params.yaml` | Nav2 parameters of nav2_bringup (Jazzy) with the robot's radius, frames, scan topic and start pose. `default_server_timeout` is 200 ms instead of 20, so that a goal does not fail when a busy CPU answers late |
+| `params/fastdds.xml` | Fast DDS profile, used only with `loopback:=true` |
 | `rviz/world.rviz` | map, TF, LaserScan, odometry, the Nav2 plan and the current goal |
 | `isaac/ros_run.py` | the Isaac Sim side (a copy of `scripts/isaac/ros_run.py`) |
 | `agentic_sim_world_gen.json` | where the package was made from |
@@ -125,6 +127,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 |---|---|---|
 | `sim` | `true` | start Isaac Sim (`isaac/ros_run.py` on `<scene_dir>/ros/robot.usda`) |
 | `nav2` | `true` | Nav2 with AMCL; `false` publishes a static `map` to `odom` at the start pose instead |
+| `loopback` | `false` | Nav2 [without a simulator](#nav2-without-a-simulator); `sim` is then ignored |
 | `rviz` | `false` | start rviz2 |
 | `isaac_python` | none | the python of the venv with the pip package `isaacsim`. Needed by `sim:=true`; without it the launch ends with the reason |
 | `scene_dir` | the scene's path when the package was made | the scene folder |
@@ -136,6 +139,35 @@ With `sim:=true` Isaac Sim gets a clean environment: no `ROS_DISTRO`, `AMENT_PRE
 ROS 2 side too, and pick a `ROS_DOMAIN_ID` no other ROS 2 on the network uses.
 
 The first start compiles shaders and takes several minutes before the topics appear.
+
+### Nav2 without a simulator
+
+```bash
+sudo apt install ros-jazzy-nav2-loopback-sim    # rosdep installs it too
+ros2 launch <name> bringup.launch.py loopback:=true
+```
+
+nav2_loopback_sim, which comes with Nav2, moves the robot exactly as `cmd_vel` says and makes `/scan` from the map. It
+needs neither a GPU nor Isaac Sim. Use it to try goals, behavior trees and scenarios quickly.
+
+- There is no physics and no localization error: the robot goes through walls, never slips and does not feel steps.
+  Check whether the robot can really drive there, and the LiDAR and AMCL, in Isaac Sim.
+- `/scan` is in the base frame and does not show anything that is not in the map. There is no camera.
+- `sim` is ignored, so `isaac_python` is not needed.
+- Every node but rviz2 runs on wall time (`use_sim_time` is false). The simulator's `/clock` is wall time too, so your own
+  nodes work with `use_sim_time:=true` as well.
+- The start pose is the one in `ros/robot.json` when the package was made. Publishing `/initialpose` moves the robot there.
+- When `map_server` or `loopback_simulator` dies, the whole launch ends with the reason. The exit code of `ros2 launch` is
+  0 even then, so a script should look at whether the goal was reached. Stop the launch with SIGINT (Ctrl-C): SIGTERM leaves nodes
+  running.
+- The launch passes `params/fastdds.xml` in the environment variable `FASTRTPS_DEFAULT_PROFILES_FILE`. It lets Fast DDS add send
+  buffers when they run out; otherwise Nav2 can hang while starting on a busy CPU. A variable you set yourself is
+  kept, and a `DEFAULT_FASTRTPS_PROFILES.xml` in the working folder also wins: add `send_buffers` with `dynamic` to your profile then.
+
+An example that drives to named places of three worlds with one command and writes a JUnit `test.xml` (OpenSCENARIO 2
+with scenario_execution) is in
+[ros2/examples/scenario_execution](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/examples/scenario_execution/README.md). The
+same folder has one for Isaac Sim, where an automatic door shuts in front of the robot and opens again.
 
 ### Topics
 

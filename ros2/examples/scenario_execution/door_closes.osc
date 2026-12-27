@@ -1,0 +1,43 @@
+# An automatic door shuts in front of the robot and opens again later (Isaac Sim and Nav2).
+import osc.helpers
+import osc.nav2
+import osc.ros
+
+struct places:
+    def pose(path: string, name: string) -> pose_3d is external agentic_sim_world_gen_places.pose()
+    def position(path: string, name: string) -> position_3d is external agentic_sim_world_gen_places.position()
+
+scenario door_closes:
+    timeout(600s)                                                   # Isaac Sim's first start takes minutes
+    package: string = "two_rooms_door"                              # from `agentic-sim-world-gen ros2-pkg`
+    places_json: string = "two_rooms_door/nav/places.json"          # from `agentic-sim-world-gen nav-map`
+    isaac_python: string = ""                                       # required: <the pip Isaac Sim venv>/bin/python
+    shut_for: time = 10s                                            # wall time; in a parameter file: seconds, without the unit
+    robot: differential_drive_robot
+    do parallel:
+        ros_launch(package, "bringup.launch.py", [key_value("isaac_python", isaac_python)], wait_for_shutdown: false, shutdown_timeout: 60s)
+        serial:
+            wait_for_services(["/doors/door/open"])
+            robot.init_nav2(use_initial_pose: false)
+            # held open from the start: Nav2 plans through the doorway
+            service_call("/doors/door/open", "std_srvs.srv.SetBool", '{\"data\": True}')
+            check_data("/doors/door/position", "std_msgs.msg.Float32", "0.98", member_name: "data", comparison_operator: comparison_operator!ge) with:
+                timeout(10s)
+            parallel:
+                robot.nav_to_pose(goal_pose: places.pose(places_json, "zone_east_room"))
+                serial:
+                    # start_door: the place 0.4 m in front of the door, on the robot's side
+                    robot.tf_close_to(threshold: 0.7m, reference_point: places.position(places_json, "start_door"))
+                    log("The robot is near: the door shuts")
+                    service_call("/doors/door/open", "std_srvs.srv.SetBool", '{\"data\": False}')
+                    check_data("/doors/door/position", "std_msgs.msg.Float32", "0.02", member_name: "data", comparison_operator: comparison_operator!le) with:
+                        timeout(5s)
+                    one_of:
+                        wait elapsed(shut_for)
+                        serial:
+                            # zone_east_room is 1.3 m behind the door: nobody gets this near while it is shut
+                            robot.tf_close_to(threshold: 1.1m, reference_point: places.position(places_json, "zone_east_room"))
+                            log("The robot is behind the shut door") with:
+                                success_is_failure()                # not `emit fail`: see README.md
+                    log("The door opens again")
+                    service_call("/doors/door/open", "std_srvs.srv.SetBool", '{\"data\": True}')
