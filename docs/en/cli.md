@@ -310,6 +310,21 @@ agentic-sim-world-gen rmf-map scene [--no-doors] [--json]
 - `--no-doors` — leave the automatic doors out (without a door adapter RMF waits in front of a door forever; the simulated ones also open by themselves)
 - `--json` — print the whole result
 
+## agentic-sim-world-gen moveit-scene
+
+the composed scene as collision objects of MoveIt 2 (moveit/<name>.scene)
+
+```
+agentic-sim-world-gen moveit-scene scene [--at X Y Z YAW] [--within WITHIN] [--skip ID [ID ...]] [--max-triangles MAX_TRIANGLES] [--json]
+```
+
+- `scene` — scene directory
+- `--at X Y Z YAW` — base of the arm in the scene (m, deg): the file is in its frame, with only the things near it (default: everything, in the scene's frame)
+- `--within WITHIN` — with --at: how near, in m (default 2)
+- `--skip ID [ID ...]` — objects to leave out (one, a unit of a row or the row)
+- `--max-triangles MAX_TRIANGLES` — per object; one with more is made coarser, by 14 mm at most (default: `20000`)
+- `--json` — print the whole result
+
 ## agentic-sim-world-gen measure-photo
 
 room and aisle widths as the photo's camera sees them

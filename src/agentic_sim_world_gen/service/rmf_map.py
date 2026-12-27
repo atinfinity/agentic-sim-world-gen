@@ -48,6 +48,10 @@ def rmf_map(path: str | Path, with_doors: bool = True) -> dict[str, Any]:
     building.json or a folder with one, of the building (<building>/<name>.building.yaml: a level per floor and its
     elevators as lifts; the places and doors get the floor's name in front), and a picture of each level's lanes.
     with_doors=False leaves the automatic doors out: RMF then drives through them without asking a door adapter."""
+    try:
+        from agentic_sim_world_gen.usd.door import prim_name
+    except ImportError:
+        return {"ok": False, "error": "rmf_map needs pxr; install usd-core (the `usd` extra)"}
     p = Path(path).expanduser()
     whole = p.name == "building.json" or (p / "building.json").exists()
     lifts: list[dict[str, Any]] = []
@@ -106,8 +110,6 @@ def rmf_map(path: str | Path, with_doors: bool = True) -> dict[str, Any]:
         _r.draw(im, g, lv, max(1, PX // max(g.nx, g.ny)))
         pictures[out / (f"rmf_map_{n}.png" if whole else "rmf_map.png")] = im
     from agentic_sim_world_gen import atomic
-    from agentic_sim_world_gen.usd.door import prim_name
-
     used = {"Looks"}  # as in usd/building.py: the <id> of ros_run.py's /elevators/<id>/
     lift_rows = {prim_name(r["id"], used): _r.lift(r, start) for r in lifts}
     dest = out / f"{name}.building.yaml"

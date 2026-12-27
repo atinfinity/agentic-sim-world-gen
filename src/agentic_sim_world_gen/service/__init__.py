@@ -1617,6 +1617,7 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     urdf_cache_root,
 )
 from agentic_sim_world_gen.service.map3d import map_3d  # noqa: F401
+from agentic_sim_world_gen.service.moveit_scene import moveit_scene  # noqa: F401
 from agentic_sim_world_gen.service.mutate import (  # noqa: F401
     _ITEM_WORDS,
     AUTO_BASIS,

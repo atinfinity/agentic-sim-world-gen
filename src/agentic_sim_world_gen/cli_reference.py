@@ -34,6 +34,8 @@ def _value(a: argparse.Action) -> str:
     """The value part of an argument: ``OUT``, ``Q [Q ...]``, ``[X ...]``; empty for flags."""
     if a.nargs == 0:
         return ""
+    if isinstance(a.metavar, tuple):
+        return " ".join(a.metavar)
     m = _metavar(a)
     if a.nargs in (None, 1):
         return m
