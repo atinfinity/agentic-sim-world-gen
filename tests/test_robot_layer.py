@@ -437,3 +437,42 @@ def test_cli_camera_force(room, capsys):
     assert "with a camera" in capsys.readouterr().out
     lay = _layer(room)
     assert lay.GetPrimAtPath(CAM) is not None
+
+
+def _places(room, *rows):
+    (room / "nav").mkdir(exist_ok=True)
+    (room / "nav" / "places.json").write_text(json.dumps({"places": [
+        {"name": n, "kind": k, "x": x, "y": y, "yaw_deg": 0.0} for n, k, x, y in rows]}))
+
+
+def test_a_refusal_names_the_places_that_fit(room):
+    _places(room, ("start:a", "start", 4.0, 2.0), ("shelf", "goal", 2.0, 2.0), ("room", "room", 2.0, 1.5))
+    (room / "nav" / "robot.json").write_text(json.dumps({"radius": 0.05}))
+    for kw in ({}, {"place": "start:a"}, {"pose": (4.0, 2.0, 0.0)}):
+        r = service.add_robot(room, **kw)
+        assert not r["ok"] and r["fits_at"] == ["room", "shelf"] and "it fits at: room, shelf" in r["error"], (kw, r)
+        assert any("nav_map" in w for w in r["warnings"])
+    assert not (room / "ros").exists()
+
+
+def test_a_refusal_makes_the_grid_once(room, monkeypatch):
+    """The grid is the slow part: 40 places that do not fit took 20 s."""
+    from agentic_sim_world_gen import nav
+
+    calls, build = [], nav.build
+    monkeypatch.setattr(nav, "build", lambda *a, **k: calls.append(1) or build(*a, **k))
+    r = service.add_robot(room, pose=(-5.0, -5.0, 0.0))
+    assert not r["ok"] and r["fits_at"] and len(calls) == 1
+
+
+@pytest.mark.parametrize("text", ["{", "[]", '{"places": [{"name": "a", "x": 1, "y": 1}]}'])
+def test_a_refusal_with_a_broken_places_file(room, text):
+    (room / "nav" / "places.json").write_text(text)
+    r = service.add_robot(room, pose=(-5.0, -5.0, 0.0))
+    assert not r["ok"] and r["blocked_by"] == ["outside"] and r["fits_at"] == []
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_a_pose_that_is_not_finite(room, bad):
+    r = service.add_robot(room, pose=(bad, 0.0, 0.0), force=True)
+    assert not r["ok"] and "finite" in r["error"] and not (room / "ros").exists()

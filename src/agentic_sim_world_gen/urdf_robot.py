@@ -30,16 +30,30 @@ class UrdfSpec:
     packages: list[str] = field(default_factory=list)  # package names in package:// mesh paths
     meshes: list[str] = field(default_factory=list)  # mesh filenames as written
     inputs: list[str] = field(default_factory=list)  # local files whose bytes the conversion depends on
-    wheel_bottom: float = 0.0  # [m] lowest point of the drive wheels in the root link's frame (set with `row`)
+    wheel_bottom: float = 0.0  # [m] lowest point of the drive wheels in the root link's frame
 
     @property
     def ok(self) -> bool:
         return self.row is not None
 
 
-def _floats(text: str | None, n: int = 3) -> list[float]:
-    vals = [float(v) for v in (text or "").split()]
-    return (vals + [0.0] * n)[:n]
+def _floats(text: str | None, where: str) -> list[float]:
+    try:
+        vals = [float(v) for v in (text or "").split()]
+    except ValueError:
+        raise ValueError(f"{where}: {text!r} is not numbers"
+                         + ("; expand the xacro first (xacro robot.urdf.xacro > robot.urdf)" if "$" in (text or "") else "")
+                         ) from None
+    return (vals + [0.0] * 3)[:3]
+
+
+def _rotated(rpy: list[float], v: list[float]) -> list[float]:
+    """v turned by a URDF rpy: about the fixed x, then y, then z axis."""
+    x, y, z = v
+    (cr, sr), (cp, sp), (cw, sw) = ((math.cos(a), math.sin(a)) for a in rpy)
+    y, z = cr * y - sr * z, sr * y + cr * z
+    x, z = cp * x + sp * z, -sp * x + cp * z
+    return [cw * x - sw * y, sw * x + cw * y, z]
 
 
 def _num(v: Any) -> bool:
@@ -53,21 +67,30 @@ def _names(v: Any) -> bool:
     return isinstance(v, dict) and all(isinstance(s, str) and s for s in v.values())
 
 
-def _joint_z(joints: dict[str, dict[str, Any]], name: str) -> float:
-    """Height [m] of a joint's origin in the frame of the URDF's root link, all joints at 0."""
+def _to_root(joints: dict[str, dict[str, Any]], link: str, at: list[float], axis: list[float]) -> tuple[list[float], list[float]]:
+    """A point [m] and a direction in a link's frame, in the frame of the URDF's root link (all joints at 0)."""
     by_child = {j["child"]: j for j in joints.values()}
-    x, y, z = joints[name]["xyz"]
-    link, seen = joints[name]["parent"], set()
+    seen: set[str] = set()
     while link in by_child and link not in seen:  # up to the root link; seen: a loop in a broken file
         seen.add(link)
         j = by_child[link]
-        (cr, sr), (cp, sp), (cw, sw) = ((math.cos(a), math.sin(a)) for a in j["rpy"])
-        y, z = cr * y - sr * z, sr * y + cr * z  # URDF rpy: about the fixed x, then y, then z axis
-        x, z = cp * x + sp * z, -sp * x + cp * z
-        x, y = cw * x - sw * y, sw * x + cw * y
-        x, y, z = (v + o for v, o in zip((x, y, z), j["xyz"]))
+        at = [v + o for v, o in zip(_rotated(j["rpy"], at), j["xyz"])]
+        axis = _rotated(j["rpy"], axis)
         link = j["parent"]
-    return z
+    return at, axis
+
+
+def _joint_in_root(joints: dict[str, dict[str, Any]], name: str) -> tuple[list[float], list[float]]:
+    """(origin [m], axis) of a joint in the frame of the URDF's root link."""
+    j = joints[name]
+    return _to_root(joints, j["parent"], j["xyz"], _rotated(j["rpy"], j["axis"]))
+
+
+def _axis_in(joints: dict[str, dict[str, Any]], name: str, link: str) -> list[float]:
+    """The axis of a joint in the frame of `link`."""
+    axis = _joint_in_root(joints, name)[1]
+    xyz = [_to_root(joints, link, [0.0] * 3, e)[1] for e in ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])]
+    return [sum(a * b for a, b in zip(axis, e)) for e in xyz]
 
 
 def _merge(base: dict, over: dict) -> dict:
@@ -103,12 +126,14 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     out.links = list(links)
     for j in root.findall("joint"):
         origin = j.find("origin")
-        parent, child = j.find("parent"), j.find("child")
+        parent, child, axis = j.find("parent"), j.find("child"), j.find("axis")
+        where = f"{path}: joint {j.get('name', '')!r}"
         out.joints[j.get("name", "")] = {
             "type": j.get("type", ""), "parent": parent.get("link", "") if parent is not None else "",
             "child": child.get("link", "") if child is not None else "",
-            "xyz": _floats(origin.get("xyz") if origin is not None else None),
-            "rpy": _floats(origin.get("rpy") if origin is not None else None)}
+            "xyz": _floats(origin.get("xyz") if origin is not None else None, f"{where} xyz"),
+            "rpy": _floats(origin.get("rpy") if origin is not None else None, f"{where} rpy"),
+            "axis": _floats(axis.get("xyz") if axis is not None else "1 0 0", f"{where} axis")}  # 1 0 0: URDF's default
     for m in root.iter("mesh"):
         fn = m.get("filename", "")
         if not fn:
@@ -134,7 +159,7 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
         for c in link.findall("collision"):
             cyl = c.find("geometry/cylinder")
             if cyl is not None and cyl.get("radius"):
-                return float(cyl.get("radius"))
+                return _floats(cyl.get("radius"), f"{path}: wheel cylinder radius")[0]
         return None
 
     # drive: the user's names, else the two continuous joints (left = the larger y)
@@ -206,6 +231,16 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
         if k in frames and frames[k] not in links:
             missing.append(f"frames.{k} {frames[k]!r} is not a link (links: {', '.join(links)})")
 
+    if not bad and frames.get("base_link") in links:
+        # ros_run.py turns both wheels by +v/r to go forward (x of base_link): right only about an axis to the left (y)
+        for k in ("left_joint", "right_joint"):
+            if drive.get(k):
+                ax = _axis_in(out.joints, drive[k], frames["base_link"])
+                if not (ax[1] > 0 and ax[1] >= 0.9 * math.hypot(*ax)):  # not: a NaN is refused too
+                    missing.append(f"drive.{k} (the axis of {drive[k]!r} is ({', '.join(f'{v + 0.0:.2g}' for v in ax)}) seen "
+                                   f"from {frames['base_link']}; it must point left (0, 1, 0), or the robot does not go "
+                                   "forward on /cmd_vel: change <axis> in the URDF)")
+
     # what only the user knows
     for k in ("radius", "height"):
         if user.get(k) is None:
@@ -226,6 +261,11 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     for k in LIDAR_REQUIRED:
         if k in lidar and not (_num(lidar[k]) and lidar[k] > 0):
             missing.append(f"lidar.{k} (must be a positive number, got {lidar[k]!r})")
+    if _num(lidar.get("rays")) and lidar["rays"] > 0:
+        if lidar["rays"] == int(lidar["rays"]):
+            lidar["rays"] = int(lidar["rays"])
+        else:
+            missing.append(f"lidar.rays (must be a whole number, got {lidar['rays']!r})")
     if all(_num(lidar.get(k)) for k in ("range_min", "range_max")) and lidar["range_min"] >= lidar["range_max"]:
         missing.append("lidar.range_min (must be less than lidar.range_max)")
     lidar.setdefault("intensity", DEFAULT_INTENSITY)
@@ -242,6 +282,8 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     if user.get("packages") is not None and not isinstance(user["packages"], dict):
         missing.append("packages (must be an object {name: folder})")
 
+    if not bad and all(drive.get(k) for k in ("left_joint", "right_joint")) and _num(drive.get("wheel_radius")):
+        out.wheel_bottom = min(_joint_in_root(out.joints, drive[k])[0][2] for k in ("left_joint", "right_joint")) - drive["wheel_radius"]
     if missing:
         return out
     row: dict[str, Any] = {
@@ -253,5 +295,4 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     if cam is not None:
         row["camera_mount"] = cam
     out.row = row
-    out.wheel_bottom = min(_joint_z(out.joints, drive[k]) for k in ("left_joint", "right_joint")) - drive["wheel_radius"]
     return out

@@ -17,7 +17,7 @@ def robot(joints: str, links: str = "") -> str:
 def wheel(name: str, y: float, kind: str = "continuous", geom: str = '<cylinder radius="0.07" length="0.02"/>') -> tuple[str, str]:
     link = f'<link name="{name}_l"><collision><geometry>{geom}</geometry></collision></link>'
     joint = (f'<joint name="{name}" type="{kind}"><parent link="base_link"/><child link="{name}_l"/>'
-             f'<origin xyz="0 {y} 0"/></joint>')
+             f'<origin xyz="0 {y} 0"/><axis xyz="0 1 0"/></joint>')
     return link, joint
 
 
@@ -135,6 +135,60 @@ def _write(xml: str) -> Path:
 def test_bad_values_are_named(key, val, says):
     s = urdf_spec(DIFFBOT, {**USER, key: val})
     assert not s.ok and any(says in m for m in s.missing), s.missing
+
+
+@pytest.mark.parametrize("axis,ok", [("0 1 0", True), ("0 2 0", True), ("0.02 1 0", True), ("0 -1 0", False),
+                                     ("0 0 1", False), ("0 0 0", False), ("nan nan nan", False),
+                                     ("0 inf 0", False), (None, False)])  # None: URDF's default, x
+def test_wheel_axis_points_left(axis, ok):
+    """ros_run.py turns both wheels by +v/r: with an axis to the right that wheel would turn backward."""
+    l1, j1 = wheel("a", 0.1)
+    l2, j2 = wheel("b", -0.1)
+    j2 = j2.replace('<axis xyz="0 1 0"/>', f'<axis xyz="{axis}"/>' if axis else "")
+    s = urdf_spec(_write(robot(j1 + j2, l1 + l2)), USER)
+    assert s.ok == ok, s.missing
+    if not ok:
+        assert len(s.missing) == 1 and s.missing[0].startswith("drive.right_joint (the axis of 'b' is"), s.missing
+
+
+def test_wheel_axis_through_the_joint_rpy():
+    """axis z in a joint frame rolled by -90 deg points to +y (common in real URDFs), by +90 deg to -y."""
+    l1, j1 = wheel("a", 0.1)
+    l2, j2 = wheel("b", -0.1)
+    for roll, ok in ((-1.5707963, True), (1.5707963, False)):
+        j = j2.replace('<origin xyz="0 -0.1 0"/><axis xyz="0 1 0"/>',
+                       f'<origin xyz="0 -0.1 0" rpy="{roll} 0 0"/><axis xyz="0 0 1"/>')
+        assert j != j2
+        assert urdf_spec(_write(robot(j1 + j, l1 + l2)), USER).ok == ok
+
+
+@pytest.mark.parametrize("yaw", [3.1415927, 1.5707963, 0])
+def test_wheel_axis_is_seen_from_base_link(yaw):
+    """/odom and /scan are relative to base_link: a root link turned another way does not matter."""
+    l1, j1 = wheel("a", 0.1)
+    l2, j2 = wheel("b", -0.1)
+    root = ('<link name="top"/><joint name="yaw" type="fixed"><parent link="top"/><child link="base_link"/>'
+            f'<origin xyz="0 0 0" rpy="0 0 {yaw}"/></joint>')
+    assert urdf_spec(_write(robot(j1 + j2, l1 + l2 + root)), USER).ok
+    back = urdf_spec(_write(robot((j1 + j2).replace("0 1 0", "0 -1 0"), l1 + l2 + root)), USER)
+    assert not back.ok and "seen from base_link" in back.missing[0], back.missing
+
+
+def test_rays_may_be_written_as_a_float():
+    s = urdf_spec(DIFFBOT, {**USER, "lidar": {**USER["lidar"], "rays": 360.0}})
+    assert s.ok and s.row["lidar"]["rays"] == 360 and isinstance(s.row["lidar"]["rays"], int)
+
+
+@pytest.mark.parametrize("rays", [0.5, 0, True])
+def test_rays_is_a_whole_number(rays):
+    s = urdf_spec(DIFFBOT, {**USER, "lidar": {**USER["lidar"], "rays": rays}})
+    assert not s.ok and any(m.startswith("lidar.rays (") for m in s.missing), s.missing
+
+
+def test_unexpanded_xacro_is_named():
+    l1, j1 = wheel("a", 0.1)
+    with pytest.raises(ValueError, match=r"joint 'a' xyz.*xacro"):
+        urdf_spec(_write(robot(j1.replace("0 0.1 0", "0 ${r} 0"), l1)), USER)
 
 
 def test_wheel_bottom():

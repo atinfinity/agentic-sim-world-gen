@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 import threading
 from pathlib import Path
@@ -230,6 +231,10 @@ def cmd_add_robot(a: argparse.Namespace) -> int:
         print(json.dumps(r, ensure_ascii=False, indent=2))
     else:
         print(r.get("summary") or r.get("error"))
+        if not r["ok"] and r.get("joints"):  # what the robot spec can name
+            print("  joints: " + ", ".join(f"{n} ({j['type']})" for n, j in r["joints"].items()))
+        if not r["ok"] and r.get("links"):
+            print("  links: " + ", ".join(r["links"]))
         for w in r.get("warnings", []):
             print("!", w)
         for k, v in (r.get("files") or {}).items():
@@ -655,7 +660,17 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def _exit_on_signals() -> None:
+    """A closed terminal or a kill ends this process by SystemExit, so that a running Isaac Sim, which has a process
+    group of its own (service.isaac._run_isaac), is stopped too. A signal set to be ignored (nohup) stays ignored."""
+    for s in (signal.SIGHUP, signal.SIGTERM):
+        if signal.getsignal(s) == signal.SIG_DFL:
+            signal.signal(s, lambda n, _: sys.exit(128 + n))
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:  # the command itself, not a call from Python
+        _exit_on_signals()
     a = build_parser().parse_args(argv)
     return a.fn(a)
 

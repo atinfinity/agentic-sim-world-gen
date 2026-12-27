@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -253,6 +255,33 @@ def test_bad_spec_values_are_refused(env, key, val):
     _nothing_written(d)
 
 
+def test_cli_lists_joints_and_links(env, capsys, tmp_path):
+    d, _ = env
+    assert cli.main(["add-robot", str(d), "--pose=1,2,0", "--urdf", str(DIFFBOT)]) == 1
+    out = capsys.readouterr().out
+    assert "joints: " in out and "left_wheel_joint (continuous)" in out and "links: base_link" in out
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({k: v for k, v in SPEC.items() if k != "camera_mount"}))
+    assert cli.main(["add-robot", str(d), "--pose=1,2,0", "--urdf", str(DIFFBOT), "--robot-spec", str(spec), "--camera"]) == 1
+    assert "links: base_link" in capsys.readouterr().out
+
+
+def test_frictionless_covers_every_shape_of_the_link(tmp_path):
+    """All collision shapes of the caster, and none of a link below it."""
+    usd = tmp_path / _make_usd(tmp_path, "diffbot")
+    stage = Usd.Stage.Open(str(usd))
+    UsdPhysics.CollisionAPI.Apply(UsdGeom.Sphere.Define(stage, "/diffbot/caster/collisions2").GetPrim())
+    UsdPhysics.RigidBodyAPI.Apply(UsdGeom.Xform.Define(stage, "/diffbot/caster/below").GetPrim())
+    UsdPhysics.CollisionAPI.Apply(UsdGeom.Cube.Define(stage, "/diffbot/caster/below/shape").GetPrim())
+    stage.Save()
+    row = {"drive": {"left_joint": "left_wheel_joint", "right_joint": "right_wheel_joint"},
+           "frames": {"base_link": "base_link", "base_scan": "base_scan"}, "frictionless": ["caster"]}
+    r = service.robot._inspect_urdf_usd(usd, row)
+    assert r["ok"] and r["frictionless"] == ["caster/collisions", "caster/collisions2"], r
+    r = service.robot._inspect_urdf_usd(usd, {**row, "frictionless": ["left_wheel"]})  # binding the link would cover its children
+    assert not r["ok"] and "'left_wheel' has no collision shape of its own" in r["error"]
+
+
 def test_urdf_dir_is_replaced_whole(env):
     d, _ = env
     assert _add(d)["ok"]
@@ -347,6 +376,30 @@ def test_timeout_stops_the_child_of_python_sh(monkeypatch, tmp_path):
     assert started.exists()
     time.sleep(3)
     assert not late.exists()
+
+
+def test_a_kill_of_the_command_stops_isaac(tmp_path):
+    """SIGTERM or a closed terminal (SIGHUP) does not reach Isaac Sim's own process group: the command passes it on."""
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        late, started = tmp_path / f"late{sig}", tmp_path / f"started{sig}"
+        sh = tmp_path / "python.sh"
+        sh.write_text(f'#!/bin/sh\n(touch "{started}"; sleep 3; touch "{late}") &\nwait\n')
+        sh.chmod(0o755)
+        code = ("import signal, sys; from pathlib import Path; from agentic_sim_world_gen import cli, service\n"
+                "signal.signal(signal.SIGHUP, signal.SIG_DFL)  # nohup leaves it ignored\n"
+                f"service.isaac.isaac_python = lambda: Path({str(sh)!r})\n"
+                "service.isaac.isaac_worker.run = lambda *a: None\n"
+                "cli.build_parser = lambda: type('P', (), {'parse_args': lambda s, a: type('A', (), "
+                "{'fn': lambda s, a: service.isaac._run_isaac(Path('x.py'), [], 60)})()})()\ncli.main()")
+        p = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+        end = time.monotonic() + 30
+        while not started.exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        assert started.exists()
+        p.send_signal(sig)
+        assert p.wait(10) == 128 + sig
+        time.sleep(3)
+        assert not late.exists()
 
 
 def test_cli_urdf_and_robot_spec(env, tmp_path, capsys):

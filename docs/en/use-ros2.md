@@ -28,7 +28,9 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
   it again overwrites the layer.
 - The start is checked first: a pose where the robot would overlap a wall, an object, a curb or a closed automatic
   door, or outside the room, is refused with the ids of what is in the way and nothing is written. Objects count as
-  boxes, so the space under a table is refused too. `--force` puts the robot there anyway, with a warning (physics may push it out).
+  boxes, so the space under a table is refused too. The answer also names up to 5 places of `nav/places.json` where the
+  robot fits: a large robot is often refused at the first start place, just inside the entrance (Nova Carter in 12 of the
+  22 bundled examples, with `nav-map --radius 0.66`). Pass one of the names to `--place`. `--force` puts the robot there anyway, with a warning (physics may push it out).
   The robot stands on the floor of that place (a raised floor, a sidewalk or a rug with
   `collider` = `box` included).
 - `--camera` adds an RGB-D camera (topics [below](#topics)).
@@ -85,7 +87,7 @@ refers to it by a relative path.
 | Key | When it is needed |
 |---|---|
 | `radius`, `height` | always [m] |
-| `lidar` | always: `rays`, `range_min`, `range_max`, `hz` |
+| `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz` |
 | `drive` | `left_joint` and `right_joint` when the URDF does not have exactly two `continuous` joints on one parent link; `wheel_separation` and `wheel_radius` when they cannot be read (the radius comes from a cylinder collision) |
 | `frames` | `base_link` and `base_scan` (link names) when the URDF has no `base_link` or no scan link with a usual name (`base_scan`, `lidar`, `laser` ...) |
 | `camera_mount` | with `--camera`: the `parent` link and `xyz` on it |
@@ -94,6 +96,9 @@ refers to it by a relative path.
 
 When something is missing or has a wrong type or value (such as a `wheel_radius` of 0), nothing is written, and the answer
 names those keys and lists the joints and links to choose from.
+
+The `<axis>` of both drive wheels must point left (`0 1 0`) as seen in the frame of `base_link`. With an axis to the
+right that wheel would turn backward on a forward command, so the URDF is refused.
 
 A URDF whose wheels reach below its root link (such as a `base_link` at axle height) is put higher by that much, so its
 wheels start above the floor. Only the drive wheels count: a caster that reaches lower than them starts in the floor.

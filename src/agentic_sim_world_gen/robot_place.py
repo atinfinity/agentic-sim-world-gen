@@ -73,17 +73,31 @@ def _solid_rug_top(scene: ResolvedScene, p: Pt, radius: float, robot_top: float)
     return top
 
 
+def _robot(radius: float, height: float | None) -> Any:
+    from agentic_sim_world_gen import nav
+
+    return nav.Robot(radius=radius) if height is None else nav.Robot(radius=radius, height=height)
+
+
+def place_grid(scene: ResolvedScene, model_radius: float, model_height: float | None = None) -> Any:
+    """The occupancy grid check_place looks at: the slow part of it, and the same for every place."""
+    from agentic_sim_world_gen import nav
+
+    return nav.build(scene, _robot(model_radius, model_height))[0]
+
+
 def check_place(scene: ResolvedScene, model_radius: float, x: float, y: float,
-                model_height: float | None = None) -> dict[str, Any]:
+                model_height: float | None = None, grid: Any = None) -> dict[str, Any]:
     """{z, blocked_by} for a robot of radius `model_radius` [m] centered at (x, y): see the module docstring.
-    `model_height` [m] is the robot's top: objects whose bottom is above it do not block (default: nav.Robot's)."""
+    `model_height` [m] is the robot's top: objects whose bottom is above it do not block (default: nav.Robot's).
+    `grid`: place_grid() of the same scene and robot, to try many places."""
     from agentic_sim_world_gen import nav
     from agentic_sim_world_gen.layout.room import RoomGeometry
 
     geom = RoomGeometry(scene.spec.room)
     p = (float(x), float(y))
-    robot = nav.Robot(radius=model_radius) if model_height is None else nav.Robot(radius=model_radius, height=model_height)
-    g, _ = nav.build(scene, robot)
+    robot = _robot(model_radius, model_height)
+    g = grid if grid is not None else place_grid(scene, model_radius, model_height)
     ground = geom.ground_z(p)
     z = max(ground, _solid_rug_top(scene, p, model_radius, ground + robot.height)) + CLEARANCE
     blocked: list[str] = []

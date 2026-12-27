@@ -3,10 +3,13 @@ scene.usda is only read. The layer itself is written by agentic_sim_world_gen.us
 
 from __future__ import annotations
 
+import itertools
 import json
+import math
 import os
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +18,7 @@ from agentic_sim_world_gen import service as core
 
 ROS_DIR = "ros"
 FORMAT_VERSION = 1
+MAX_FITS = 5  # places named in the error when the robot does not fit where it was to be put
 FLOOR_CLEARANCE = 0.01  # [m] above the ground when the scene definition is not there to say how high it is
 
 
@@ -76,12 +80,16 @@ def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
     def rel(path: str) -> str:
         return str(Sdf.Path(path).MakeRelativePath(base))
 
-    def collision(link_path: str) -> str:
-        link = stage.GetPrimAtPath(link_path)
-        for p in Usd.PrimRange(link, Usd.TraverseInstanceProxies()):
-            if p.HasAPI(UsdPhysics.CollisionAPI):
-                return str(p.GetPath())
-        return link_path
+    def collisions(link_path: str) -> list[str]:
+        """Every collision shape of the link, not those of the links below it."""
+        found = []
+        it = iter(Usd.PrimRange(stage.GetPrimAtPath(link_path), Usd.TraverseInstanceProxies()))
+        for p in it:
+            if str(p.GetPath()) != link_path and p.HasAPI(UsdPhysics.RigidBodyAPI):
+                it.PruneChildren()
+            elif p.HasAPI(UsdPhysics.CollisionAPI):
+                found.append(str(p.GetPath()))
+        return found
 
     drive = row["drive"]
     bad = [f"joint {drive[k]!r} (drive.{k}) is not in the converted USD (joints: {', '.join(joints) or 'none'})"
@@ -99,8 +107,10 @@ def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
     for link in row.get("frictionless", []):
         if link not in prims:
             bad.append(f"frictionless link {link!r} is not a prim of the converted USD")
+        elif not (shapes := collisions(prims[link])):
+            bad.append(f"frictionless link {link!r} has no collision shape of its own")
         else:
-            rels.append(rel(collision(prims[link])))
+            rels += [rel(p) for p in shapes]
     cam_parent = None
     if row.get("camera_mount"):
         parent = row["camera_mount"]["parent"]
@@ -133,7 +143,7 @@ def _prepare_urdf(urdf: str | Path, robot_spec: dict[str, Any] | str | Path | No
                 + ("is a built-in model; rename <robot name=...>" if uspec.name in _robot.ROBOTS
                    else "must be letters, digits, '_', '.', '-' (it names a folder)")}
     if uspec.row is None:
-        return {"ok": False, "error": "the URDF needs more from robot_spec: " + "; ".join(uspec.missing),
+        return {"ok": False, "error": "the URDF or robot_spec is not complete: " + "; ".join(uspec.missing),
                 "missing": uspec.missing, "joints": uspec.joints, "links": uspec.links}
     row = uspec.row
     if camera and not row.get("camera_mount"):
@@ -151,6 +161,39 @@ def _prepare_urdf(urdf: str | Path, robot_spec: dict[str, Any] | str | Path | No
     if gone:
         return {"ok": False, "error": "mesh files of the URDF not found: " + ", ".join(gone), "missing_files": gone}
     return {"ok": True, "uspec": uspec, "row": row, "packages": roots, "urdf": urdf}
+
+
+def _checker(scene: Any, spec: dict[str, Any]) -> Callable[[float, float], dict[str, Any]]:
+    """check_place of this robot at (x, y), with the grid made once."""
+    from agentic_sim_world_gen.robot_place import check_place, place_grid
+
+    r, h = float(spec["radius"]), spec.get("height")
+    grid = place_grid(scene, r, h)
+    return lambda x, y: check_place(scene, r, x, y, h, grid)
+
+
+def _fits(nav: Path, check: Callable[[float, float], dict[str, Any]]) -> list[str]:
+    """The first places of nav/places.json the robot can be put at, the open floor before the others."""
+    try:
+        places = json.loads((nav / "places.json").read_text())["places"]
+        free = (p["name"] for p in sorted(places, key=lambda p: p["name"] != "room") if not check(*_at(p)[:2])["blocked_by"])
+        return list(itertools.islice(free, MAX_FITS))
+    except (OSError, ValueError, KeyError, TypeError):  # only a hint: no map, or a broken one
+        return []
+
+
+def _map_small(nav: Path, model: str, spec: dict[str, Any]) -> list[str]:
+    """The warning that nav/ was made for a smaller robot than this one, if it was."""
+    rf = nav / "robot.json"
+    nav_r = json.loads(rf.read_text()).get("radius") if rf.exists() else None
+    if nav_r is None or spec["radius"] <= nav_r:
+        return []
+    return [f"{model} has radius {spec['radius']} m, larger than the {nav_r} m nav/ was made for; "
+            "run nav_map with a larger robot_radius"]
+
+
+def _at(p: dict[str, Any]) -> tuple[float, float, float]:
+    return float(p["x"]), float(p["y"]), float(p["yaw_deg"])
 
 
 def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: str | None = None,
@@ -203,9 +246,11 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
             return {"ok": False, "error": "no start place in nav/places.json; run nav_map again or give a pose"}
     if pose is not None:
         x, y, yaw = (float(v) for v in pose)
+        if not all(math.isfinite(v) for v in (x, y, yaw)):
+            return {"ok": False, "error": f"the pose must be three finite numbers, got ({x}, {y}, {yaw})"}
     else:
         assert row is not None
-        x, y, yaw = float(row["x"]), float(row["y"]), float(row["yaw_deg"])
+        x, y, yaw = _at(row)
     spec = prep["row"] if prep else _robot.ROBOTS[model]
     warnings: list[str] = []
     # a URDF's root link may be above the ground (at the axle): higher by what its wheels reach below it
@@ -217,16 +262,18 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         scene = None
         warnings.append(f"the position is not checked (no usable scene definition: {e}); put at z = {z} m")
     if scene is not None:
-        from agentic_sim_world_gen.robot_place import check_place
-
-        chk = check_place(scene, float(spec["radius"]), x, y, spec.get("height"))
+        check = _checker(scene, spec)
+        chk = check(x, y)
         z = round(chk["z"] + lift, 4)
         if chk["blocked_by"]:
             what = ", ".join(chk["blocked_by"])
             if not force:
+                fits = _fits(nav, check)
                 return {"ok": False, "error": f"{model} (radius {spec['radius']} m) at ({x:.2f}, {y:.2f}) would overlap "
-                                              f"{what}; give another pose or place, or force=true to put it there anyway",
-                        "blocked_by": chk["blocked_by"]}
+                                              f"{what}; give another pose or place"
+                                              + (f" (it fits at: {', '.join(fits)})" if fits else "")
+                                              + ", or force=true to put it there anyway",
+                        "blocked_by": chk["blocked_by"], "fits_at": fits, "warnings": [*warnings, *_map_small(nav, model, spec)]}
             warnings.append(f"put at ({x:.2f}, {y:.2f}) although it overlaps {what} (force); it may be pushed away "
                             "or get stuck when the physics starts")
     out = d / ROS_DIR / "robot.usda"
@@ -275,12 +322,7 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
     finally:
         if prep:
             shutil.rmtree(tmp, ignore_errors=True)
-    rf = nav / "robot.json"
-    if rf.exists():
-        nav_r = json.loads(rf.read_text()).get("radius")
-        if nav_r is not None and spec["radius"] > nav_r:
-            warnings.append(f"{model} has radius {spec['radius']} m, larger than the {nav_r} m nav/ was made for; "
-                            "run nav_map with a larger robot_radius")
+    warnings += _map_small(nav, model, spec)
     info = {"format_version": FORMAT_VERSION, "model": model, "prim": _robot.ROBOT_PRIM,
             "pose": {"x": x, "y": y, "z": z, "yaw_deg": yaw},
             "place": row["name"] if row else None,
