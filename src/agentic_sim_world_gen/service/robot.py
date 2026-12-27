@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from agentic_sim_world_gen import atomic
+from agentic_sim_world_gen import atomic, footprint
 from agentic_sim_world_gen import service as core
 
 ROS_DIR = "ros"
@@ -175,20 +175,20 @@ def _prepare_urdf(urdf: str | Path, robot_spec: dict[str, Any] | str | Path | No
     return {"ok": True, "uspec": uspec, "row": row, "packages": roots, "urdf": urdf}
 
 
-def _checker(scene: Any, spec: dict[str, Any]) -> Callable[[float, float], dict[str, Any]]:
-    """check_place of this robot at (x, y), with the grid made once."""
+def _checker(scene: Any, spec: dict[str, Any]) -> Callable[[float, float, float], dict[str, Any]]:
+    """check_place of this robot at (x, y, yaw), with the grid made once."""
     from agentic_sim_world_gen.robot_place import check_place, place_grid
 
     r, h = float(spec["radius"]), spec.get("height")
     grid = place_grid(scene, r, h)
-    return lambda x, y: check_place(scene, r, x, y, h, grid)
+    return lambda x, y, yaw: check_place(scene, r, x, y, h, spec.get("footprint"), yaw, grid)
 
 
-def _fits(nav: Path, check: Callable[[float, float], dict[str, Any]]) -> list[str]:
+def _fits(nav: Path, check: Callable[[float, float, float], dict[str, Any]]) -> list[str]:
     """The first places of nav/places.json the robot can be put at, the open floor before the others."""
     try:
         places = json.loads((nav / "places.json").read_text())["places"]
-        free = (p["name"] for p in sorted(places, key=lambda p: p["name"] != "room") if not check(*_at(p)[:2])["blocked_by"])
+        free = (p["name"] for p in sorted(places, key=lambda p: p["name"] != "room") if not check(*_at(p))["blocked_by"])
         return list(itertools.islice(free, MAX_FITS))
     except (OSError, ValueError, KeyError, TypeError):  # only a hint: no map, or a broken one
         return []
@@ -197,11 +197,8 @@ def _fits(nav: Path, check: Callable[[float, float], dict[str, Any]]) -> list[st
 def _map_small(nav: Path, model: str, spec: dict[str, Any]) -> list[str]:
     """The warning that nav/ was made for a smaller robot than this one, if it was."""
     rf = nav / "robot.json"
-    nav_r = json.loads(rf.read_text()).get("radius") if rf.exists() else None
-    if nav_r is None or spec["radius"] <= nav_r:
-        return []
-    return [f"{model} has radius {spec['radius']} m, larger than the {nav_r} m nav/ was made for; "
-            "run nav_map with a larger robot_radius"]
+    small = footprint.map_warning(model, spec, json.loads(rf.read_text()).get("radius")) if rf.exists() else None
+    return [small] if small else []
 
 
 def _at(p: dict[str, Any]) -> tuple[float, float, float]:
@@ -229,7 +226,7 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
     `urdf` puts the user's URDF there instead of `model` (which is then ignored; the model is the URDF's robot name):
     Isaac Sim converts it once (cached in AGENTIC_SIM_WORLD_GEN_CACHE/urdf/), the result is copied to ros/urdf/<name>/ and
     robot.usda refers to it by a relative path. `robot_spec` (a dict or a JSON file) gives what the URDF cannot: a
-    partial ROBOTS row (radius, height, lidar, camera_mount, drive ...; "packages" {name: folder} for package://)."""
+    partial ROBOTS row (radius, footprint, height, lidar, camera_mount, drive ...; "packages" {name: folder} for package://)."""
     from agentic_sim_world_gen.usd import robot as _robot  # needs pxr; imported here so the CLI starts without it
 
     if pose is not None and place is not None:
@@ -284,13 +281,14 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         warnings.append(f"the position is not checked (no usable scene definition: {e}); put at z = {z} m")
     if scene is not None:
         check = _checker(scene, spec)
-        chk = check(x, y)
+        chk = check(x, y, yaw)
         z = round(chk["z"] + lift, 4)
         if chk["blocked_by"]:
             what = ", ".join(chk["blocked_by"])
+            size = f"footprint at yaw {yaw:.0f} deg" if spec.get("footprint") else f"radius {spec['radius']} m"
             if not force:
                 fits = _fits(nav, check)
-                return {"ok": False, "error": f"{model} (radius {spec['radius']} m) at ({x:.2f}, {y:.2f}) would overlap "
+                return {"ok": False, "error": f"{model} ({size}) at ({x:.2f}, {y:.2f}) would overlap "
                                               f"{what}; give another pose or place"
                                               + (f" (it fits at: {', '.join(fits)})" if fits else "")
                                               + ", or force=true to put it there anyway",
@@ -350,6 +348,8 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
             "place": row["name"] if row else None,
             "topics": spec["topics"], "frames": spec["frames"], "radius": spec["radius"],
             "drive": spec["drive"], "lidar": spec["lidar"], "odom_hz": spec["odom_hz"]}
+    if spec.get("footprint"):  # Nav2 uses it in place of the radius
+        info["footprint"] = spec["footprint"]
     if spec.get("frame_prims"):  # frames whose prim in the asset has another name (ros_run.py)
         info["frame_prims"] = spec["frame_prims"]
     if camera:  # the camera's topics also go into "topics", the list the ROS 2 side checks

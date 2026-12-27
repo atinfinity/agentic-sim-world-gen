@@ -358,9 +358,10 @@ def evaluate(
 
     mr, rr = info["map_radius_m"], info["robot_radius_m"]
     warnings: list[str] = []
-    if isinstance(mr, (int, float)) and isinstance(rr, (int, float)) and mr < rr:
+    need = info["robot_half_width_m"]
+    if isinstance(mr, (int, float)) and isinstance(need, (int, float)) and mr < need:
         warnings.append(
-            f"map_radius_m {mr} is smaller than robot_radius_m {rr}: static reachability is optimistic; "
+            f"map_radius_m {mr} is smaller than the robot's half width {need}: static reachability is optimistic; "
             "rerun nav_map with the robot's radius"
         )
     result: dict[str, Any] = {

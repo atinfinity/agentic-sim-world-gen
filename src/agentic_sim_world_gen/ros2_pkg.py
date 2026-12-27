@@ -104,8 +104,19 @@ def _filter_params(costmap: str, filters: list[str]) -> tuple[str, str]:
     return plugins, out
 
 
+def _use_footprint(text: str, points: list[list[float]]) -> str:
+    """The costmaps with the robot's polygon in place of robot_radius, and MPPI checking it at each heading."""
+    fp = "[" + ", ".join(f"[{_num(x)}, {_num(y)}]" for x, y in points) + "]"
+    text, n = re.subn(r"^( +)robot_radius: .*$", rf'\1footprint: "{fp}"', text, flags=re.MULTILINE)
+    text, m = re.subn(r"^( +consider_footprint: )false$", r"\1true", text, flags=re.MULTILINE)
+    if (n, m) != (2, 1):
+        raise ValueError(f"nav2_params: robot_radius is in the template {n} times (2) and consider_footprint {m} (1)")
+    return text
+
+
 def nav2_params(robot: dict[str, Any], filters: list[str] | tuple[str, ...] = ()) -> str:
-    """params/nav2_params.yaml: the Jazzy parameters with the robot's radius, frames, scan topic and start pose.
+    """params/nav2_params.yaml: the Jazzy parameters with the robot's radius (or its footprint, if robot.json has one), frames,
+    scan topic and start pose.
     `filters` (mask_filters) adds the costmap filters to the costmaps (see FILTERS' layer); none leaves the template
     as is."""
     p, fr = robot["pose"], robot["frames"]
@@ -118,6 +129,8 @@ def nav2_params(robot: dict[str, Any], filters: list[str] | tuple[str, ...] = ()
         "SCAN_FRAME": fr["base_scan"], "SCAN_TOPIC": robot["topics"]["scan"],
     }
     text = _fill((DATA / "nav2_params.jazzy.yaml").read_text(encoding="utf-8"), tokens, "nav2_params")
+    if robot.get("footprint"):
+        text = _use_footprint(text, robot["footprint"])
     for costmap, line in _PLUGINS_LINE.items():
         plugins, add = _filter_params(costmap, list(filters))
         if plugins != line or add:

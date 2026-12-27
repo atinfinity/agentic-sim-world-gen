@@ -234,7 +234,7 @@ agentic-sim-world-gen add-robot scene [--model MODEL] [--urdf URDF] [--robot-spe
 - `scene` — scene directory
 - `--model MODEL` — built-in robot: turtlebot3_burger or nova_carter (default turtlebot3_burger); ignored with --urdf (default: `turtlebot3_burger`)
 - `--urdf URDF` — your own robot as a URDF file (converted once by Isaac Sim; the model is its robot name)
-- `--robot-spec ROBOT_SPEC` — JSON file with what the URDF cannot give (radius, height, lidar, camera_mount ...)
+- `--robot-spec ROBOT_SPEC` — JSON file with what the URDF cannot give (radius, footprint, height, lidar, camera_mount ...)
 - `--place PLACE` — name in nav/places.json (default: the first start)
 - `--pose X,Y,YAW_DEG` — x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative
 - `--camera` — add an RGB-D camera (640x480, 5 Hz, /camera/image_raw, /camera/depth/image_raw)

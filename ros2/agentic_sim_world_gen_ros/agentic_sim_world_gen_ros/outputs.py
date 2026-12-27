@@ -323,6 +323,16 @@ def ros2_package(scene: str, root: str | None = None) -> dict[str, Any]:
     return {"scene": str(d.resolve()), "name": name, "path": str(path.resolve())}
 
 
+def _half_width(robot: Any) -> float | None:
+    """Half the width [m] the robot of robot.json needs to drive straight: its footprint's largest |y|, else its radius."""
+    if not isinstance(robot, dict):
+        return None
+    try:
+        return max(abs(float(y)) for _, y in robot["footprint"])
+    except (KeyError, TypeError, ValueError):
+        return robot.get("radius")
+
+
 def eval_inputs(scene: str, root: str | None = None) -> dict[str, Any]:
     """Return what nav2_eval needs: places, both robot radii, objects and narrow routes.
 
@@ -354,6 +364,7 @@ def eval_inputs(scene: str, root: str | None = None) -> dict[str, Any]:
         "places": ni["places"],
         "map_radius_m": (ni["robot"] or {}).get("radius"),
         "robot_radius_m": ros_robot.get("radius") if isinstance(ros_robot, dict) else None,
+        "robot_half_width_m": _half_width(ros_robot),
         "objects": objects,
         "routes": routes,
         "nav_map": str(d / NAV_DIR / "map.pgm"),

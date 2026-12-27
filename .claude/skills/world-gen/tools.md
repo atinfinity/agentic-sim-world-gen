@@ -27,9 +27,9 @@ Add a robot layer (ros/robot.usda, robot.json) for Isaac Sim + ROS 2; needs nav_
 
 Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun. A start in a wall,
 object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D camera topics.
-model: built-in turtlebot3_burger or nova_carter (Nova Carter: topics only, Nav2 not checked); ignored with urdf.
+model: built-in turtlebot3_burger or nova_carter (Nova Carter: Nav2 checked in one scene only); ignored with urdf.
 urdf: path of your own URDF (Isaac Sim converts it once; model = its robot name). robot_spec: what the URDF
-cannot give (radius, height, lidar, camera_mount ...), a dict or a JSON file path.
+cannot give (radius, footprint, height, lidar, camera_mount ...), a dict or a JSON file path.
 
 - `scene_dir`: str
 - `model`?: str
