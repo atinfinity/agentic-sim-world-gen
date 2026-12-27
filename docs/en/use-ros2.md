@@ -91,7 +91,7 @@ refers to it by a relative path.
 | `drive` | `left_joint` and `right_joint` when the URDF does not have exactly two `continuous` joints on one parent link; `wheel_separation` and `wheel_radius` when they cannot be read (the radius comes from a cylinder collision) |
 | `frames` | `base_link` and `base_scan` (link names) when the URDF has no `base_link` or no scan link with a usual name (`base_scan`, `lidar`, `laser` ...) |
 | `camera_mount` | with `--camera`: the `parent` link and `xyz` on it |
-| `frame_prims` | optional: `{"<frame>": "<prim>"}` when a frame's prim in the converted USD has another name than its link |
+| `frame_prims` | optional: `{"<frame>": "<prim>"}` when a frame's prim in the converted USD has another name than its link (the prim's name, or its path from the robot's root) |
 | `topics` | optional: names for `scan`, `odom`, `cmd_vel` and the other topics |
 | `odom_hz` | optional: rate of `/odom` and `/tf` (default 30) |
 | `frictionless` | links that slide, such as casters |

@@ -1382,7 +1382,7 @@ def nav_map(scene_dir: str, robot_radius: float | None = None, robot_height: flo
 
     A 2D navigation map for a robot in ROS / Nav2 map_server format (<scene>/nav/map.pgm + map.yaml, in the
     stage's XY = the map frame) and where a robot of that size can drive. Occupied: walls (doors cut out) and
-    objects whose height range overlaps [min_height, robot_height] (by bounding box: under a desk is blocked);
+    objects whose height range overlaps [min_height, robot_height] above the floor there (by bounding box: under a desk is blocked);
     outside the room is unknown. The robot (a circle of robot_radius) starts at the doors (or `start`, else the
     largest open area); returns how much of the floor it reaches, zones it cannot enter, floor objects it cannot
     get near and open pockets behind furniture, with a picture (dark green: where its center goes, light: what

@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -31,6 +32,7 @@ SCRIPTS = {"check_scene.py", "front_views.py", "render_view.py"}  # worker.py's 
 START_TIMEOUT_S = 600  # the first start after an install compiles shaders
 _lock = threading.Lock()
 _worker: dict[str, Any] | None = None
+_procs: set[subprocess.Popen] = set()  # workers that run, also one that still starts (each leads a process group)
 last: dict[str, Any] = {}  # how the last call went: {"mode": "worker" | "one-shot" | "killed", "why"?, "start_s"?, "seconds"?}
 
 
@@ -58,6 +60,7 @@ def _start(py: Path) -> dict[str, Any] | None:
         [str(py), str(SCRIPT), "--dir", str(spool), "--idle", str(_number("AGENTIC_SIM_WORLD_GEN_ISAAC_WORKER_IDLE", 600)),
          "--parent", str(os.getpid())],
         stdout=logfile, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    _procs.add(proc)
     w = {"proc": proc, "spool": spool, "log": logfile, "jobs": 0, "py": str(py)}
     while not (spool / "ready").exists():
         if proc.poll() is not None or time.monotonic() - t0 > START_TIMEOUT_S:
@@ -86,6 +89,8 @@ def _stop(w: dict[str, Any], keep_log: bool = False) -> None:
     except OSError:
         pass
     finally:
+        if proc.poll() is not None:
+            _procs.discard(proc)
         w["log"].close()
         if not keep_log:
             shutil.rmtree(w["spool"], ignore_errors=True)
@@ -98,6 +103,16 @@ def stop() -> None:
         if _worker is not None:
             _stop(_worker)
             _worker = None
+
+
+def kill() -> None:
+    """Kill the worker at once, busy or not (for a signal handler: no lock, no waiting)."""
+    for proc in list(_procs):
+        try:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
 
 
 atexit.register(stop)

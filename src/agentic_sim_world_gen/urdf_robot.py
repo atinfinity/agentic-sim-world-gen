@@ -284,6 +284,10 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     for k, what in (("topics", "topic names"), ("frame_prims", "prim paths")):
         if user.get(k) is not None and not _names(user[k]):
             missing.append(f"{k} (must be an object of {what}, got {user[k]!r})")
+    if _names(user.get("frame_prims") or {}):
+        known = [frames[k] for k in ("base_link", "base_scan") if frames.get(k)]
+        missing += [f"frame_prims.{k} (not a frame of this robot: {', '.join(known)})"
+                    for k in user.get("frame_prims") or {} if k not in known]
     lidar_in = user.get("lidar") or {}
     if not isinstance(lidar_in, dict):
         missing.append("lidar (must be an object)")

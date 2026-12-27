@@ -59,6 +59,7 @@ _isaac_groups: set[int] = set()  # process groups of the Isaac Sim runs under wa
 
 def stop_running() -> None:
     """Kill the Isaac Sim runs under way (for a signal handler: the process is about to end)."""
+    isaac_worker.kill()
     for pgid in list(_isaac_groups):
         try:
             os.killpg(pgid, signal.SIGKILL)
@@ -1129,6 +1130,13 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
     if start is not None and not any(x.get("at") for x in rep["starts"]):
         warnings.append(f"start {list(start)} is not a spot where the robot fits (within 1 m); nothing is reachable")
     if isaac:
+        from agentic_sim_world_gen.layout.room import RoomGeometry
+
+        top = max((h for h, _ in nav._raised(RoomGeometry(s.spec.room))), default=0.0)
+        if top > robot.min_height:
+            warnings.append(f"the Isaac Sim map is cut at one height above z = 0, so floors higher than {robot.min_height} m "
+                            f"(here up to {top:g} m) are occupied in it; use the bbox map there")
+            result["warnings"] = warnings
         usd = d / "scene.usda"
         if not usd.exists():
             return {**result, "ok": False, "error": f"{usd} not found; run compose_scene first (the bbox map is written)"}

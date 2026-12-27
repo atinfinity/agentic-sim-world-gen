@@ -72,7 +72,7 @@ URDF は Isaac Sim 6.1 が変換するので、初回は Isaac Sim の Python(`I
 | `drive` | 同じ親リンクの`continuous`関節がちょうど 2 本でないとき`left_joint`と`right_joint`。URDF から読めないとき`wheel_separation`と`wheel_radius`(半径は円柱の collision から読む) |
 | `frames` | URDF に`base_link`が無い、またはよくある名前(`base_scan`・`lidar`・`laser`など)のスキャン用リンクが無いとき、`base_link`と`base_scan`(リンク名) |
 | `camera_mount` | `--camera`を付けるとき。`parent`のリンクと、その上の`xyz` |
-| `frame_prims` | 任意。変換した USD の中で、フレームの prim の名前がリンク名と違うとき、`{"<frame>": "<prim>"}` |
+| `frame_prims` | 任意。変換した USD の中で、フレームの prim の名前がリンク名と違うとき、`{"<frame>": "<prim>"}`（prim の名前、またはロボットのルートからの相対パス） |
 | `topics` | 任意。`scan`・`odom`・`cmd_vel`などのトピック名 |
 | `odom_hz` | 任意。`/odom`と`/tf`の頻度(既定 30) |
 | `frictionless` | キャスターなど、滑らせるリンク |

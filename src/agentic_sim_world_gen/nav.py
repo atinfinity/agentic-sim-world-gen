@@ -168,22 +168,39 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
                     g.cells[j][i] = FREE
     else:
         fill([(0.0, 0.0), (room.width, 0.0), (room.width, room.depth), (0.0, room.depth)], FREE)
+    raised = has_raised(room)
+    floor_at = _ground_z(geom)
+
+    def wall_floor(w, p: Pt) -> float:
+        """The higher floor beside a wall at the point p of it: a level may end at the wall's face."""
+        (ax, ay), (bx, by) = w.at(0.0, 0.0), w.at(1.0, 0.0)
+        u = (p[0] - ax) * (bx - ax) + (p[1] - ay) * (by - ay)
+        return max(floor_at(w.at(u, n)) for n in (-w.thickness / 2 - res, 0.0, w.thickness / 2 + res))
+
     for w in geom.walls:
         for o in w.openings:
             if o.kind == "window":
                 continue
             sill, _ = o.resolved(w.height)
-            if sill <= band[0]:
+            u0, u1 = w.interval(o)
+            if sill - (wall_floor(w, w.at((u0 + u1) / 2, 0.0)) if raised else 0.0) <= band[0]:
                 fill(w.rect(*w.interval(o), -w.thickness / 2 - res, w.thickness / 2 + res), FREE)
     # occupied: walls, outdoor buildings / water / curb edges, objects
     for w in geom.walls:
         for u0, u1, z0, z1, _ in w.pieces():
-            if _overlaps((z0, z1), band):
-                fill(w.rect(u0, u1, -w.thickness / 2, w.thickness / 2), OCCUPIED, f"wall:{w.id}", res / 2)
-    floor_at = _ground_z(geom)
+            poly = w.rect(u0, u1, -w.thickness / 2, w.thickness / 2)
+            if not raised:
+                if _overlaps((z0, z1), band):
+                    fill(poly, OCCUPIED, f"wall:{w.id}", res / 2)
+                continue
+            for i, j in g.cells_in(poly, res / 2):
+                floor = wall_floor(w, g.center(i, j))
+                if _overlaps((z0 - floor, z1 - floor), band):
+                    g.cells[j][i] = OCCUPIED
+                    g.owner[(i, j)] = f"wall:{w.id}"
 
     def cross(p: Pt, q: Pt) -> bool:
-        return abs(floor_at(p) - floor_at(q)) > robot.step
+        return abs(floor_at(p) - floor_at(q)) > robot.step + 1e-9
 
     if room.outdoor:
         for b in room.buildings:
@@ -206,7 +223,6 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
             fill(lv.rail_rect(r), OCCUPIED, f"rail:{r['owner']}", res / 2)
         for c in room.columns:  # columns
             fill(c.poly, OCCUPIED, f"column:{c.id}", res / 2)
-    raised = has_raised(room)
     for u in _units(scene):
         if u.o.layout and u.o.layout.ceiling:
             continue

@@ -35,6 +35,13 @@ def test_amr_sweeps_the_nav_paths(tmp_path):
     assert "grasp" not in p and "views" not in p
 
 
+def test_the_sweep_starts_at_the_floor_of_each_path(tmp_path):
+    d = make(tmp_path, SHELF, openings=DOOR, levels=[{"id": "all", "rect": [0, 0, 6, 8], "height": 0.3}], width=6.0, depth=8.0)
+    service.set_purpose(d, "amr", robot_radius=0.25)
+    service.isaac._purpose_probe(d)
+    assert {s["floor"] for s in _probe(d)["sweep"]["segments"]} == {0.3}
+
+
 def test_manipulation_lists_what_sits_on_something(tmp_path, mug):
     objs = [{"id": "desk", "query": "desk", "layout": {"against_wall": "north"}},
             {"id": "cup", "query": "mug", "layout": {"on": "desk"}}]

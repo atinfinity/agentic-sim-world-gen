@@ -82,6 +82,28 @@ def test_a_strip_narrower_than_a_cell_still_blocks(tmp_path, width, res):
     assert nav.reach(g, s, nav.Robot(), (2.0, 4.0))["reachable"] < 0.6
 
 
+def _split_room(tmp_path, level, sill, head):
+    """6 m x 6 m on one level, split at x = 3 by the wall `mid` with an opening in its middle."""
+    c = [[0.05, 0.05], [6.05, 0.05], [6.05, 6.05], [0.05, 6.05]]
+    walls = [{"id": n, "start": a, "end": b, "thickness": 0.1} for n, a, b in zip("srnw", c, c[1:] + c[:1])]
+    mid = {"id": "mid", "start": [3, 0.05], "end": [3, 6.05], "thickness": 0.1}
+    gap = {"id": "gap", "kind": "door", "style": "open", "wall": "mid", "offset": 2.95, "width": 1.2,
+           "sill": sill, "height": head - sill}
+    return make(tmp_path, [], plan={"walls": [*walls, mid]}, openings=[gap], **(
+        {"levels": [{"id": "all", "rect": [0, 0, 6.1, 6.1], "height": level}]} if level else {}))
+
+
+@pytest.mark.parametrize("level, sill, head, blocked", [
+    (0.0, 0.0, 2.0, False), (1.0, 0.0, 2.0, True), (1.0, 0.0, 2.3, False),  # the lintel, from the floor there
+    (0.45, 0.45, 2.45, False), (0.45, 0.6, 2.45, True)])  # an opening that starts at the floor; one with a sill
+def test_openings_are_measured_from_the_floor_there(tmp_path, level, sill, head, blocked):
+    s = service.load(_split_room(tmp_path, level, sill, head))
+    got = check_place(s, 0.2, 3.0, 3.0, model_height=1.2)
+    assert got["blocked_by"] == (["wall:mid"] if blocked else [])
+    g, _ = nav.build(s, nav.Robot(radius=0.2, height=1.2))
+    assert (nav.reach(g, s, nav.Robot(radius=0.2, height=1.2), (1.0, 3.0))["reachable"] < 0.6) is blocked
+
+
 def test_the_floor_height_is_ground_z(tmp_path):
     from agentic_sim_world_gen.layout.room import RoomGeometry
 
@@ -137,6 +159,23 @@ def test_base_link_goes_to_the_pose(rr):
     assert tuple(pos) == pytest.approx((2.0, 3.0, 0.06))
     assert math.degrees(rr.yaw_of(q)) == pytest.approx(30.0)
     assert _root_pose(None, 2.0, 3.0, 30.0) == _root_pose((0.0, 0.0, 0.0), 2.0, 3.0, 30.0) == (2.0, 3.0, 30.0)
+
+
+def test_link_pose_undoes_pose_in(rr):
+    """Any two poses: the link's pose in the body, put on the body again, is the link's."""
+    Gf = pytest.importorskip("pxr.Gf")
+
+    def xf(axis, deg, at):
+        return Gf.Matrix4d().SetTransform(Gf.Rotation(Gf.Vec3d(*axis), deg), Gf.Vec3d(*at))
+
+    body, link = xf((1, 2, 3), 70, (1, -2, 0.5)), xf((3, -1, 1), 130, (0.4, 0.7, -0.2))
+    off, off_q = rr.pose_in(link, body)
+    bq = body.ExtractRotationQuat()
+    pos, q = rr.link_pose(tuple(body.ExtractTranslation()), (bq.GetReal(), *bq.GetImaginary()), off, off_q)
+    want = link.ExtractRotationQuat()
+    want = (want.GetReal(), *want.GetImaginary())
+    assert tuple(pos) == pytest.approx((0.4, 0.7, -0.2))
+    assert abs(sum(a * b for a, b in zip(q, want))) == pytest.approx(1.0)  # q and -q are one rotation
 
 
 def test_a_tilted_base_link_is_refused():

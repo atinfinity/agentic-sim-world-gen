@@ -2,6 +2,7 @@
 
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -102,3 +103,34 @@ def test_run_isaac_uses_it(worker, monkeypatch):
     proc, err = service._run_isaac(CHECK.resolve(), ["a.usda"], 10)
     assert err == {} and proc.returncode == 0 and "check_scene.py a.usda" in proc.stdout
     assert service._isaac_mode()["isaac"]["mode"] == "worker"
+
+
+def test_kill_ends_a_busy_worker(worker):
+    """For a signal handler: the job under way holds the lock."""
+    import threading
+
+    threading.Thread(target=isaac_worker.run, args=(PY, CHECK, ["hang"], 60), daemon=True).start()
+    end = time.monotonic() + 20
+    while isaac_worker._worker is None or list(isaac_worker._worker["spool"].glob("job_*.json")) or not isaac_worker._worker["jobs"]:
+        assert time.monotonic() < end
+        time.sleep(0.02)
+    proc = isaac_worker._worker["proc"]
+    isaac_worker.kill()
+    assert proc.wait(5) == -9
+
+
+def test_kill_ends_a_worker_that_still_starts(worker, monkeypatch):
+    import threading
+
+    slow = worker / "slow.py"
+    slow.write_text("import time\ntime.sleep(60)\n")
+    monkeypatch.setattr(isaac_worker, "SCRIPT", slow)
+    t = threading.Thread(target=isaac_worker.run, args=(PY, CHECK, [], 60), daemon=True)
+    t.start()
+    end = time.monotonic() + 20
+    while not isaac_worker._procs:
+        assert time.monotonic() < end
+        time.sleep(0.02)
+    isaac_worker.kill()
+    t.join(20)
+    assert not t.is_alive() and not isaac_worker._procs

@@ -432,3 +432,35 @@ def test_wrong_types_are_an_answer(env, over):
     r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=DIFFBOT, robot_spec={**SPEC, **over})
     assert not r["ok"] and next(iter(over)) in r["error"] and not calls
     _nothing_written(d)
+
+
+@pytest.mark.parametrize("given", ["base_link_0", "body/base_link_0"])
+def test_frame_prims_names_the_prim_of_a_renamed_link(tmp_path, given):
+    """The importer may give a link's prim another name: its name, or its path from the robot's root."""
+    from agentic_sim_world_gen.service.robot import _inspect_urdf_usd
+
+    usd = tmp_path / _make_usd(tmp_path, "diffbot")
+    text = usd.read_text().replace('def Xform "base_link"', 'def Xform "base_link_0"')
+    stage = Usd.Stage.Open(str(usd))
+    del stage
+    if "/" in given:
+        text = text.replace('def Xform "base_link_0" (', 'def Xform "body"\n    {\n    def Xform "base_link_0" (', 1)
+        at = text.index("}", text.index('"base_link_0"'))
+        text = text[:at] + "}\n" + text[at:]
+    usd = usd.with_name("renamed.usda")
+    usd.write_text(text)
+    row = {"drive": {"left_joint": "left_wheel_joint", "right_joint": "right_wheel_joint"},
+           "frames": {"base_link": "base_link", "base_scan": "base_scan"}}
+    assert "'base_link' is not a prim" in _inspect_urdf_usd(usd, row)["error"]
+    got = _inspect_urdf_usd(usd, {**row, "frame_prims": {"base_link": given}})
+    assert got["ok"], got
+    assert got["frame_prims"] == {"base_link": given, "base_scan": "base_scan"}
+    for bad in ("nope", "/diffbot/base_link_0", "../x", "a b"):
+        assert _inspect_urdf_usd(usd, {**row, "frame_prims": {"base_link": bad}})["error"] == \
+            f"frame_prims.base_link {bad!r} is not a prim of the converted USD"
+
+
+def test_frame_prims_of_an_unknown_frame_is_refused(env):
+    d, calls = env
+    r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=DIFFBOT, robot_spec={**SPEC, "frame_prims": {"base_lnk": "x"}})
+    assert not r["ok"] and any(m.startswith("frame_prims.base_lnk (not a frame") for m in r["missing"]) and not calls

@@ -166,6 +166,13 @@ def quat_mul(a, b) -> tuple[float, float, float, float]:
             aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw)
 
 
+def pose_in(link, body) -> tuple[np.ndarray, tuple[float, float, float, float]]:
+    """The pose (position, w x y z) of a link in a body, from their world transforms (Gf.Matrix4d)."""
+    rel = link * body.GetInverse()
+    q = rel.ExtractRotationQuat()
+    return np.array(rel.ExtractTranslation(), float), (q.GetReal(), *q.GetImaginary())
+
+
 def link_pose(pos, q, off, off_q) -> tuple[np.ndarray, tuple[float, float, float, float]]:
     """The world pose of a link at (off, off_q) in a body at the world pose (pos, q); q: w, x, y, z."""
     return np.asarray(pos, float) + quat_to_rot(*q) @ np.asarray(off, float), quat_mul(q, off_q)
@@ -384,10 +391,7 @@ def main() -> None:
     scan_q = (qr.GetReal(), *qr.GetImaginary())  # w, x, y, z
     scan_rot = quat_to_rot(*scan_q)
     # PhysX gives the pose of the articulation's root, which may be another link (base_footprint -> base_link)
-    brel = xc.GetLocalToWorldTransform(base_prim) * xc.GetLocalToWorldTransform(tracked).GetInverse()
-    base_off = np.array(brel.ExtractTranslation(), float)
-    qb = brel.ExtractRotationQuat()
-    base_q = (qb.GetReal(), *qb.GetImaginary())
+    base_off, base_q = pose_in(xc.GetLocalToWorldTransform(base_prim), xc.GetLocalToWorldTransform(tracked))
     result["base_in_tracked"] = [round(float(v), 5) for v in (*base_off, *base_q)]
     if cam:
         from pxr import Gf
