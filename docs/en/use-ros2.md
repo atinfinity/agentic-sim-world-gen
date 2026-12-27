@@ -370,6 +370,46 @@ filters to `nav/` and `ros2-pkg` puts them in the launch. A scene with neither s
 - `nav-map` warns when a start or goal is in a keepout area: Nav2 does not drive there.
 - After changing the areas of the scene, run `nav-map` and `ros2-pkg` again and rebuild.
 
+### A Gazebo world
+
+`nav_map` (`agentic-sim-world-gen nav-map`) also writes `nav/world.sdf`, a world for Gazebo (Harmonic, SDFormat 1.11) made
+from the same things as the map. It is for trying Nav2 on a machine without a GPU. It needs neither Isaac Sim nor `compose`.
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene> --radius 0.22 --height 0.5
+gz sim <scene>/nav/world.sdf
+```
+
+- In it: walls (doors and windows are holes), columns, stairs (step by step), railings (bar and posts), raised floors,
+  elevator cars, outdoor buildings and curbs, and one bounding box for each object. Nothing moves. Also a ground and a light.
+- The frame is the `map` of `map.yaml`. Spawn the robot at `x`, `y`, `yaw_deg` of a place in `nav/places.json`, about 1 cm
+  above `z`, the height of the floor there (not 0 on a raised floor or a sidewalk).
+- When an indoor room has a `site`, only the objects placed outside (a vending machine, say) are in it, not the sidewalk,
+  curbs and neighbouring buildings. The map ends at the walls, so use the robot indoors only.
+- Not in it, as in the map: rugs, curtains, door panels (doors count as open), things on the ceiling, things lower than
+  `--min-height`, steps of 2 cm or less. Products on shelves are not in it either.
+- Unlike the map: things higher than the robot (a wall shelf, the wall over a door) are in it at their real height. Water
+  (a pond) is painted in the map, but nothing is there in the world: use the keepout mask to keep the robot away. The
+  `isaac=true` map, made from the colliders, does not match it under desks, for example.
+- There is no robot in it. The plugins for `gpu_lidar` and the IMU are, so add a robot model and connect it with
+  `ros_gz_bridge`. The launch file of `ros2-pkg` does not start Gazebo.
+- After moving objects run `nav-map` again (it writes both). When the scene has a `nav/`, `agentic-sim-world-gen variants`
+  makes a `nav/` (map, goals, `world.sdf`) for each variant with the same robot size, without the `isaac=true` map. One that
+  cannot be made is named in `nav_error` and in a warning, and the rest go on.
+
+Results of driving with Nav2 (2026-12, Gazebo 8.15, a container without a GPU, TurtleBot3 Waffle, nav2_bringup; restaurant,
+outdoor_yard and small_restaurant of `examples/`):
+
+- **Agreement with the map**: with the true pose for localization and 5 goals in each scene, the robot reached all 15. At the
+  goals, all LiDAR points of the two indoor scenes were within 0.1 m of an occupied cell. Outdoors it was 86 to 100 %: the
+  LiDAR can hit the ground more than 12 m away.
+- **AMCL settings**: with the default `alpha1` to `alpha5` of nav2_bringup (0.2) the pose can drift by meters, and goals are
+  missed. With the same 4 goals once each, 0.2 reached 3/4 in restaurant and 1/4 in outdoor_yard, and 0.05 reached 4/4 in
+  both. `params/nav2_params.yaml` of `ros2-pkg` has 0.05, so use that.
+- **Real time factor**: 1.0 on a Core i7-9800X, the default limit of Gazebo. Without the limit (with
+  `<physics type="ode"><max_step_size>0.001</max_step_size><real_time_factor>0</real_time_factor></physics>`
+  inside `<world>`) it was 1.7 while driving in restaurant, and 2.4 in outdoor_yard and small_restaurant.
+
 ### Make a SLAM map and score it
 
 `slam-eval` compares a map made by slam_toolbox (or another SLAM) with the true map made from the scene.

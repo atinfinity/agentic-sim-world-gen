@@ -192,7 +192,7 @@ agentic-sim-world-gen place-photos scene [objects ...] [--dry-run] [--outlines O
 
 ## agentic-sim-world-gen variants
 
-variations of a scene (other assets, positions, finishes, sizes) in <scene>/variants/
+variations of a scene (other assets, positions, finishes, sizes) in <scene>/variants/, with a nav map each if the scene has one
 
 ```
 agentic-sim-world-gen variants scene [-n COUNT] [--seed SEED] [--vary VARY] [--size-jitter SIZE_JITTER] [--no-compose] [--json]
@@ -208,7 +208,7 @@ agentic-sim-world-gen variants scene [-n COUNT] [--seed SEED] [--vary VARY] [--s
 
 ## agentic-sim-world-gen nav-map
 
-navigation map for a robot (Nav2 map.pgm + map.yaml) and where it reaches
+navigation map for a robot (Nav2 map.pgm + map.yaml, Gazebo world.sdf) and where it reaches
 
 ```
 agentic-sim-world-gen nav-map scene [--radius RADIUS] [--height HEIGHT] [--min-height MIN_HEIGHT] [--resolution RESOLUTION] [--start START] [--isaac] [--json]

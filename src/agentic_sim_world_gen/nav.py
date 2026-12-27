@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import re
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -222,12 +222,68 @@ def _extent(geom) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
+@dataclass
+class Solid:
+    """One thing the map and the Gazebo world (agentic_sim_world_gen.gazebo) are made of."""
+
+    kind: str  # wall | elevator | building | water | curb | level | stairs | rail | column | object
+    id: str  # what blocks: wall:<id>, building:<id>, ... or the object's id
+    poly: list[Pt]
+    z: tuple[float, float]
+    parts: list[dict[str, Any]] = field(default_factory=list)  # the steps of stairs, the bar of a rail
+
+
+RAISED = {"curb", "level"}  # slabs that are driven on: only their edges are occupied
+ANY_HEIGHT = {"elevator", "building", "stairs", "rail", "column"}  # occupied whatever the robot's height band
+
+
+def solids(scene: ResolvedScene, geom, robot: Robot) -> Iterator[Solid]:
+    """What stands in the scene, in the order the map is painted. Left out: rugs, products in a fixture, doors and
+    curtains (_units), things on the ceiling, and areas / levels of 2 cm or less (less than that with a smaller
+    robot.step). A higher one is there even when the robot can cross its edge."""
+    from agentic_sim_world_gen.layout.usability import _units
+
+    low = min(robot.step, Robot.step)
+
+    room = scene.spec.room
+    for w in geom.walls:
+        for u0, u1, z0, z1, _ in w.pieces():
+            yield Solid("wall", f"wall:{w.id}", w.rect(u0, u1, -w.thickness / 2, w.thickness / 2), (z0, z1))
+    for w, o in elevator.openings(geom):
+        top = o.resolved(w.height)[1] + elevator.CAR_HEAD
+        for poly in elevator.car_frame(geom, w, o)["walls"]:
+            yield Solid("elevator", f"elevator:{o.id}", poly, (0.0, top))
+    if room.outdoor:
+        for b in room.buildings:
+            yield Solid("building", f"building:{b.id}", b.poly, (0.0, b.height))
+        for a in room.areas:
+            if a.kind in WATER:
+                yield Solid("water", f"area:{a.id}", a.poly, (0.0, 0.0))
+            elif a.top > low:
+                yield Solid("curb", f"curb:{a.id}", a.poly, (0.0, a.top))
+    else:  # raised floors: their edges block like curbs; stairs and railings are solid
+        from agentic_sim_world_gen.scene import levels as lv
+
+        for L in room.levels:
+            if L.height > low:
+                yield Solid("level", f"level:{L.id}", L.poly, (0.0, L.height))
+        for s in room.stairs:
+            f = lv.flight(room, s)
+            yield Solid("stairs", f"stairs:{s.id}", lv.footprint(f, s.width), (f["base"], f["base"] + f["rise"]), f["steps"])
+        for r in lv.rails(room):
+            yield Solid("rail", f"rail:{r['owner']}", lv.rail_rect(r), (r["a"][2], r["b"][2]), [r])
+        for c in room.columns:  # columns
+            yield Solid("column", f"column:{c.id}", c.poly, (0.0, c.top(room.height)))
+    for u in _units(scene):
+        if not (u.o.layout and u.o.layout.ceiling):
+            yield Solid("object", u.id, u.poly, (u.z, u.top))
+
+
 def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = RESOLUTION,
           from_floor: bool = True) -> tuple[Grid, list[str]]:
     """Occupancy grid of the scene from the objects' bounding boxes. Returns (grid, warnings).
     The robot's band starts at the floor of each cell; from_floor=False: at z = 0 (one level slice)."""
     from agentic_sim_world_gen.layout.room import RoomGeometry
-    from agentic_sim_world_gen.layout.usability import _units
 
     robot = robot or Robot()
     band = robot.band()
@@ -273,26 +329,12 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
     for w, o, sill, low in _doorways(geom, res, raised):
         if sill - low <= band[0] + 1e-9:
             fill(w.rect(*w.interval(o), -w.thickness / 2 - res, w.thickness / 2 + res), FREE)
-    cars = [(o, elevator.car_frame(geom, w, o)) for w, o in elevator.openings(geom)]
-    for _, f in cars:  # an elevator's car is free, as if it stood here with its door open
+    for w, o in elevator.openings(geom):  # an elevator's car is free, as if it stood here with its door open
+        f = elevator.car_frame(geom, w, o)
         fill(f["doorway"], FREE)
         fill(f["interior"], FREE)
     # occupied: walls, outdoor buildings / water / curb edges, objects
-    for w in geom.walls:
-        for u0, u1, z0, z1, _ in w.pieces():
-            poly = w.rect(u0, u1, -w.thickness / 2, w.thickness / 2)
-            if not raised:
-                if _overlaps((z0, z1), band):
-                    fill(poly, OCCUPIED, f"wall:{w.id}", res / 2)
-                continue
-            for i, j in g.cells_in(poly, res / 2):
-                floors = beside(w, g.center(i, j))  # from either side
-                if any(_overlaps((z0 - f, z1 - f), (band[0] + 1e-9, band[1])) for f in floors):
-                    g.cells[j][i] = OCCUPIED
-                    g.owner[(i, j)] = f"wall:{w.id}"
-    for o, f in cars:
-        for poly in f["walls"]:
-            fill(poly, OCCUPIED, f"elevator:{o.id}", res / 2)
+    walls = {f"wall:{w.id}": w for w in geom.walls}
 
     drive_at = drive_floor(geom, res) if raised else floor_at
 
@@ -300,42 +342,24 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
         a, b = drive_at(p), drive_at(q)
         return abs(a - b) > robot.step + 1e-9 if from_floor else (a > robot.step) != (b > robot.step)
 
-    if room.outdoor:
-        for b in room.buildings:
-            fill(b.poly, OCCUPIED, f"building:{b.id}", res / 2)
-        for a in room.areas:
-            if a.kind in WATER:
-                fill(a.poly, OCCUPIED, f"area:{a.id}")
-                g.kept.update(g.cells_in(a.poly, 0.0))
-            elif a.top > robot.step:
-                _edges(g, a.poly, f"curb:{a.id}", cross)
-    else:  # raised floors: their edges block like curbs; stairs and railings are solid
-        from agentic_sim_world_gen.scene import levels as lv
-
-        for L in room.levels:
-            if L.height > robot.step:
-                _edges(g, L.poly, f"level:{L.id}", cross)
-        for s in room.stairs:
-            f = lv.flight(room, s)
-            if from_floor or f["base"] + f["rise"] > band[0]:  # else the level slice passes over them
-                fill(lv.footprint(f, s.width), OCCUPIED, f"stairs:{s.id}", res / 2)
-        for r in lv.rails(room):
-            fill(lv.rail_rect(r), OCCUPIED, f"rail:{r['owner']}", res / 2)
-        for c in room.columns:  # columns
-            if from_floor or c.top(room.height) > band[0]:
-                fill(c.poly, OCCUPIED, f"column:{c.id}", res / 2)
-    for u in _units(scene):
-        if u.o.layout and u.o.layout.ceiling:
-            continue
-        if not raised:
-            if _overlaps((u.z, u.top), band):
-                fill(u.poly, OCCUPIED, u.id, res / 2)
-            continue
-        for i, j in g.cells_in(u.poly, res / 2):  # the robot's band starts at the floor of that cell
-            floor = drive_at(g.center(i, j))
-            if _overlaps((u.z - floor, u.top - floor), (band[0] + 1e-9, band[1])):
-                g.cells[j][i] = OCCUPIED
-                g.owner[(i, j)] = u.id
+    for s in solids(scene, geom, robot):
+        if s.kind in RAISED:
+            if s.z[1] > robot.step:
+                _edges(g, s.poly, s.id, cross)
+        elif s.kind == "water":
+            fill(s.poly, OCCUPIED, s.id)
+            g.kept.update(g.cells_in(s.poly, 0.0))
+        elif s.kind in ("object", "wall") and raised:
+            for i, j in g.cells_in(s.poly, res / 2):  # the robot's band starts at the floor of that cell
+                p = g.center(i, j)
+                floors = (drive_at(p),) if s.kind == "object" else beside(walls[s.id], p)  # a wall: from either side
+                if any(_overlaps((s.z[0] - f, s.z[1] - f), (band[0] + 1e-9, band[1])) for f in floors):
+                    g.cells[j][i] = OCCUPIED
+                    g.owner[(i, j)] = s.id
+        elif not from_floor and s.kind in ("stairs", "column") and s.z[1] <= band[0]:
+            continue  # the plane passes over it
+        elif s.kind in ANY_HEIGHT or _overlaps(s.z, band):
+            fill(s.poly, OCCUPIED, s.id, res / 2)
     return g, warnings
 
 

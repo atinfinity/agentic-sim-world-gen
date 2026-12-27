@@ -581,7 +581,8 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--json", action="store_true", help="print the whole result")
     pp.set_defaults(fn=cmd_place_photos)
 
-    va = sub.add_parser("variants", help="variations of a scene (other assets, positions, finishes, sizes) in <scene>/variants/")
+    va = sub.add_parser("variants", help="variations of a scene (other assets, positions, finishes, sizes) in <scene>/variants/, "
+                        "with a nav map each if the scene has one")
     va.add_argument("scene", help="scene directory")
     va.add_argument("-n", "--count", type=int, default=4)
     va.add_argument("--seed", type=int, default=0)
@@ -591,7 +592,7 @@ def build_parser() -> argparse.ArgumentParser:
     va.add_argument("--json", action="store_true")
     va.set_defaults(fn=cmd_variants)
 
-    nm = sub.add_parser("nav-map", help="navigation map for a robot (Nav2 map.pgm + map.yaml) and where it reaches")
+    nm = sub.add_parser("nav-map", help="navigation map for a robot (Nav2 map.pgm + map.yaml, Gazebo world.sdf) and where it reaches")
     nm.add_argument("scene", help="scene directory")
     nm.add_argument("--radius", type=float, default=None, help="robot radius [m] (default: the purpose's robot_radius, else 0.3)")
     nm.add_argument("--height", type=float, default=1.2, help="robot height [m]")

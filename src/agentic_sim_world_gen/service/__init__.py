@@ -1180,7 +1180,8 @@ def make_variants(scene: str | Path, count: int = 4, seed: int = 0, vary: list[s
     assets / layout / materials / size (all by default). A draw with more layout issues than the source is drawn
     again (up to `tries`; the one with the fewest is kept and flagged). Each variant gets its scene.usda (compose)
     and LICENSES.md; <scene>/variants/index.html shows them side by side. The same seed gives the same variants;
-    running it again replaces the folder."""
+    running it again replaces the folder. If the source has a nav map, each variant gets its own nav/ (map, goals,
+    world.sdf) for the same robot; never the isaac=true map."""
     import random
 
     from agentic_sim_world_gen import variants
@@ -1194,9 +1195,13 @@ def make_variants(scene: str | Path, count: int = 4, seed: int = 0, vary: list[s
     kinds = tuple(vary) if vary else variants.KINDS
     base_issues = len(_issues(s))
     data = variants.absolute_paths(s.model_dump(mode="json"), d.resolve())
+    nav_args = _isaac._nav_args(d / _isaac.NAV_DIR)  # empty: the source has no map
     out = d / VARIANTS_DIR
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir()
+    warnings = []
+    if not nav_args and (d / _isaac.NAV_DIR / "nav.json").exists():
+        warnings.append("nav/nav.json cannot be read, so the variants get no nav/: make it again with nav_map")
     rows = []
     for n in range(count):
         best, drawn = None, 0
@@ -1225,13 +1230,23 @@ def make_variants(scene: str | Path, count: int = 4, seed: int = 0, vary: list[s
                 row["usd"] = str(vd / "scene.usda")
             except Exception as e:  # a variant that does not compose is reported, the others still are made
                 row["compose_error"] = f"{type(e).__name__}: {e}"
+        if nav_args:
+            try:
+                nv = _isaac.nav_map(vd, **nav_args)
+                if not nv.get("ok"):
+                    raise RuntimeError(nv.get("error"))
+                row["nav"] = {"dir": str(vd / _isaac.NAV_DIR), "reachable": nv["reachable"]}
+                warnings += [f"variant {n:02d}: {w}" for w in nv.get("warnings", [])]
+            except Exception as e:  # reported like compose_error
+                row["nav_error"] = f"{type(e).__name__}: {e}"
         (vd / "variant.json").write_text(json.dumps({"source": str(d.resolve()), "seed": seed, "index": n, **row},
                                                     ensure_ascii=False, indent=1), encoding="utf-8")
         rows.append(row)
     variants.write_index(out, s, rows, base_issues, seed, kinds)
-    warnings = [f"variant {r['name']}: {r['issues']} issues after {r['tries']} draws (the source has {base_issues})"
+    warnings += [f"variant {r['name']}: {r['issues']} issues after {r['tries']} draws (the source has {base_issues})"
                 for r in rows if r.get("more_issues")]
     warnings += [f"variant {r['name']}: compose failed ({r['compose_error']})" for r in rows if "compose_error" in r]
+    warnings += [f"variant {r['name']}: nav_map failed ({r['nav_error']})" for r in rows if "nav_error" in r]
     if not any(r["changes"] for r in rows):
         warnings.append("nothing to vary: no object has 2+ good candidates or stands against a wall, the finishes "
                         "are not presets, and the room is not a rectangle")
@@ -1430,7 +1445,7 @@ def license_brief(r: dict[str, Any]) -> dict[str, Any]:
 
 from agentic_sim_world_gen.service import edits as _edits  # noqa: F401
 from agentic_sim_world_gen.service import fixes as _fixes
-from agentic_sim_world_gen.service import isaac as _isaac  # noqa: F401
+from agentic_sim_world_gen.service import isaac as _isaac
 from agentic_sim_world_gen.service import mutate as _mutate
 from agentic_sim_world_gen.service import photos as _photos
 from agentic_sim_world_gen.service import read as _read
@@ -1580,6 +1595,7 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     _run_isaac,
     _side_by_side,
     _small_moves,
+    _stamp_nav,
     _use_photo_aisle,
     check_in_isaac,
     compare_photo,
