@@ -487,7 +487,7 @@ For `array` and `fill` objects, `/World/Objects/<id>` is a group, and each unit 
 
 - **Provenance**: the customData `agentic_sim_world_gen:source`, `agentic_sim_world_gen:uri`, `agentic_sim_world_gen:license`, `agentic_sim_world_gen:label`, `agentic_sim_world_gen:origin` (where it came from and version) and `agentic_sim_world_gen:facing_deg` are written on the object prim. `license_report` collects the license list into `LICENSES.md`.
 - **Physics**: setting the asset's `PhysX` variant to `Enabled` gives SimReady assets a rigid body and colliders.
-  Assets without physics get an invisible fixed box `Collider` the size of the bbox (when `collider` is `box`, or `auto` and the asset is known to have no physics). Floor and walls have static colliders and a friction material.
+  Assets without physics get an invisible fixed box `Collider` the size of the bbox (when `collider` is `box`, or `auto` and the asset is known to have no physics). For a generated rug, `box` makes its own slab (real thickness, bevelled edge) the collider instead of the usual 1 mm. Floor and walls have static colliders and a friction material.
 - **Fixed objects**: `fixed: true` on an object (every unit of an array) removes `PhysicsRigidBodyAPI` from the asset and
   its parts (`_make_fixed`, `usd/reset_parts.py`) and disables every joint in the asset; the colliders stay. Setting
   only `rigidBodyEnabled = false` is not enough: a person's avoidance (`omni.anim.behavior`) still treats a stopped

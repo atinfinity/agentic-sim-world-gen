@@ -1,7 +1,7 @@
 """Read a user's URDF into one ROBOTS row. Pure: xml.etree only, no pxr and no Isaac.
 
 The URDF gives the drive joints, the wheel separation and radius (when the wheel's collision is a cylinder) and the
-frames. What it cannot give (radius, height, lidar, camera_mount, optional footprint) comes from the user's spec, a dict shaped like one
+frames. What it cannot give (radius, height, lidar, camera_mount, optional footprint and max_speed) comes from the user's spec, a dict shaped like one
 ROBOTS row (a partial one). `urdf_spec` returns the row, or what is missing.
 """
 from __future__ import annotations
@@ -20,10 +20,10 @@ TOPICS = {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/s
 SCAN_LINKS = ("base_scan", "lidar", "laser", "scan", "lidar_link", "laser_link", "base_laser", "laser_frame")
 LIDAR_REQUIRED = ("rays", "range_min", "range_max", "hz")
 # the keys of robot_spec; another one is refused (_unknown)
-SPEC_KEYS = ("radius", "height", "footprint", "drive", "lidar", "frames", "frame_prims", "topics", "odom_hz",
+SPEC_KEYS = ("radius", "height", "footprint", "max_speed", "drive", "lidar", "frames", "frame_prims", "topics", "odom_hz",
              "camera_mount", "frictionless", "packages")
 DRIVE_KEYS = ("left_joint", "right_joint", "wheel_radius", "wheel_separation")
-LIDAR_KEYS = (*LIDAR_REQUIRED, "intensity")
+LIDAR_KEYS = (*LIDAR_REQUIRED, "z", "intensity")
 FRAME_KEYS = ("odom", "base_link", "base_scan")
 CAMERA_KEYS = ("parent", "xyz")
 DEFAULT_INTENSITY = 200.0
@@ -78,7 +78,7 @@ def _unknown(user: dict[str, Any]) -> list[str]:
     out = []
     for where, d, known in (("", user, SPEC_KEYS), ("drive.", user.get("drive"), DRIVE_KEYS),
                             ("lidar.", user.get("lidar"), LIDAR_KEYS), ("frames.", user.get("frames"), FRAME_KEYS),
-                            ("topics.", user.get("topics"), TOPICS),
+                            ("topics.", user.get("topics"), (*TOPICS, "reset_pose")),
                             ("camera_mount.", user.get("camera_mount"), CAMERA_KEYS)):
         for k in d if isinstance(d, dict) else ():
             if k not in known:
@@ -293,6 +293,9 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
     fp = user.get("footprint")
     if fp is not None and (why := footprint.problem(fp, user.get("radius"))):
         missing.append(f"footprint ({why})")
+    speed = user.get("max_speed")
+    if speed is not None and not (_num(speed) and speed > 0):
+        missing.append(f"max_speed (must be a positive number, got {speed!r})")
     lidar_in = user.get("lidar") or {}
     if not isinstance(lidar_in, dict):
         missing.append("lidar (must be an object)")
@@ -335,6 +338,8 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
         "odom_hz": 30 if user.get("odom_hz") is None else user["odom_hz"]}
     if fp is not None:
         row["footprint"] = [[float(x), float(y)] for x, y in fp]
+    if speed is not None:
+        row["max_speed"] = float(speed)
     if user.get("frame_prims"):
         row["frame_prims"] = dict(user["frame_prims"])
     if cam is not None:

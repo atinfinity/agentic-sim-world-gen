@@ -582,7 +582,10 @@ def set_tint(scene_dir: str, object_id: str, tint: list[dict[str, Any]] | dict[s
 def set_collider(scene_dir: str, object_id: str, collider: Literal["auto", "box", "none"]) -> dict[str, Any]:
     """Static box collider (the asset's bounding box, invisible, never moves) so robots and other objects do not
     pass through. auto (default): added only for assets known to have no physics (status shows "collider").
-    box: always, when check_in_isaac reports no_collider for an asset auto did not catch. none: never."""
+    box: always, when check_in_isaac reports no_collider for an asset auto did not catch. none: never.
+
+    A generic rug has a 1 mm collider (furniture stands in its pile); box gives it its real shape and thickness, to see
+    whether a robot gets over its edge. Furniture that overlaps it is then reported (physics would push it up)."""
     return service.reply(service.set_collider(scene_dir, object_id, collider), object_id)
 
 
@@ -1438,7 +1441,7 @@ def add_robot(scene_dir: str, model: str = "turtlebot3_burger", place: str | Non
     object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D camera topics.
     model: built-in turtlebot3_burger or nova_carter (Nova Carter: Nav2 checked in one scene only); ignored with urdf.
     urdf: path of your own URDF (Isaac Sim converts it once; model = its robot name). robot_spec: what the URDF
-    cannot give (radius, footprint, height, lidar, camera_mount ...), a dict or a JSON file path."""
+    cannot give (radius, footprint, height, max_speed, lidar, camera_mount ...), a dict or a JSON file path."""
     return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose, camera=camera, force=force,
                                                               urdf=urdf, robot_spec=robot_spec))
 

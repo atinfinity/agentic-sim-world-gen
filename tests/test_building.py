@@ -321,10 +321,16 @@ def test_a_floor_without_a_usable_robot_is_an_answer(made, tmp_path):
     (root / "building.usda").unlink()
     r = service.make_building(root)
     assert not r["ok"] and "robot.usda not found; run add_robot" in r["error"]
-    for text in ("{", "[]", "{}", '{"pose": {"z": null}, "radius": 0.1, "model": "m"}'):
+    for text in ("{", "[]", "{}", '{"pose": {"z": null}, "radius": 0.1, "model": "m"}',
+                 '{"pose": {"z": NaN}, "radius": 0.1, "model": "m"}'):
         (root / "f1" / "ros" / "robot.json").write_text(text)
         r = service.make_building(root)
         assert not r["ok"] and "cannot use" in r["error"]
+    for top in ("true", "[0.2]", "-0.2", "NaN"):  # people add it by hand
+        (root / "f1" / "ros" / "robot.json").write_text(
+            f'{{"pose": {{"z": 0}}, "radius": 0.1, "model": "m", "max_speed": {top}}}')
+        r = service.make_building(root)
+        assert not r["ok"] and "max_speed" in r["error"]
     assert not (root / "building.usda").exists()  # nothing written
     (root / "f1" / "ros" / "robot.json").unlink()
     r = service.make_building(root)

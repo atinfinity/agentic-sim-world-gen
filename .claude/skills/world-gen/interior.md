@@ -122,7 +122,7 @@ AGENTIC_SIM_WORLD_GEN_PBR=0 there is one, plain.
 - Place it with `layout: {in_front_of: "sofa"}` or a position. A coffee table, the sofa's front legs, a bed on it
   are no overlap; it is no obstacle for aisles, doors (a doormat inside the door swing is fine) or robots.
 - In the USD it is a slab with a beveled edge (no collider) and an invisible 1 mm static collider: furniture on
-  it is not lifted when physics starts, robots drive over it.
+  it is not lifted when physics starts, robots drive over it. With `set_collider` = `box` the slab itself collides instead.
 
 ## Wall and ceiling equipment (「エアコン」「窓の下の暖房器」「壁のスピーカー」「天井の換気口」「コンセント」)
 

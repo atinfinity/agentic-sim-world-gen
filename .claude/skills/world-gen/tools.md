@@ -29,7 +29,7 @@ Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites 
 object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D camera topics.
 model: built-in turtlebot3_burger or nova_carter (Nova Carter: Nav2 checked in one scene only); ignored with urdf.
 urdf: path of your own URDF (Isaac Sim converts it once; model = its robot name). robot_spec: what the URDF
-cannot give (radius, footprint, height, lidar, camera_mount ...), a dict or a JSON file path.
+cannot give (radius, footprint, height, max_speed, lidar, camera_mount ...), a dict or a JSON file path.
 
 - `scene_dir`: str
 - `model`?: str
@@ -932,6 +932,9 @@ Static box collider (the asset's bounding box, invisible, never moves) so robots
 pass through. auto (default): added only for assets known to have no physics (status shows "collider").
 box: always, when check_in_isaac reports no_collider for an asset auto did not catch. none: never.
 
+A generic rug has a 1 mm collider (furniture stands in its pile); box gives it its real shape and thickness, to see
+whether a robot gets over its edge. Furniture that overlaps it is then reported (physics would push it up).
+
 - `scene_dir`: str
 - `object_id`: str
 - `collider`: auto|box|none
@@ -1643,7 +1646,7 @@ How one object is placed in a layout option: only the fields given are changed.
 - `screen`?: Screen — image to show on the asset's screens (signage), instead of the asset's own
 - `screen_on`?: bool — false = the screen switched off (painted black); true = the asset's own lit picture; null = by room.place: a monitor / TV in an office, school or lab is off. An image (screen) wins
 - `tint`?: [Tint] — new colors for the asset's materials (later entries win); a bare "#rrggbb" = the main color
-- `collider`?: auto|box|none — static box collider (the asset's bbox, invisible, never moves) for assets without physics: auto = only when the asset is known to have none (SimReady with no PhysX variant and no rigid body), box = always (check reported no_collider), none = never
+- `collider`?: auto|box|none — static box collider (the asset's bbox, invisible, never moves) for assets without physics: auto = only when the asset is known to have none (SimReady with no PhysX variant and no rigid body), box = always (check reported no_collider), none = never. A generic rug: auto = 1 mm, box = its real shape and thickness, so that a robot meets its edge
 - `front_offset_deg`?: num — correction added to the assumed asset front (e.g. 180 if it ends up backwards)
 - `placed_by_user`?: bool — set by the service: the user put it here (moved it on the preview, or asked for the move: correction=true); the automatic fixes leave it where it is
 - `decor`?: bool — added by Room.density, not asked for; re-made when the density changes

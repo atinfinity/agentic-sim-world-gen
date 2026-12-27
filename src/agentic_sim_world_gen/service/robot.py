@@ -358,6 +358,8 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
             "drive": spec["drive"], "lidar": spec["lidar"], "odom_hz": spec["odom_hz"]}
     if spec.get("footprint"):  # Nav2 uses it in place of the radius
         info["footprint"] = spec["footprint"]
+    if spec.get("max_speed"):  # [m/s]; for the Nav2 parameters
+        info["max_speed"] = spec["max_speed"]
     if spec.get("frame_prims"):  # frames whose prim in the asset has another name (ros_run.py)
         info["frame_prims"] = spec["frame_prims"]
     if camera:  # the camera's topics also go into "topics", the list the ROS 2 side checks

@@ -297,7 +297,7 @@ def set_tint(scene: str | Path, object_id: str, tint: list[dict[str, Any]] | dic
 
 def set_collider(scene: str | Path, object_id: str, collider: str) -> dict[str, Any]:
     """Static box collider for this object: auto (only for assets known to have no physics), box (always, e.g.
-    after check reported no_collider for an Isaac / local asset), none."""
+    after check reported no_collider for an Isaac / local asset), none. A generic rug with box: its own shape."""
     s = core.load(scene)
     core._placement(s, object_id)
     if collider not in ("auto", "box", "none"):

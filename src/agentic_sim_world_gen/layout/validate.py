@@ -27,7 +27,7 @@ TIP_RATIO = 0.2  # a free body standing on something with base / height below th
 
 
 FLAT_H = 0.02  # a rug / mat this thin on the floor is sunk into it by compose (compose.FLOOR_COVER)
-GENERIC_RUG_H = 0.03  # a generic rug has a 1 mm collider whatever its thickness
+GENERIC_RUG_H = 0.03  # a generic rug has a 1 mm collider whatever its thickness (unless collider = "box")
 FLAT_PASS = {"door", "area"}  # obstacles a rug may lie in: a door's swing / keep-clear area (people walk over it)
 
 
@@ -253,6 +253,8 @@ def check(scene: ResolvedScene, tol: float = 0.01, allow_tuck: bool = True) -> l
                max(y for _, y in ob.poly)) for ob in geom.obstacles]
     polys: dict[str, list[Pt]] = {}
     flats = {p.object_id for p in scene.placements if flat(scene.obj(p.object_id), p.asset)}
+    solid = {p.object_id for p in scene.placements if p.object_id in flats and p.asset.uri.startswith("generic:rug")
+             and scene.obj(p.object_id).collider == "box"}  # rugs a robot meets
     zr: dict[str, tuple[float, float]] = {}
     assets = {}
     parent: dict[str, str] = {}
@@ -376,8 +378,16 @@ def check(scene: ResolvedScene, tol: float = 0.01, allow_tuck: bool = True) -> l
                 continue  # units of one array are laid out side by side on purpose
             if objs[pa].covers or objs[pb].covers:
                 continue  # a curtain / blind hangs over what stands under the window (its fabric has no collider)
-            if (pa in flats) != (pb in flats):
-                continue  # furniture standing on a rug
+            if (pa in flats) != (pb in flats):  # furniture standing on a rug
+                rug_id, other = (a_id, b_id) if pa in flats else (b_id, a_id)
+                if parent[rug_id] in solid and zr[other][0] < zr[rug_id][1] - 1e-4:
+                    dep = overlap_depth(polys[a_id], polys[b_id])
+                    if dep > tol:
+                        found.append((rank[a_id], rank[b_id], Issue(
+                            "overlap", (a_id, b_id), f"{other} stands in {rug_id}, whose collider is as thick as the rug "
+                            f"({assets[rug_id].size_m[2] * 1000:.0f} mm): physics pushes it up. Move it off the rug or set "
+                            f"the rug's collider to auto")))
+                continue
             if pb in below.get(pa, ()) or pa in below.get(pb, ()):
                 continue  # resting on it, directly or through other objects
             dz = min(zr[a_id][1], zr[b_id][1]) - max(zr[a_id][0], zr[b_id][0])

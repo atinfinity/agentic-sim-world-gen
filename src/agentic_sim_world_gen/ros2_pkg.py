@@ -24,9 +24,12 @@ FORMAT_VERSION = 1
 
 # per robot model: what the Nav2 parameters need that ROBOTS (usd/robot.py) does not say
 NAV2: dict[str, dict[str, float]] = {
-    "turtlebot3_burger": {"inflation_radius": 0.3},  # [m]; about 3x the robot radius
+    # inflation_radius [m]: about 3x the robot radius. max_speed [m/s]: the real robot's (ROBOTIS e-Manual)
+    "turtlebot3_burger": {"inflation_radius": 0.3, "max_speed": 0.22},
     "nova_carter": {"inflation_radius": 1.0},  # [m]; 3x its radius (0.66) would close most doorways
 }
+
+TEMPLATE_SPEED = 0.5  # [m/s] vx_max and the velocity smoother's limits in nav2_params.jazzy.yaml
 
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _TOKEN = re.compile(r"@[A-Z][A-Z0-9_]*@")
@@ -114,9 +117,36 @@ def _use_footprint(text: str, points: list[list[float]]) -> str:
     return text
 
 
+def max_speed(robot: dict[str, Any]) -> float:
+    """The forward limit [m/s] of the robot's Nav2 parameters: robot.json's max_speed, else the model's in NAV2, and
+    never above the template's."""
+    v = robot.get("max_speed") or NAV2.get(robot["model"], {}).get("max_speed") or TEMPLATE_SPEED
+    return min(TEMPLATE_SPEED, float(v))
+
+
+def _limit_speed(text: str, v: float) -> str:
+    """MPPI and the velocity smoother with at most v [m/s] forward and backward; a limit that is lower already stays."""
+    def cap(m: re.Match[str]) -> str:
+        x = float(m[2])
+        return m[1] + (m[2] if abs(x) <= v else _num(math.copysign(v, x)))
+
+    text, n = re.subn(r"^( +(?:vx_max: |vx_min: |max_velocity: \[|min_velocity: \[))(-?[\d.]+)", cap, text, flags=re.MULTILINE)
+    if n != 4:
+        raise ValueError(f"nav2_params: {n} forward speed limits are in the template (4)")
+    return text
+
+
+def bad_max_speed(robot: dict[str, Any]) -> str | None:
+    """What is wrong with max_speed of a robot.json (people add it by hand), or None."""
+    top = robot.get("max_speed")
+    if top is None or (isinstance(top, (int, float)) and not isinstance(top, bool) and 0 < top < float("inf")):
+        return None
+    return f"max_speed in ros/robot.json must be a positive number in m/s, not {top!r}"
+
+
 def nav2_params(robot: dict[str, Any], filters: list[str] | tuple[str, ...] = ()) -> str:
     """params/nav2_params.yaml: the Jazzy parameters with the robot's radius (or its footprint, if robot.json has one), frames,
-    scan topic and start pose.
+    scan topic, start pose and maximum speed (max_speed).
     `filters` (mask_filters) adds the costmap filters to the costmaps (see FILTERS' layer); none leaves the template
     as is."""
     p, fr = robot["pose"], robot["frames"]
@@ -133,6 +163,7 @@ def nav2_params(robot: dict[str, Any], filters: list[str] | tuple[str, ...] = ()
     text = _fill((DATA / "nav2_params.jazzy.yaml").read_text(encoding="utf-8"), tokens, "nav2_params")
     if robot.get("footprint"):
         text = _use_footprint(text, robot["footprint"])
+    text = _limit_speed(text, max_speed(robot))
     for costmap, line in _PLUGINS_LINE.items():
         plugins, add = _filter_params(costmap, list(filters))
         if plugins != line or add:
