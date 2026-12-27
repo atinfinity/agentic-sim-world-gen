@@ -410,6 +410,41 @@ outdoor_yard and small_restaurant of `examples/`):
   `<physics type="ode"><max_step_size>0.001</max_step_size><real_time_factor>0</real_time_factor></physics>`
   inside `<world>`) it was 1.7 while driving in restaurant, and 2.4 in outdoor_yard and small_restaurant.
 
+### An Open-RMF building map
+
+`rmf-map` writes the places, lanes, walls, automatic doors and elevators as an Open-RMF building map
+(`<name>.building.yaml`). `rmf_building_map_tools` reads it as it is.
+
+```bash
+uv run agentic-sim-world-gen rmf-map <scene>       # after nav-map: <scene>/nav/<name>.building.yaml and rmf_map.png
+uv run agentic-sim-world-gen rmf-map two_floors    # a folder with a building.json: a level per floor, elevators as lifts
+ros2 run rmf_building_map_tools building_map_generator nav <name>.building.yaml nav_graphs   # nav_graphs/0.yaml: the navigation graph
+```
+
+| Open-RMF | From |
+|---|---|
+| level | `L1` for a single scene; for a building, the names and heights of the floors in `building.json` |
+| named vertex | the places of `nav/places.json`; in a building with the floor's name in front (`F1_dock_shelf`) |
+| lane (both ways, `graph_idx` 0) | only through the cells the center of the robot can be on, for the robot size given to `nav-map` |
+| wall | the center line of the walls, cut at doors and openings |
+| door (`double_sliding`) | the automatic doors; the name is the `<id>` of `/doors/<id>/open` |
+| lift | the elevators; the name is the `<id>` of `/elevators/<id>/…`. On each floor a lane goes to the center of the car |
+
+- The coordinates are those of the Nav2 map (meters, `cartesian_meters`), so RMF and the robot need no transform between them.
+- With the doors in the map, RMF waits in front of a door until a door adapter says it is open. The simulated doors also
+  open by their sensor, so use `--no-doors` if you have no adapter. Elevators need an adapter too. Neither adapter is part
+  of this project.
+- A lane through a door begins where the robot is still clear of the door. If a lane goes through a door without room for
+  that, you get a warning.
+- No lane goes through the Nav2 keepout areas (roads for cars, water, `keep_clear`).
+- Marks such as `is_charger` are not set. Add the ones you need, for example in the traffic editor.
+- If some places cannot be reached from others, a warning lists the groups. A place without any lane does not appear in the
+  navigation graph.
+- The lanes join places that are near each other, plus shortcuts where the way over the lanes would be a detour (more than
+  twice the direct way, and more than 1 m longer). Check them in `rmf_map.png` and edit by hand what you do not like. A
+  large scene can take tens of seconds.
+- After you change the scene, start again from `nav-map` (you get a warning if the map is old).
+
 ### Make a SLAM map and score it
 
 `slam-eval` compares a map made by slam_toolbox (or another SLAM) with the true map made from the scene.

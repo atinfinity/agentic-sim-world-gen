@@ -312,6 +312,34 @@ Nav2 で走らせた結果(2026-12、Gazebo 8.15、GPU なしのコンテナ、T
 - **AMCL の設定**: nav2_bringup の標準の`alpha1`〜`alpha5`(0.2)では、自己位置が数 m ずれて着けないことがある。同じ 4 か所を各 1 回回らせると、0.2 では restaurant 3/4・outdoor_yard 1/4、0.05 ではどちらも 4/4 着いた。`ros2-pkg`が作る`params/nav2_params.yaml`は 0.05 なので、これを使う。
 - **実時間比**: Core i7-9800X で 1.0(Gazebo の既定の上限)。上限を外すと(`<world>`の中に`<physics type="ode"><max_step_size>0.001</max_step_size><real_time_factor>0</real_time_factor></physics>`を足す)、走行中は restaurant 1.7、outdoor_yard 2.4、small_restaurant 2.4。
 
+### Open-RMF の地図にする
+
+場所・通路・壁・自動ドア・エレベーターを、Open-RMF の建物地図(`<名前>.building.yaml`)に書き出す。`rmf_building_map_tools`がそのまま読む。
+
+```bash
+uv run agentic-sim-world-gen rmf-map <scene>          # 先に nav-map。<scene>/nav/<名前>.building.yaml と rmf_map.png
+uv run agentic-sim-world-gen rmf-map two_floors       # building.json のフォルダー。階がレベル、エレベーターが lift になる
+ros2 run rmf_building_map_tools building_map_generator nav <名前>.building.yaml nav_graphs   # nav_graphs/0.yaml が経路グラフ
+```
+
+| Open-RMF | 元 |
+|---|---|
+| level | シーン 1 つなら`L1`。建物なら`building.json`の階の名前と床の高さ |
+| 名前付きの頂点 | `nav/places.json`の場所。建物では階の名前が前に付く(`F1_dock_shelf`) |
+| lane(双方向、`graph_idx` 0) | ロボットの中心が通れるマスの中だけを通る。`nav-map`のロボットの大きさを使う |
+| wall | 壁の中心線。ドアと開口で切る |
+| door(`double_sliding`) | 自動ドア。名前は`/doors/<id>/open`の`<id>`と同じ |
+| lift | エレベーター。名前は`/elevators/<id>/…`の`<id>`と同じ。各階のかごの中心まで lane が入る |
+
+- 座標は Nav2 の地図と同じ(m、`cartesian_meters`)。RMF とロボットの座標の変換は要らない。
+- 自動ドアを書くと、RMF はドアのアダプターが「開いた」と答えるまで手前で待つ。シミュレーションのドアはセンサーでも開くので、アダプターを用意しないなら`--no-doors`で外す。エレベーターもアダプターが要る。どちらのアダプターもこのプロジェクトには入っていない。
+- ドアを通る lane は、ロボットがまだドアに掛からない位置から始まる。その余地が無いドアを lane が通るときは警告する。
+- Nav2 の keepout の区域(車道・水・`keep_clear`)には lane を通さない。
+- 充電場所・待機場所の印(`is_charger`など)は付けない。要るものは traffic-editor などで足す。
+- 行き来できない場所があると、つながりごとに分けて警告する。lane が 1 本も付かない場所は、経路グラフには出ない。
+- 通路は、近い場所どうしをつないだうえで、遠回り(まっすぐ行く道の 2 倍を超え、差が 1 m を超える)になるところに近道を足したもの。`rmf_map.png`で確かめ、気になるところは手で直す。大きいシーンでは数十秒かかることがある。
+- シーンを直したら`nav-map`からやり直す(古い地図のままなら警告する)。
+
 ### SLAM の地図を作って採点する
 
 slam_toolbox などで作った地図を、シーンから作った正解の地図と比べて点数にする。

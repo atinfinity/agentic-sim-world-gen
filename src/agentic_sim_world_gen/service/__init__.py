@@ -1788,6 +1788,7 @@ from agentic_sim_world_gen.service.read import (  # noqa: F401
     status,
     with_language,
 )
+from agentic_sim_world_gen.service.rmf_map import rmf_map  # noqa: F401
 from agentic_sim_world_gen.service.robot import add_robot  # noqa: F401
 from agentic_sim_world_gen.service.ros2_pkg import ros2_package  # noqa: F401
 from agentic_sim_world_gen.service.slam import slam_eval  # noqa: F401
