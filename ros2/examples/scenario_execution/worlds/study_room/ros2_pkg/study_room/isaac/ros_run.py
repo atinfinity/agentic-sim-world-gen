@@ -40,7 +40,9 @@ a ros:jazzy container on the same host saw the topics but received no data.
 --seconds 0 runs until SIGINT/SIGTERM.
 
 Exit code: 0 ok, 1 stage/robot problem (also a robot.json without the keys this script needs: run add-robot again),
-2 the ros2 bridge or rclpy did not load (usually the env above is missing).
+2 the ros2 bridge or rclpy did not load (usually the env above is missing), 3 the physics stopped: the timeline was
+stopped (PhysX does that itself after some errors on the GPU), it plays but the sim time stands still, or app.update()
+did not return for --hang-seconds. A paused timeline is fine.
 Verified on Isaac Sim 6.1.0 (pip, RTX 2080 Ti).
 """
 
@@ -52,6 +54,7 @@ import math
 import os
 import signal
 import sys
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -383,6 +386,60 @@ def due(t: float, last: float | None, hz: float) -> bool:
     return math.floor(t * hz + eps) > math.floor(last * hz + eps)
 
 
+STALL_UPDATES, STALL_S = 300, 5.0
+END_S = 10.0  # the clean-up at the end may take this long; sim_run.stop() kills after 30 s
+
+
+class StallWatch:
+    """Tells when the physics has stopped for good while app.update() goes on: more than STALL_UPDATES updates in a row,
+    over more than STALL_S of wall time, without the sim time moving (a first update that compiles shaders for minutes
+    is one). A pause does not count, a stopped timeline does: ros_run never stops it, but PhysX does after "Synchronizing
+    GPU Narrowphase failed" (seen with 4 overlapping chairs, Isaac Sim 6.1)."""
+
+    def __init__(self) -> None:
+        self.t, self.n, self.since = None, 0, 0.0
+
+    def update(self, t: float, wall: float, paused: bool) -> bool:
+        """After each app.update(): t is the sim time [s], wall a wall clock [s]."""
+        if t != self.t or paused:
+            self.t, self.n, self.since = t, 0, wall
+            return False
+        self.n += 1
+        return self.n > STALL_UPDATES and wall - self.since > STALL_S
+
+
+class HangWatch:
+    """Calls leave() from a thread of its own when no beat() came for `seconds` (0: never): an app.update() that does not
+    return (seen with 8 overlapping chairs, Isaac Sim 6.1) keeps the main thread from doing anything, signal handlers
+    included. leave() has to end the process, and must not touch omni, USD or rclpy. After stop() it is not called any
+    more; if it is running, stop() waits, so only one of the two threads writes the result."""
+
+    def __init__(self, seconds: float, leave) -> None:
+        self.seconds, self.leave, self.on, self.lock = seconds, leave, seconds > 0, threading.Lock()
+
+    def start(self) -> None:
+        self.beat()
+        if self.on:
+            threading.Thread(target=self._run, daemon=True).start()
+
+    def beat(self) -> None:
+        self.last = time.monotonic()
+
+    def stop(self) -> None:
+        with self.lock:
+            self.on = False
+
+    def _run(self) -> None:
+        while True:
+            time.sleep(min(1.0, self.seconds / 4))
+            with self.lock:
+                if not self.on:
+                    return
+                if time.monotonic() - self.last > self.seconds:
+                    self.leave()
+                    return
+
+
 DOOR_HZ = 10.0
 
 
@@ -477,6 +534,8 @@ def main() -> None:
                     f'colliders with {OPTICS_ATTR} = "glass" or "mirror" (automatic glass doors have it)')
     ap.add_argument("--glass-seen-deg", type=float, default=0.0,
                     help="with --optics: glass is still seen within this angle [deg] of its normal (0 = never)")
+    ap.add_argument("--hang-seconds", type=float, default=300, help="exit with code 3 when one app.update() takes longer "
+                    "than this (0 = never); the first ones may compile shaders for minutes")
     args = ap.parse_args()
     args.usd = os.path.abspath(args.usd)  # Kit does not find the sublayer ../scene.usda of a relative path
 
@@ -500,21 +559,50 @@ def main() -> None:
     result: dict = {"usd": args.usd, "prim": args.prim, "start": None, "end": None, "frames": 0, "seconds": 0.0}
     cleanup: list = []
 
+    def write_result() -> bool:
+        try:
+            text = json.dumps(result, ensure_ascii=False, allow_nan=False)
+            print(text, flush=True)
+            if args.out:
+                with open(args.out, "w") as f:
+                    f.write(text + "\n")
+            return True
+        except Exception as e:  # the exit code matters more
+            print(f"ros_run: the result was not written: {e}", file=sys.stderr, flush=True)
+            return False
+
+    def leave(code: int, why: str) -> None:  # in HangWatch's thread, the main one being stuck: no cleanup
+        try:
+            print(f"ros_run: {why}", file=sys.stderr, flush=True)
+            write_result()
+        finally:
+            os._exit(code)
+
+    def hung() -> None:
+        result["error"] = f"app.update() did not return for {args.hang_seconds:g} s; see the log for a PhysX error"
+        leave(3, result["error"])
+
+    hang = HangWatch(args.hang_seconds, hung)
+
     def finish(code: int, error: str | None = None) -> None:
+        hang.stop()
         if error:
             result["error"] = error
+            print(f"ros_run: {error}", file=sys.stderr, flush=True)
+        # after a PhysX error the cleanup may block as well: leave all the same, with the code and the error known by now
+        end = HangWatch(END_S, lambda: leave(code, f"the clean-up did not return for {END_S:g} s"))
+        end.start()
         for fn in cleanup:
             try:
                 fn()
             except Exception as e:  # keep going: the JSON matters most
                 print(f"cleanup failed: {e}", file=sys.stderr, flush=True)
-        text = json.dumps(result, ensure_ascii=False, allow_nan=False)
-        print(text, flush=True)
-        if args.out:
-            with open(args.out, "w") as f:
-                f.write(text + "\n")
+        end.stop()
+        written = write_result()
+        if code or not written:
+            os._exit(code or 1)  # app.close() can hang and would hide the exit code
         app.close()
-        sys.exit(code)
+        sys.exit(0)
 
     from isaacsim.core.utils.extensions import enable_extension
 
@@ -576,9 +664,9 @@ def main() -> None:
     tracked = next((p for p in Usd.PrimRange(prim) if p.HasAPI(UsdPhysics.ArticulationRootAPI)), prim)
     result["tracked"] = str(tracked.GetPath())
 
-    def position() -> list[float]:
+    def position() -> list[float | None]:  # None: not finite (a robot that blew up), which JSON does not have
         m = UsdGeom.XformCache(Usd.TimeCode.Default()).GetLocalToWorldTransform(tracked)
-        return [round(v, 4) for v in m.ExtractTranslation()]
+        return [round(v, 4) if math.isfinite(v) else None for v in m.ExtractTranslation()]
 
     # Deactivate the asset's own ROS graphs and RTX LiDAR, below the robot only (the doors' graphs stay).
     off = [p for p in Usd.PrimRange(prim) if p.GetTypeName() in ("OmniGraph", "OmniLidar")]
@@ -687,8 +775,11 @@ def main() -> None:
     optics = optical(stage) if args.optics else {}
     if args.optics:
         print(f"ros_run: --optics: {optics or 'no glass or mirror in the scene'}", file=sys.stderr, flush=True)
-    omni.timeline.get_timeline_interface().play()
+    timeline = omni.timeline.get_timeline_interface()
+    hang.start()  # the physics steps from here on
+    timeline.play()
     app.update()
+    hang.beat()
 
     from isaacsim.core.experimental.prims import Articulation
     from isaacsim.core.simulation_manager import SimulationEvent, SimulationManager
@@ -696,10 +787,17 @@ def main() -> None:
     from pxr import PhysicsSchemaTools, UsdUtils
 
     drive, lidar, topics = robot["drive"], robot["lidar"], robot["topics"]
-    art = Articulation(str(tracked.GetPath()))
-    dof = list(art.dof_names)
+    try:
+        art = Articulation(str(tracked.GetPath()))
+        dof, why = list(art.dof_names), None
+    except Exception as e:
+        dof, why = [], f"cannot read the robot's joints: {e}"
     if drive["left_joint"] not in dof or drive["right_joint"] not in dof:
-        finish(1, f"joints {drive['left_joint']} / {drive['right_joint']} not in {dof}")
+        why = why or f"joints {drive['left_joint']} / {drive['right_joint']} not in {dof}"
+        app.update()  # the timeline may show a stop one update late
+        if timeline.is_stopped():
+            finish(3, f"the physics stopped in the first update (timeline stopped); see the log for a PhysX error. {why}")
+        finish(1, why)
     iL, iR = dof.index(drive["left_joint"]), dof.index(drive["right_joint"])
     radius, sep = float(drive["wheel_radius"]), float(drive["wheel_separation"])
     physx, stage_id = get_physx_simulation_interface(), UsdUtils.StageCache.Get().GetId(stage).ToLongInt()
@@ -961,6 +1059,7 @@ def main() -> None:
     cleanup.insert(0, lambda: [SimulationManager.deregister_callback(c) for c in cbs])
 
     times: deque[float] = deque(maxlen=RENDER_LAG + 1)  # sim time after each update
+    watch, dead, state = StallWatch(), False, "playing"
     t0 = time.time()
     while not stop and (args.seconds <= 0 or time.time() - t0 < args.seconds):
         if not stop:
@@ -973,7 +1072,13 @@ def main() -> None:
         if lifts and not stop:
             update_lifts()
         app.update()
+        hang.beat()
         result["frames"] += 1
+        was, state = state, "playing" if timeline.is_playing() else "stopped" if timeline.is_stopped() else "paused"
+        if state != was:  # not by ros_run: say so, as /clock and the other topics are silent unless it plays
+            print(f"ros_run: the timeline is {state} at sim time {st['t']:.2f} s", file=sys.stderr, flush=True)
+        if dead := watch.update(st["t"], time.monotonic(), state == "paused"):
+            break
         if (doors or lifts) and not stop and due(st["t"], st["door_t"], DOOR_HZ):
             st["door_t"] = st["t"]
             for d in doors:
@@ -992,7 +1097,7 @@ def main() -> None:
             time.sleep(ahead)
     wall = time.time() - t0
     result["seconds"] = round(wall, 2)
-    result["end"] = position()
+    cleanup.insert(0, lambda: result.update(end=position()))  # with the time limit of the cleanup
     result["stopped_by_signal"] = stop
     result["sim"] = round(st["t"], 2)
     result["rtf"] = round(st["t"] / max(wall, 1e-6), 3)
@@ -1002,6 +1107,8 @@ def main() -> None:
     if cam:
         result["ncam"] = st["ncam"]
         result["cam_ms"] = round(st["cam_s"] * 1e3 / max(st["ncam"], 1), 2)
+    if dead and not stop:
+        finish(3, f"the physics stopped at sim time {st['t']:.2f} s (timeline {state}); see the log for a PhysX error")
     finish(0)
 
 

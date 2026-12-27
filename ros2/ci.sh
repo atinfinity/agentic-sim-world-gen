@@ -128,8 +128,8 @@ try:
     env = dict(l.split("=", 1) for l in open(f"{stub}/env").read().splitlines() if "=" in l)
 except OSError as e:
     sys.exit(f"stub isaac_python was not started by bringup.launch.py: {e}")
-assert len(argv) == 4 and argv[0].endswith("/isaac/ros_run.py"), argv
-assert argv[1:] == [f"{stub}/scene/ros/robot.usda", "--seconds", "7"], argv
+assert len(argv) == 6 and argv[0].endswith("/isaac/ros_run.py"), argv
+assert argv[1:] == [f"{stub}/scene/ros/robot.usda", "--seconds", "7", "--hang-seconds", "300"], argv
 for k in ("ROS_DISTRO", "AMENT_PREFIX_PATH", "PYTHONPATH"):
     assert k not in env, f"{k} leaked into the Isaac environment"
 assert env["FASTDDS_BUILTIN_TRANSPORTS"] == "UDPv4", env.get("FASTDDS_BUILTIN_TRANSPORTS")
@@ -220,7 +220,7 @@ cp -a "$src/ros2/test_fixtures/world_fixture" "$scene2/ros2_pkg/world_fixture"
 touch "$scene2/ros/robot.usda"
 echo '{"format_version": 1, "model": "m", "topics": {"clock": "/clock", "cmd_vel": "/cmd_vel", "camera_image": "/camera/image_raw"}}' \
   >"$scene2/ros/robot.json"
-ros2 topic pub -r 5 /clock rosgraph_msgs/msg/Clock '{}' >/tmp/clock_pub.log 2>&1 &
+ros2 topic pub -r 5 /clock rosgraph_msgs/msg/Clock '{clock: now}' >/tmp/clock_pub.log 2>&1 &
 pub_pid=$!
 ros2 topic pub -r 5 /camera/image_raw sensor_msgs/msg/Image '{encoding: rgb8}' >/tmp/image_pub.log 2>&1 &
 img_pid=$!
@@ -250,13 +250,14 @@ for _ in range(20):
         break
     time.sleep(0.5)
 argv = open(f"{stub}/argv").read().split("\n")[:-1]
-assert argv[1:] == [f"{scene}/ros/robot.usda", "--seconds", "600"], argv
+assert argv[1:] == [f"{scene}/ros/robot.usda", "--seconds", "600", "--hang-seconds", "300"], argv
 running = call("bringup_status")
 assert running["state"] == "running" and running["log_tail"] is not None, running
 topics = call("check_topics", scene=scene, timeout_s=15)
 assert topics["ok"], topics
 assert [t["name"] for t in topics["topics"]] == ["clock", "camera_image"], topics
 assert all(t["received"] for t in topics["topics"]), topics
+assert topics["problems"] == [], topics
 assert topics["topics"][1]["type"] == "sensor_msgs/msg/Image", topics
 stopped = call("bringup_stop")
 assert stopped["ok"] and stopped["state"] == "stopped", stopped

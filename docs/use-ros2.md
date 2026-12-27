@@ -113,11 +113,21 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `optics` | `false` | `true`で、`/scan`がガラスを通り抜け、鏡で反射する。`sim:=true`のときだけ効く(下の「ガラスと鏡を LiDAR が見誤る場合を試す」) |
 | `glass_seen_deg` | `0` | `optics:=true`のとき、法線からこの角度 [°] 以内で当たる光線にはガラスが見える |
 | `seconds` | `0` | Isaac Sim を動かす秒数(0 は止めるまで)。Isaac Sim が終わると(時間切れでも、落ちても)launch ごと終わる |
+| `hang_seconds` | `300` | Isaac Sim の 1 回の更新がこの秒数を超えたら終わる(0 で見ない)。[物理が止まったとき](#物理が止まったとき)を参照 |
 
 `sim:=true`では、Isaac Sim を環境を作り直して起動する。`ROS_DISTRO`・`AMENT_PREFIX_PATH`・`PYTHONPATH`は渡さず、`LD_LIBRARY_PATH`は同梱の Jazzy のライブラリ、`RMW_IMPLEMENTATION=rmw_fastrtps_cpp`、`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`にする。`ROS_DOMAIN_ID`は引き継ぐ。
 ROS 2 側にも`FASTDDS_BUILTIN_TRANSPORTS=UDPv4`を付け、`ROS_DOMAIN_ID`はネットワーク上のほかの ROS 2 と重ならない番号にする。
 
 初回はシェーダーのコンパイルがあり、トピックが出るまで数分かかる。
+
+### 物理が止まったとき
+
+PhysX はエラーのあとに止まることがあり、Isaac Sim 自体は動き続けるので、そのままではトピックがずっと黙る。`ros_run.py`はこれに気付いて終了コード 3 で終わり、launch も終わる。理由は画面と結果の JSON の`error`に、PhysX のエラーはその前のログに出る。終わるのは次のどちらか。
+
+- 更新は続くのに、sim 時間が 300 回を超える更新かつ 5 秒を超えて進まない。タイムラインの一時停止は数えず、停止は数える。最初の更新でもう止まっていたら、すぐに終わる。
+- 1 回の更新が`hang_seconds`を超えて戻らない。最初の更新はシェーダーのコンパイルで数分かかることがあるので、短くしすぎない。再生を始める前のステージの読み込みは見ていない。
+
+前者は椅子 4 脚、後者は 8 脚を重ねて置いたときに起きた。重なっている物は離す。
 
 ### シミュレーター無しで Nav2 を動かす
 
@@ -506,7 +516,7 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 |---|---|
 | `list_scenes`、`check_scene`、`nav_inputs` | シーンを探し、ファイルと format_version を確かめ、場所・ロボット・地図を返す |
 | `bringup_start`、`bringup_status`、`bringup_stop` | パッケージの`bringup.launch.py`を裏で起動する / 状態を見る / 止める。同時に 1 つだけ。`sim=true`では`isaac_python`が必須で、`scene.usda`がシーンより古いと`bringup_start`が warning を返す。動いているシーンをもう一度起動すると(`isaac_python`が無くても)`already_running`を返す。`bringup_stop`と、`bringup_stop`なしで終わった launch のあとの`bringup_start`は、その launch の残り(Isaac Sim・Nav2・rviz2)も止める |
-| `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`(カメラがあればそのトピックも)に publisher がいて、メッセージが届いたか |
+| `check_topics` | `/clock`・`/tf`・`/scan`・`/odom`(カメラがあればそのトピックも)に publisher がいて、メッセージが届いたか。中身のおかしい所も返す([トピックがおかしいとき](#トピックがおかしいとき)) |
 | `nav2_eval` | 動いている Nav2 にシーンの場所を順に目的地として渡し、`<scene>/nav2_eval/eval.json`に書く |
 
 ふつうは`bringup_start`(`sim=true`、`nav2=true`)→ ok になるまで`check_topics` → `nav2_eval`の順に呼ぶ。
@@ -519,5 +529,26 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 - `record=true`: 評価の間のトピック(`/clock`・`/tf`・`/tf_static`・`/odom`・`/cmd_vel`・`/plan`・`/amcl_pose`・`/speed_limit`・`/map`と scan)を、rosbag2(MCAP)で`<scene>/nav2_eval/bag/`に記録する(前の記録は置き換える)。カメラは記録しない。`ros2 bag play <scene>/nav2_eval/bag`で再生する。
 
 `reset_start`は Isaac Sim で動かしているときに使える(`ros_run.py`が`/reset_pose`を受ける。`loopback:=true`では使えない)。この機能より前に作ったパッケージは、`ros2-pkg`を実行し直す。
+
+### トピックがおかしいとき
+
+`check_topics`は受け取った中身も調べ、おかしい所を`problems`に原因から順に返す。それぞれに`code`・`what`(何が起きているか)・`next`(どうするか)が付く。シミュレーターが止まったので`/scan`も黙っている、のように原因から決まることは並べない。問題が無ければ約 1.5 秒で返る。あれば`timeout_s`(5 秒)まで待って、消えなかったものを返す。`/clock`が黙ったばかりのときは、さらに最大 2 秒待つ。
+
+| `code` | 意味 |
+|---|---|
+| `not_running` | シミュレーターが動いていない。または`ROS_DOMAIN_ID`が違う |
+| `sim_stopped` | sim 時間が進まないか、調べている間に`/clock`が止まった(起動中、一時停止、物理が止まった) |
+| `two_simulations` | `/clock`の publisher が 2 つ以上ある(同じ`ROS_DOMAIN_ID`でシミュレーターが 2 つ動いている) |
+| `no_data` | `/clock`の publisher はあるがデータが届かない(起動中、物理が止まった、DDS の設定) |
+| `<名前>_missing` | そのトピックだけ publisher が無いか、sim 時間が進んでも届かない |
+| `<名前>_type` | そのトピックに別の型のメッセージが流れている(ほかのノードが同じ名前を使っている) |
+| `tf_broken`、`tf_stale`、`tf_nan` | tf のリンクが無い・古い(または`/clock`より先の時刻。`use_sim_time`の無いノード)・数でない。map → odom は AMCL・slam_toolbox・`map_to_odom`のどれかが動いているときだけ見て、いなければ`notes`に書く |
+| `scan_stale`、`scan_blocked`、`scan_empty` | `/scan`が古いか`/clock`より先・半分より多くが`range_min`・地図では近くに物があるのに全部 inf |
+| `scan_map_mismatch` | `/scan`の当たりの半分より多く(かつ全部の光線の 25% 超)が、`nav/map.yaml`で何も無い所にある(壁が地図と違う場所にある、ロボットが壁の中にいる) |
+
+- `robot`は地図の中の実際の位置で、出発点と`/odom`から求める(AMCL や SLAM の推定ではない)。その場所の地図の値(`map`)、地図で説明できない当たりの割合(`scan_off_map`)、当たった光線の割合(`scan_hit`)が入る。
+- 地図にある物を光線が通り抜けるのは問題にしない(机の下、開いたドア)。当たりが増えるのも、半分までは問題にしない(閉じたドア、人、鏡)。`optics:=true`では、ガラス越しの建物で`scan_map_mismatch`が出ることがある。
+- そのため、0.5 m くらいまでのずれや 20° くらいまでの向きのずれは見逃すことがある。正方形に近い部屋では 90° 回っていても見逃す。`scan_off_map`が 0.2 を超えたら疑う(`scan_hit`が小さいときを除く)。しきい値は小さな部屋の地図 1 枚で決めた。
+- 調べなかったことと理由は`notes`に入る(建物で`nav/map.yaml`が無い、当たりが 20 本より少ない、など)。
 
 サーバーとテストの詳しいことは [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md)(英語)。
