@@ -53,6 +53,11 @@ def regenerate() -> None:
         ros2_pkg.write(render(world), world / "ros2_pkg" / world.name)
 
 
+def test_colcon_of_ros2_skips_the_samples():
+    # the docs build with --base-paths ros2 <scene>/ros2_pkg: a scene named like a sample would be a duplicate package
+    assert (EXAMPLE.parent / "COLCON_IGNORE").is_file()
+
+
 def test_pose_in_radians(tmp_path):
     f = tmp_path / "places.json"
     f.write_text(json.dumps({"places": [{"name": "dock_a", "id": "dock:a", "x": 1.5, "y": -2.0, "yaw_deg": 90.0}]}))
