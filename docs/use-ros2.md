@@ -23,7 +23,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 
 - `nav-map`のロボットの半径は、シーンの用途に`robot_radius`があればそれ、無ければ 0.3 m(`--radius`で指定できる)。
 - `add-robot`はロボットを`scene.usda`の上の別レイヤーに書く(シーン本体は変えない)。置く場所は`nav/places.json`の最初の出発点。`--place NAME`か`--pose=x,y,yaw_deg`で変えられる。もう一度実行すると上書きする。
-- 置く前に位置を調べる。ロボットが壁・物・段差の縁・閉じた自動ドアに重なる位置や部屋の外は、何も書かずに断り、じゃまになっているものの id と、置ける場所の名前(`nav/places.json`から最大 5 個)を返す。大きいロボットは、入口のドアのすぐ内側にある最初の出発点では断られることが多い(同梱の例 22 個のうち、`nav-map --radius 0.66`で Nova Carter は 12 個)。そのときは返された名前を`--place`に渡す。物は箱として見るので、テーブルの下も断る。`--force`を付けると warning を出して置く(物理で押し出されることがある)。ロボットはその場所の床の高さに立つ(段差の上や歩道の上、`collider`が`box`のラグの上も)。
+- 置く前に位置を調べる。ロボットが壁・物・段差の縁・閉じた自動ドアに重なる位置や部屋の外は、何も書かずに断り、じゃまになっているものの id と、置ける場所の名前(`nav/places.json`から最大 5 個)を返す。大きいロボットは、入口のドアのすぐ内側にある最初の出発点では断られることが多い(同梱の例 22 個のうち、`nav-map --radius 0.66`で Nova Carter は 12 個)。そのときは返された名前を`--place`に渡す。物は箱として見るので、テーブルの下も断る。`--force`を付けると warning を出して置く(物理で押し出されることがある)。ロボットはその場所の床の高さに立つ(段差の上や歩道の上、敷居の上、`collider`が`box`のラグの上も)。
 - `--camera`で RGB-D カメラを足す(トピックは[下](#トピック))。
 - `--model nova_carter`で、TurtleBot3 Burger の代わりに Isaac Sim の Nova Carter を置く。地図は`nav-map --radius 0.66`で作る(そうでないと`add-robot`が warning を出す)。トピックは出るが、**Nav2 は調整も確認もしていない**。今のところ、旋回は指令より遅く、止まっている間も少しずつ動く。
 - `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。

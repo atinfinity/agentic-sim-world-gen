@@ -31,7 +31,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
   boxes, so the space under a table is refused too. The answer also names up to 5 places of `nav/places.json` where the
   robot fits: a large robot is often refused at the first start place, just inside the entrance (Nova Carter in 12 of the
   22 bundled examples, with `nav-map --radius 0.66`). Pass one of the names to `--place`. `--force` puts the robot there anyway, with a warning (physics may push it out).
-  The robot stands on the floor of that place (a raised floor, a sidewalk or a rug with
+  The robot stands on the floor of that place (a raised floor, a sidewalk, a doorway's sill or a rug with
   `collider` = `box` included).
 - `--camera` adds an RGB-D camera (topics [below](#topics)).
 - `--model nova_carter` puts Isaac Sim's Nova Carter there instead of the TurtleBot3 Burger. Make the map for it with

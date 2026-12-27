@@ -227,3 +227,21 @@ def test_refresh_from_an_older_nav_json(tmp_path):
     assert nav["robot"]["radius"] == 0.25 and nav["robot"]["height"] == 0.8  # still in the robot entry
     assert nav["resolution"] == 0.05 and nav["from"] == "doors"  # the defaults: not the cell size, no start
     assert _probe(d)["sweep"]["segments"]
+
+
+def test_the_sweep_sees_a_raised_strip_between_the_ends():
+    from agentic_sim_world_gen.purpose_check import _sweeps
+
+    goals = {"goals": [{"id": "g", "path": [[0.0, 0.0], [2.0, 0.0], [2.0, 1.0]]}]}
+    assert [s["floor"] for s in _sweeps(goals, lambda p: 0.1 if 0.9 < p[0] < 1.1 else 0.0)] == [0.1, 0.0]
+    assert [s["floor"] for s in _sweeps(goals, lambda p: 0.3 if p[1] > 0.99 else 0.0)] == [0.0, 0.3]
+
+
+def test_the_sweeps_look_at_the_floor_of_a_doorway(tmp_path, monkeypatch):
+    from agentic_sim_world_gen import nav
+
+    d = make(tmp_path, SHELF, openings=DOOR)
+    service.set_purpose(d, "amr", robot_radius=0.25)
+    monkeypatch.setattr(nav, "drive_floor", lambda geom, *a: lambda p: 0.7)
+    service.isaac._purpose_probe(d)
+    assert {s["floor"] for s in _probe(d)["sweep"]["segments"]} == {0.7}

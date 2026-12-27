@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
-from pxr import Usd, UsdGeom, UsdPhysics
+from pxr import Sdf, Usd, UsdGeom, UsdPhysics
 
 from agentic_sim_world_gen import cli, service
 
@@ -458,6 +458,23 @@ def test_frame_prims_names_the_prim_of_a_renamed_link(tmp_path, given):
     for bad in ("nope", "/diffbot/base_link_0", "../x", "a b"):
         assert _inspect_urdf_usd(usd, {**row, "frame_prims": {"base_link": bad}})["error"] == \
             f"frame_prims.base_link {bad!r} is not a prim of the converted USD"
+
+
+def test_frame_prims_reads_the_links_of_the_usd_not_each_other(tmp_path):
+    from agentic_sim_world_gen.service.robot import _inspect_urdf_usd
+
+    usd = tmp_path / _make_usd(tmp_path, "diffbot")
+    row = {"drive": {"left_joint": "left_wheel_joint", "right_joint": "right_wheel_joint"},
+           "frames": {"base_link": "base_link", "base_scan": "base_scan"}}
+    layer = Sdf.Layer.FindOrOpen(str(usd))
+    Sdf.CreatePrimInLayer(layer, "/diffbot/geo").specifier = Sdf.SpecifierDef
+    for name in ("base_link", "base_scan"):  # below another prim: found by name only
+        Sdf.CopySpec(layer, f"/diffbot/{name}", layer, f"/diffbot/geo/{name}")
+        del layer.GetPrimAtPath("/diffbot").nameChildren[name]
+    layer.Export(str(usd.with_name("nested.usda")))
+    got = _inspect_urdf_usd(usd.with_name("nested.usda"),
+                            {**row, "frame_prims": {"base_link": "base_scan", "base_scan": "base_link"}})
+    assert got["frame_prims"] == {"base_link": "geo/base_scan", "base_scan": "geo/base_link"}
 
 
 def test_frame_prims_of_an_unknown_frame_is_refused(env):

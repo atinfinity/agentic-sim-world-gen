@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from agentic_sim_world_gen import isaac_worker
+from agentic_sim_world_gen import isaac_worker, service
 
 FAKE = textwrap.dedent('''
     import argparse, json, os, sys, time
@@ -115,7 +115,9 @@ def test_kill_ends_a_busy_worker(worker):
         assert time.monotonic() < end
         time.sleep(0.02)
     proc = isaac_worker._worker["proc"]
-    isaac_worker.kill()
+    t0 = time.monotonic()
+    service.isaac.stop_running()  # what the signal handler calls
+    assert time.monotonic() - t0 < 5  # it does not wait for the job
     assert proc.wait(5) == -9
 
 

@@ -98,7 +98,7 @@ def check_place(scene: ResolvedScene, model_radius: float, x: float, y: float,
     p = (float(x), float(y))
     robot = _robot(model_radius, model_height)
     g = grid if grid is not None else place_grid(scene, model_radius, model_height)
-    ground = geom.ground_z(p)
+    ground = nav.standing_z(geom, p)
     z = max(ground, _solid_rug_top(scene, p, model_radius, ground + robot.height)) + CLEARANCE
     blocked: list[str] = []
     c = g.cell(p)

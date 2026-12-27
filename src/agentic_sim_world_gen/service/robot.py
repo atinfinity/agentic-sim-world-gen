@@ -97,12 +97,13 @@ def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
     if not roots:
         bad.append("the converted USD has no ArticulationRoot")
     frame_prims: dict[str, str] = {}
+    links = dict(prims)
     for name, given in (row.get("frame_prims") or {}).items():  # the link's prim has another name: a path or a name
         prim = stage.GetPrimAtPath(base.AppendPath(given)) if Sdf.Path.IsValidPathString(given) and given[0] not in "/." else None
         if prim:
             prims[name] = str(prim.GetPath())
-        elif given in prims:
-            prims[name] = prims[given]
+        elif given in links:
+            prims[name] = links[given]
         else:
             prims.pop(name, None)
             bad.append(f"frame_prims.{name} {given!r} is not a prim of the converted USD")
