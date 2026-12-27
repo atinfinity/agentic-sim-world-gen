@@ -216,6 +216,22 @@ def cmd_nav_map(a: argparse.Namespace) -> int:
     return 0 if r["ok"] else 1
 
 
+def cmd_slam_eval(a: argparse.Namespace) -> int:
+    r = service.slam_eval(a.scene, a.map, scan_height=a.scan_height, resolution=a.resolution, tolerance=a.tolerance,
+                          isaac=a.isaac, align=not a.no_align, initial_pose=a.initial_pose)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+    else:
+        print(r.get("summary") or r.get("error"))
+        for w in r.get("warnings", []):
+            print("!", w)
+        for k, v in (r.get("files") or {}).items():
+            print(f"  {k}: {v}")
+        if r.get("error") and r.get("summary"):
+            print("error:", r["error"], file=sys.stderr)
+    return 0 if r["ok"] else 1
+
+
 def _pose_arg(text: str) -> tuple[float, float, float]:
     try:
         x, y, yaw = (float(v) for v in text.split(","))
@@ -561,6 +577,19 @@ def build_parser() -> argparse.ArgumentParser:
     nm.add_argument("--isaac", action="store_true", help="also map the colliders in Isaac Sim")
     nm.add_argument("--json", action="store_true", help="print the whole result")
     nm.set_defaults(fn=cmd_nav_map)
+
+    se = sub.add_parser("slam-eval", help="score a SLAM map (map_server yaml) against the scene's true map at the LiDAR's height")
+    se.add_argument("scene", help="scene directory")
+    se.add_argument("--map", help="the SLAM map's yaml, as map_saver_cli writes it (default: only write the true map, nav/slam_truth.*)")
+    se.add_argument("--scan-height", type=float, help="height of the LiDAR above the floor [m] (default: from ros/robot.json)")
+    se.add_argument("--resolution", type=float, default=0.05, help="cell size of the true map [m]")
+    se.add_argument("--tolerance", type=float, help="a wall this close to the true one is right [m] (default: 0.1, or two cells)")
+    se.add_argument("--isaac", action="store_true", help="true map from the colliders in Isaac Sim (what the simulated /scan hits) instead of the bounding boxes")
+    se.add_argument("--no-align", action="store_true", help="compare the maps as they are, without searching for a small shift and turn")
+    se.add_argument("--initial-pose", type=_pose_arg, metavar="X,Y,YAW_DEG",
+                    help="where the SLAM map's frame is in the scene (default: the scene's frame or the robot's start, whichever fits)")
+    se.add_argument("--json", action="store_true", help="print the whole result")
+    se.set_defaults(fn=cmd_slam_eval)
 
     ar = sub.add_parser("add-robot", help="a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)")
     ar.add_argument("scene", help="scene directory")

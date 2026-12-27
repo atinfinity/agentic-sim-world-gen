@@ -95,8 +95,6 @@ def test_isaac_needs_usd(tmp_path):
     r = service.nav_map(d, isaac=True)
     assert not r["ok"] and "compose_scene" in r["error"] and (d / "nav" / "map.pgm").exists()
     assert "warnings" not in r
-    d = make(tmp_path / "raised", [], openings=DOOR, levels=[{"id": "back", "rect": [0, 3, 4, 4], "height": 0.3}])
-    assert "up to 0.3 m" in service.nav_map(d, isaac=True)["warnings"][-1]
     assert "warnings" not in service.nav_map(d)
 
 
@@ -136,3 +134,33 @@ def test_outdoor_curbs(tmp_path):
     assert r["ok"] and r["reachable"] < 0.9  # the curb (0.15 m) splits the sidewalk from the road
     hi = service.nav_map(d, step=0.2)
     assert hi["reachable"] > 0.97
+
+
+def test_map_yaml_keeps_unknown(tmp_path):
+    """map_server: free when (255 - v) / 255 < free_thresh. 205 (outside the rooms) must not become free."""
+    import yaml
+
+    d = make(tmp_path, [])
+    nav.write_yaml(nav.build(service.load(d))[0], tmp_path / "map.yaml", "map.pgm")
+    m = yaml.safe_load((tmp_path / "map.yaml").read_text())
+    p = (255 - nav.UNKNOWN) / 255
+    assert m["free_thresh"] <= p <= m["occupied_thresh"]
+
+
+def test_collider_map_asks_for_the_grids_own_cells(tmp_path, monkeypatch):
+    """The Occupancy Map extension put the cells up to 2 off: Isaac Sim now answers for exactly these."""
+    from agentic_sim_world_gen.service import isaac
+
+    jobs = []
+
+    def run(script, args, timeout_s):
+        jobs.append(json.loads(open(args[2]).read()))
+        open(args[4], "w").write(json.dumps({**jobs[-1], "occupied": [0]}))
+        return type("P", (), {"returncode": 0})(), {}
+
+    monkeypatch.setattr(isaac, "_run_isaac", run)
+    g = nav.Grid(-0.17, -0.163, 0.05, 4, 3, [[nav.FREE] * 4 for _ in range(3)])
+    raw, err = isaac._collider_map(tmp_path / "scene.usda", g, (0.16, 0.2), tmp_path, "x", 9)
+    assert not err and jobs == [{"min": [-0.17, -0.163], "res": 0.05, "dims": [4, 3], "band": [0.16, 0.2],
+                                "exact": False}]
+    assert nav.with_occupancy(g, raw).cells[0] == [nav.OCCUPIED, nav.FREE, nav.FREE, nav.FREE]

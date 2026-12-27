@@ -307,6 +307,8 @@ def urdf_spec(urdf_path: str | Path, user_spec: dict[str, Any] | None = None) ->
             lidar["rays"] = int(lidar["rays"])
         else:
             missing.append(f"lidar.rays (must be a whole number, got {lidar['rays']!r})")
+    if "z" in lidar and not (_num(lidar["z"]) and lidar["z"] > 0):  # optional: read from the converted URDF
+        missing.append(f"lidar.z (must be a positive number, got {lidar['z']!r})")
     if all(_num(lidar.get(k)) for k in ("range_min", "range_max")) and lidar["range_min"] >= lidar["range_max"]:
         missing.append("lidar.range_min (must be less than lidar.range_max)")
     lidar.setdefault("intensity", DEFAULT_INTENSITY)

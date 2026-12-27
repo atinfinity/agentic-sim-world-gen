@@ -118,6 +118,51 @@ def test_the_floor_height_is_ground_z(tmp_path):
     assert [fast(g.center(i, j)) for j in range(g.ny) for i in range(g.nx)] == want
 
 
+def test_the_collider_map_starts_at_the_floor_of_each_cell(tmp_path):
+    s = service.load(make(tmp_path, [SHELF], width=6.0, depth=8.0, openings=DOOR,
+                          levels=LEVEL))
+    g = nav.build(s)[0]
+    z = nav.ground(g, s.spec.room)
+    at = lambda x, y: z[g.cell((x, y))[1] * g.nx + g.cell((x, y))[0]]
+    assert len(z) == g.nx * g.ny and at(3.0, 2.0) == 0 and at(3.0, 6.5) == pytest.approx(0.3)
+    # both sides of the edge are free in the collider map: the edge itself has to stay
+    raw = {"min": [g.x0, g.y0], "res": g.res, "dims": [g.nx, g.ny], "occupied": []}
+    out = nav.with_occupancy(g, raw)
+    i, j = g.cell((1.0, 5.0))
+    assert nav.OCCUPIED in (out.cells[j][i], out.cells[j - 1][i]) and out.cells[j + 5][i] == nav.FREE
+    assert nav.reach(out, s, nav.Robot(radius=0.105, height=0.192), (3.0, 1.0))["reachable"] < 0.7
+    flat = service.load(make(tmp_path / "flat", [SHELF], width=6.0, depth=8.0, openings=DOOR))
+    assert nav.ground(nav.build(flat)[0], flat.spec.room) is None
+
+
+def test_nav_map_gives_isaac_the_floor(tmp_path, monkeypatch):
+    d = make(tmp_path, [SHELF], width=6.0, depth=8.0, openings=DOOR, levels=LEVEL)
+    (d / "scene.usda").write_text("#usda 1.0\n")
+    got = []
+
+    def colliders(usd, g, band, out, stem, timeout_s, ground):
+        got.append((g, ground))
+        return {"min": [g.x0, g.y0], "res": g.res, "dims": [g.nx, g.ny], "occupied": []}, {}
+
+    monkeypatch.setattr(service.isaac, "_collider_map", colliders)
+    assert service.nav_map(d, isaac=True)["ok"]
+    (g, floor), = got
+    i, j = g.cell((3.0, 6.5))
+    assert floor[j * g.nx + i] == LEVEL[0]["height"] and floor[g.nx * 5 + i] == 0
+
+
+def test_the_floor_of_every_cell_is_ground_z(tmp_path):
+    service.create_scene({"name": "g", "room": {"width": 8, "depth": 6, "height": 3, "outdoor": True, "areas": [
+        {"id": "a", "kind": "sidewalk", "polygon": [[1, 1], [5, 2], [4, 5], [1, 4]], "height": 0.3},
+        {"id": "b", "kind": "sidewalk", "rect": [3, 0, 8, 3], "height": 0.15}]}, "objects": []}, tmp_path / "g")
+    s = service.load(tmp_path / "g")
+    g, _ = nav.build(s, resolution=0.1)
+    geom, fast = RoomGeometry(s.spec.room), nav._ground_z(RoomGeometry(s.spec.room))
+    want = [geom.ground_z(g.center(i, j)) for j in range(g.ny) for i in range(g.nx)]
+    assert set(want) == {0.0, 0.15, 0.3} and nav.ground(g, s.spec.room) == want
+    assert [fast(g.center(i, j)) for j in range(g.ny) for i in range(g.nx)] == want
+
+
 def test_water_stays_in_an_isaac_map(tmp_path):
     service.create_scene({"name": "w", "room": {"width": 10, "depth": 8, "height": 3, "outdoor": True, "areas": [
         {"id": "pond", "kind": "water", "rect": [4, 2, 6, 4]}]}, "objects": []}, tmp_path / "w")

@@ -375,7 +375,7 @@ When `status` / `get_scene` carries one of these (the user acted on the preview 
      open, that the narrow part is the end of the aisle or a gap between fixtures. Chairs and vehicles do not
      count as obstacles for aisles (they move).
    - **Robot navigation**: for a mobile robot, call `nav_map` once the layout is issue-free and report the
-     reachable share ([data.md](data.md) "Robot navigation").
+     reachable share ([data.md](data.md) "Robot navigation"). A map made by SLAM in the scene: `slam_eval` scores it.
    - **Taste**: once the assets are chosen (3+ objects), call `check_taste` once; how to read and report
      it (never swap on your own): [look.md](look.md) "Taste".
    - **Layout options**: when the arrangement is a real choice the user has not made (gondolas lengthwise

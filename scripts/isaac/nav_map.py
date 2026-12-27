@@ -1,15 +1,19 @@
-"""Occupancy of a scene from Isaac Sim's Occupancy Map extension (isaacsim.asset.gen.omap): rays against the
-colliders in the height band of a robot. The navigation map itself (inside / outside of the room, the robot's
-reach, map.pgm / map.yaml) is made by agentic_sim_world_gen.nav from this.
+"""Occupancy of a scene from its colliders in Isaac Sim: the cells of a grid that a collider is in, in the height
+band of a robot (or of its LiDAR). The navigation map itself (inside / outside of the room, the robot's reach,
+map.pgm / map.yaml) is made by agentic_sim_world_gen.nav from this.
 
     $ISAACSIM_PYTHON scripts/isaac/nav_map.py out/study/scene.usda --job out/study/nav/isaac_job.json \
         --out out/study/nav/isaac_raw.json
 
-job: {"origin": [x, y, z] (a free spot), "res": cell [m], "min": [dx, dy, dz], "max": [dx, dy, dz]} (bounds relative to
-     the origin, as the extension takes them)
-out: {"min": [x, y, z] (world), "max": [...], "res", "dims": [w, h, d], "occupied": [y * w + x, ...], "free": count}
+job: {"min": [x, y] (the corner of the first cell), "res": cell [m], "dims": [w, h], "band": [z0, z1] above the floor,
+      "exact": true to read SDF colliders as their triangles (what a LiDAR ray hits; the inside of a solid is then free)
+               instead of their convex hulls (solid, but over the hollows: a rack came out 11 cm longer)}
+out: {"min", "res", "dims", "band" (as in the job), "occupied": [y * w + x, ...], "free": count}
 
-The generator needs the physics running (it reads the PhysX scene), so the timeline plays a few frames first.
+Each cell is a PhysX overlap box. The Occupancy Map extension (isaacsim.asset.gen.omap), used before, rounds its bounds
+and its size its own way: its cells came out up to 2 cells off.
+
+The overlap boxes need the physics running (they read the PhysX scene), so the timeline plays a few frames first.
 """
 
 from __future__ import annotations
@@ -38,13 +42,6 @@ from isaacsim import SimulationApp
 
 app = SimulationApp({"headless": True})
 
-import omni.kit.app
-
-# before the stage: enabling an extension with a big stage open did not return
-omni.kit.app.get_app().get_extension_manager().set_extension_enabled_immediate("isaacsim.asset.gen.omap", True)
-app.update()
-log("omap enabled")
-
 import check_core  # scripts/isaac/check_core.py
 import omni.timeline
 import omni.usd
@@ -61,9 +58,9 @@ check_core.mute_extra_scenes(stage)  # assets that bring their own physics scene
 log("stage open")
 
 
-def make_static(stage) -> dict[str, int]:
-    """Every rigid body static and every SDF collider a convex hull (in the session layer; instances that hold one
-    are made editable). The map reads only where the colliders are: with the restaurant's ~600 dishes and food as
+def make_static(stage, sdf_as: str) -> dict[str, int]:
+    """Every rigid body static and every SDF collider `sdf_as` (in the session layer; instances that hold one are
+    made editable). The map reads only where the colliders are: with the restaurant's ~600 dishes and food as
     moving SDF bodies, the first physics frame did not finish in 20 minutes."""
     from pxr import Usd, UsdPhysics
 
@@ -97,17 +94,16 @@ def make_static(stage) -> dict[str, int]:
             if p.HasAPI(UsdPhysics.MeshCollisionAPI):
                 a = UsdPhysics.MeshCollisionAPI(p).GetApproximationAttr()
                 if a.Get() == "sdf":
-                    a.Set("convexHull")
+                    a.Set(sdf_as)
                     n["sdf"] += 1
     return n
 
 
-log(f"made static: {make_static(stage)}")
+log(f"made static: {make_static(stage, "none" if job.get("exact") else "convexHull")}")
 
+import carb
 import omni.physx
-from isaacsim.asset.gen.omap.bindings import _omap
 
-ctx = omni.usd.get_context()
 timeline = omni.timeline.get_timeline_interface()
 timeline.play()
 log("playing")
@@ -116,25 +112,16 @@ for i in range(args.frames):
     log(f"frame {i}")
 log(f"physics ran {args.frames} frames")
 
-gen = _omap.Generator(omni.physx.get_physx_interface(), ctx.get_stage_id())
-OCC, FREE, UNKNOWN = 4.0, 5.0, 6.0
-gen.update_settings(float(job["res"]), OCC, FREE, UNKNOWN)
-gen.set_transform(tuple(job["origin"]), tuple(job["min"]), tuple(job["max"]))
-gen.generate2d()
-log("generated")
-buf = gen.get_buffer()
-dims = list(gen.get_dimensions())
+EDGE = 1e-4  # [m] a wall that ends at a cell's edge is not in the next cell
+(x0, y0), res, (w, h), (z0, z1) = job["min"], float(job["res"]), job["dims"], job["band"]
+query = omni.physx.get_physx_scene_query_interface()
+ground = job.pop("ground", None) or [0.0] * (w * h)  # [m] the floor in each cell, where the band starts
+half = carb.Float3(res / 2 - EDGE, res / 2 - EDGE, max(EDGE, (z1 - z0) / 2 - EDGE))
+turn = carb.Float4(0.0, 0.0, 0.0, 1.0)
+occupied = [j * w + i for j in range(h) for i in range(w)
+            if query.overlap_box_any(half, carb.Float3(x0 + (i + 0.5) * res, y0 + (j + 0.5) * res, ground[j * w + i] + (z0 + z1) / 2), turn)]
+log("mapped")
 timeline.stop()
-out = {
-    "min": list(gen.get_min_bound()),
-    "max": list(gen.get_max_bound()),
-    "res": float(job["res"]),
-    "dims": dims,
-    # the generator's rows run from max x down to min x: flip them so x grows with the index like y does
-    "occupied": [(k // dims[0]) * dims[0] + dims[0] - 1 - k % dims[0] for k, v in enumerate(buf) if v == OCC],
-    "free": sum(1 for v in buf if v == FREE),
-    "cells": len(buf),
-}
-Path(args.out).write_text(json.dumps(out))
-print(f"occupancy map {dims} cells, {len(out['occupied'])} occupied, {out['free']} free")
+Path(args.out).write_text(json.dumps({**job, "occupied": occupied, "free": w * h - len(occupied)}))
+print(f"collider map {w} x {h} cells, {len(occupied)} occupied")
 app.close()

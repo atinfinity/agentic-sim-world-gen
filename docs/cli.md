@@ -223,6 +223,24 @@ agentic-sim-world-gen nav-map scene [--radius RADIUS] [--height HEIGHT] [--min-h
 - `--isaac` — also map the colliders in Isaac Sim
 - `--json` — print the whole result
 
+## agentic-sim-world-gen slam-eval
+
+score a SLAM map (map_server yaml) against the scene's true map at the LiDAR's height
+
+```
+agentic-sim-world-gen slam-eval scene [--map MAP] [--scan-height SCAN_HEIGHT] [--resolution RESOLUTION] [--tolerance TOLERANCE] [--isaac] [--no-align] [--initial-pose X,Y,YAW_DEG] [--json]
+```
+
+- `scene` — scene directory
+- `--map MAP` — the SLAM map's yaml, as map_saver_cli writes it (default: only write the true map, nav/slam_truth.*)
+- `--scan-height SCAN_HEIGHT` — height of the LiDAR above the floor [m] (default: from ros/robot.json)
+- `--resolution RESOLUTION` — cell size of the true map [m] (default: `0.05`)
+- `--tolerance TOLERANCE` — a wall this close to the true one is right [m] (default: 0.1, or two cells)
+- `--isaac` — true map from the colliders in Isaac Sim (what the simulated /scan hits) instead of the bounding boxes
+- `--no-align` — compare the maps as they are, without searching for a small shift and turn
+- `--initial-pose X,Y,YAW_DEG` — where the SLAM map's frame is in the scene (default: the scene's frame or the robot's start, whichever fits)
+- `--json` — print the whole result
+
 ## agentic-sim-world-gen add-robot
 
 a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)

@@ -4,6 +4,9 @@ sim:=true   start Isaac Sim (ros_run.py on <scene_dir>/ros/robot.usda) with a cl
             AMENT_PREFIX_PATH or PYTHONPATH, LD_LIBRARY_PATH = the bundled Jazzy libraries only
 sim:=false  Isaac runs elsewhere (a host with the same ROS_DOMAIN_ID, or by hand with ros_run.py)
 nav2:=true  Nav2 with AMCL on the map; nav2:=false a static map -> odom at the robot's start pose
+slam:=true  slam_toolbox makes the map (and map -> odom) instead of AMCL / the static transform. The map frame then has its
+            origin at the robot's start, not the scene's (so the scene's costmap filter masks are off); save the map with
+            Nav2's map_saver_cli; `agentic-sim-world-gen slam-eval` scores it
 rviz:=true  rviz2 with the bundled config
 loopback:=true  no simulator at all: nav2_loopback_sim moves the robot exactly as commanded and draws /scan from the map.
             No physics, no GPU and no localization error; Isaac Sim and AMCL are not started
@@ -124,9 +127,13 @@ def _loopback(params, nav2):
 
 
 def _localization(context):
-    """Nav2 with AMCL; without Nav2 a static map -> odom. With loopback:=true the loopback simulator gives map -> odom."""
-    params = str(SHARE / "params" / "nav2_params.yaml")
+    """Nav2 with AMCL or slam_toolbox; without Nav2, slam_toolbox alone or a static map -> odom. With loopback:=true
+    the loopback simulator gives map -> odom."""
+    params, slam = str(SHARE / "params" / "nav2_params.yaml"), _on(context, "slam")
     if _on(context, "loopback"):
+        if slam:
+            why = "loopback:=true draws /scan from the scene's map, there is nothing to map: leave slam:=true out"
+            return [LogInfo(msg=why), Shutdown(reason=why)]
         # The system's clock for every node. The loopback simulator's /clock is that same time, but a node on
         # use_sim_time starts at 0 and jumps there with the first message: a costmap that is waiting for the
         # robot's tf then takes its 60 s for over, and Nav2 stays down.
@@ -142,8 +149,13 @@ def _localization(context):
         return [IncludeLaunchDescription(
             PythonLaunchDescriptionSource(PathJoinSubstitution(
                 [FindPackageShare("nav2_bringup"), "launch", "bringup_launch.py"])),
-            launch_arguments={"map": str(SHARE / "maps" / "map.yaml"), "params_file": params,
+            launch_arguments={"map": str(SHARE / "maps" / "map.yaml"), "params_file": params, "slam": str(slam),
                               "use_sim_time": "true", "autostart": "true"}.items())]
+    if slam:
+        return [IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(PathJoinSubstitution(
+                [FindPackageShare("slam_toolbox"), "launch", "online_sync_launch.py"])),
+            launch_arguments={"slam_params_file": params, "use_sim_time": "true"}.items())]
     x, y, z, yaw = START
     return [Node(package="tf2_ros", executable="static_transform_publisher", name="map_to_odom",
                  arguments=["--x", str(x), "--y", str(y), "--z", str(z), "--yaw", str(yaw),
@@ -155,6 +167,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("sim", default_value="true", description="start Isaac Sim (ros_run.py)"),
         DeclareLaunchArgument("nav2", default_value="true", description="Nav2 + AMCL; false: static map->odom"),
+        DeclareLaunchArgument("slam", default_value="false",
+                              description="make the map with slam_toolbox instead of localizing on the scene's map"),
         DeclareLaunchArgument("loopback", default_value="false",
                               description="nav2_loopback_sim instead of Isaac Sim and AMCL (no physics, no GPU)"),
         DeclareLaunchArgument("rviz", default_value="false", description="start rviz2"),

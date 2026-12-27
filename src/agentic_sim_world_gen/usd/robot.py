@@ -41,8 +41,8 @@ ROBOTS: dict[str, dict[str, Any]] = {
                   "wheel_radius": 0.033, "wheel_separation": 0.160},
         # /scan as the LDS-02 (ROBOTIS e-Manual: 160-8000 mm, 1 deg, 5 Hz or more): rays, range_min / range_max [m],
         # rate [Hz]. intensity is a constant put on every hit point, since raycasts do not know the reflectivity
-        # (the LD08 confidence is a uint8, 0-255).
-        "lidar": {"rays": 360, "range_min": 0.16, "range_max": 8.0, "hz": 5, "intensity": 200.0},
+        # (the LD08 confidence is a uint8, 0-255). z: height of the scan plane above the ground [m] (slam_eval).
+        "lidar": {"rays": 360, "range_min": 0.16, "range_max": 8.0, "hz": 5, "intensity": 200.0, "z": 0.182},
         # Collision prims (relative to the robot root) that get a zero-friction physics material. The asset's
         # caster is a box fixed to the body that drags on the floor at PhysX's default friction, so a small-w
         # in-place turn never starts; the real robot has a rolling ball caster.
@@ -77,7 +77,7 @@ ROBOTS: dict[str, dict[str, Any]] = {
                   "wheel_radius": 0.14, "wheel_separation": 0.413},
         # /scan as the front RPLidar S2E (Slamtec: 0.05-30 m, 10 Hz), from front_RPLidar at (0.026, 0, 0.418);
         # 360 rays (1 deg) instead of the sensor's 0.12 deg, as each ray is one raycast
-        "lidar": {"rays": 360, "range_min": 0.05, "range_max": 30.0, "hz": 10, "intensity": 200.0},
+        "lidar": {"rays": 360, "range_min": 0.05, "range_max": 30.0, "hz": 10, "intensity": 200.0, "z": 0.418},
         "frictionless": [],  # the casters are swivel wheels with joints
         "odom_hz": 30,
         # at the height of the front Hawk (0.35); the housing ends at the body's front face (x 0.14)

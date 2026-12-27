@@ -95,7 +95,7 @@ One run end to end (the example in [Getting Started](docs/en/getting-started.md#
 
 ![From request to world: ask in words, look at the candidates and pick, lay out by relations and check, physics check in Isaac Sim, scene.usda and LICENSES.md](docs/images/overview_storyboard.jpg)
 
-- **MCP server + skill for Claude Code** (62 tools); the same operations from the CLI `agentic-sim-world-gen`
+- **MCP server + skill for Claude Code** (68 tools); the same operations from the CLI `agentic-sim-world-gen`
 - Input: text (rooms, warehouses, outdoor sites), floor plans (JSON / DXF / IFC, or traced from an image) and photos
 - Layout: relations (against a wall, in front of, next to, on, facing), arrays (rack rows with aisles), stocking shelves, overlap / out-of-room / door clearance checks
 - Look: floor and wall materials (Isaac Sim MDL or CC0 PBR), lighting presets, moods, outdoor ground / roads / buildings / sky
@@ -159,7 +159,7 @@ The workspace's `.mcp.json` registers the `agentic-sim-world-gen` MCP server; yo
 Starting `claude` inside the repository also works (it uses the `.mcp.json` at the repository root), but it reads the development CLAUDE.md every turn, so it costs more and is not recommended.
 To use it from another directory: `claude mcp add agentic-sim-world-gen -- /path/to/repo/.venv/bin/agentic-sim-world-gen-mcp`
 
-Main tools (arguments for all 62 are in [.claude/skills/world-gen/tools.md](.claude/skills/world-gen/tools.md)):
+Main tools (arguments for all 68 are in [.claude/skills/world-gen/tools.md](.claude/skills/world-gen/tools.md)):
 
 | Tool | What it does |
 |---|---|
@@ -194,6 +194,7 @@ Main tools (arguments for all 62 are in [.claude/skills/world-gen/tools.md](.cla
 | fit_photos | With several photos of one room, solve the room size, openings and each camera from landmarks in the photos |
 | place_from_photos / measure_photo | Place objects whose positions were found from photos / compare a photo with dimensions |
 | nav_map | A 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors |
+| slam_eval | Scores a map made by SLAM against the true map: the scene cut at the height of the LiDAR ([ROS 2](docs/en/use-ros2.md#make-a-slam-map-and-score-it)) |
 | make_variants | Make variants of a finished scene (assets, layout, materials, sizes) |
 | generate_data | Synthetic data with Replicator (RGB, 2D boxes, segmentation, depth; COCO / KITTI too), randomizing camera, lighting and floor/wall colors (Ubuntu only) |
 | license_report | Tally the licenses of the assets used, attribution and warnings; write LICENSES.md |

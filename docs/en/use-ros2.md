@@ -95,7 +95,7 @@ refers to it by a relative path.
 |---|---|
 | `radius`, `height` | always [m] |
 | `footprint` | optional, for a robot that a circle makes too large, such as a long one: the corners `[[x, y], ...]` of a polygon seen from `base_link` (3 or more, [m], x forward). It must contain the origin of `base_link` and fit in the circle of `radius` |
-| `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz`; optional `intensity` (default 200) |
+| `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz`; optional `intensity` (default 200) and `z` (the LiDAR's height above the floor [m]; without it, read from the converted USD) |
 | `drive` | `left_joint` and `right_joint` when the URDF does not have exactly two `continuous` joints on one parent link; `wheel_separation` and `wheel_radius` when they cannot be read (the radius comes from a cylinder collision) |
 | `frames` | `base_link` and `base_scan` (link names) when the URDF has no `base_link` or no scan link with a usual name (`base_scan`, `lidar`, `laser` ...) |
 | `camera_mount` | with `--camera`: the `parent` link and `xyz` on it |
@@ -134,6 +134,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `sim` | `true` | start Isaac Sim (`isaac/ros_run.py` on `<scene_dir>/ros/robot.usda`) |
 | `nav2` | `true` | Nav2 with AMCL; `false` publishes a static `map` to `odom` at the start pose instead |
 | `loopback` | `false` | Nav2 [without a simulator](#nav2-without-a-simulator); `sim` is then ignored |
+| `slam` | `false` | [make the map](#make-a-slam-map-and-score-it) with slam_toolbox instead of AMCL (or, with `nav2:=false`, the static TF). Not together with `loopback:=true` |
 | `rviz` | `false` | start rviz2 |
 | `isaac_python` | none | the python of the venv with the pip package `isaacsim`. Needed by `sim:=true`; without it the launch ends with the reason |
 | `scene_dir` | the scene's path when the package was made | the scene folder |
@@ -278,6 +279,53 @@ filters to `nav/` and `ros2-pkg` puts them in the launch. A scene with neither s
   `/speed_limit`.
 - `nav-map` warns when a start or goal is in a keepout area: Nav2 does not drive there.
 - After changing the areas of the scene, run `nav-map` and `ros2-pkg` again and rebuild.
+
+### Make a SLAM map and score it
+
+`slam-eval` compares a map made by slam_toolbox (or another SLAM) with the true map made from the scene.
+
+```bash
+sudo apt install ros-jazzy-slam-toolbox    # rosdep installs it too
+ros2 launch <name> bringup.launch.py slam:=true isaac_python:=<isaac venv>/bin/python    # nav2:=false for the map alone
+# drive around with goals in rviz or teleop, then
+ros2 run nav2_map_server map_saver_cli -f <path>/slam
+uv run agentic-sim-world-gen slam-eval <scene> --map <path>/slam.yaml    # --isaac: compare with the colliders
+```
+
+It reads any map_server map (mode trinary or scale), whatever made it. Without `--map` it only writes the true map. Over
+MCP it is `slam_eval` of `agentic-sim-world-gen-mcp`.
+
+- **The true map** (`nav/slam_truth.{pgm,yaml}`) is the scene cut at the height of the LiDAR (±2 cm). `nav/map.*` is not
+  fit for this: it has everything up to the robot's height, such as table tops that the LiDAR does not see. The height is
+  `lidar.z` of `ros/robot.json`, or `--scan-height`. It counts from the floor the robot starts on, so from a raised floor
+  the cut is higher by as much.
+- By default it is made from the objects' bounding boxes. `--isaac` makes it from the colliders in Isaac Sim (kept for the
+  next time while the scene is the same). `/scan` hits the colliders, so use `--isaac` when objects are not like their
+  boxes, such as the legs of chairs.
+- **Alignment**: starting from both the scene's frame and the robot's start, it looks for the best fit within ±0.5 m and
+  ±6°, then compares. `alignment` has the shift. Give `--initial-pose X,Y,YAW` when the map's frame is far from both, and
+  `--no-align` to compare the map as it is.
+- Openings of exits and of doors between rooms are not scored: they depend on whether the door was open.
+
+| Value (`nav/slam_eval.json`) | What |
+|---|---|
+| `score` | 0 to 1: the harmonic mean of `accuracy.within_tolerance` and the share of all true surfaces (also those not explored) that were found |
+| `accuracy` | distance from the points SLAM calls occupied to the true surfaces: mean, 95th percentile, and the share within the tolerance (default: the larger of 0.1 m and 2 cells) |
+| `completeness.found` | the share of the explored true surfaces that the SLAM map has. `missing_objects` are those with half or more missing |
+| `completeness.explored` | the share of the true surfaces where the SLAM map is not unknown. Too short a drive lowers this, not `found` |
+| `free_floor_mapped` | the share of the floor connected to the start that is free in the SLAM map |
+
+`nav/slam_eval.png` shows both maps (black: found, red: missing, blue: not explored, green: SLAM points, orange: SLAM
+points out of tolerance).
+
+Limits:
+
+- With `slam:=true` the origin of `map` is the robot's start, not the scene's. The coordinates in `places.json` are not
+  goals there as they are, the masks for keepout areas and speed limits are not started, and `nav2_eval` does not work
+  (it waits for the pose from AMCL).
+- slam_toolbox 2.8.5 (the Jazzy apt package) can lose the walls at the +x and +y ends of the map. They are then in
+  `missing_objects`.
+- `/odom` of Isaac Sim has no error. Scores are better than with the same settings on a real robot.
 
 ### In a container
 

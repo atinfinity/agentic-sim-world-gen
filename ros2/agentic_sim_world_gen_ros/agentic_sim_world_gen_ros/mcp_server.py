@@ -73,10 +73,11 @@ def bringup_start(
     rviz: bool = False,
     seconds: int = 0,
     isaac_python: str | None = None,
+    slam: bool = False,
 ) -> dict[str, Any]:
     """Start `ros2 launch <pkg> bringup.launch.py` for a scene in the background (one at a time). The
     package is <scene>/ros2_pkg/<name>, built with colcon and sourced. sim starts Isaac Sim (needs
-    isaac_python, the pip Isaac Sim's <venv>/bin/python; a warning when scene.usda was composed from an earlier scene), nav2 Nav2+AMCL, rviz rviz2; seconds=0 runs until bringup_stop.
+    isaac_python, the pip Isaac Sim's <venv>/bin/python; a warning when scene.usda was composed from an earlier scene), nav2 Nav2+AMCL, rviz rviz2; slam makes the map with slam_toolbox instead of AMCL (packages from before: run ros2_package again); seconds=0 runs until bringup_stop.
     Returns at once (Isaac takes about a minute; minutes more on its first run in a new environment): poll bringup_status. Same scene again: already_running."""
     pkg = outputs.ros2_package(scene)
     cur = procs.status()
@@ -88,6 +89,7 @@ def bringup_start(
         "sim": str(bool(sim)).lower(),
         "nav2": str(bool(nav2)).lower(),
         "rviz": str(bool(rviz)).lower(),
+        **({"slam": "true"} if slam else {}),
         "scene_dir": pkg["scene"],
         "seconds": str(int(seconds)),
     }

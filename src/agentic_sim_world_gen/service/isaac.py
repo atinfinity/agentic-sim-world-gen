@@ -1086,7 +1086,7 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
             resolution: float = 0.05, start: tuple[float, float] | None = None, isaac: bool = False,
             step: float = 0.02, timeout_s: int = 900) -> dict[str, Any]:
     """A navigation map for a robot: <scene>/nav/map.{pgm,yaml,png} + nav.json from the objects' bounding
-    boxes, and with isaac=true also map_isaac.* + nav_isaac.json from Isaac Sim's Occupancy Map (rays against the
+    boxes, and with isaac=true also map_isaac.* + nav_isaac.json from Isaac Sim (PhysX overlap boxes against the
     colliders; needs scene.usda). Reports where a robot of that size reaches from the doors (or start).
     robot_radius: explicit value, else spec.purpose.robot_radius, else DEFAULT_ROBOT_RADIUS."""
     from agentic_sim_world_gen import nav, nav_goals
@@ -1135,35 +1135,14 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
     if start is not None and not any(x.get("at") for x in rep["starts"]):
         warnings.append(f"start {list(start)} is not a spot where the robot fits (within 1 m); nothing is reachable")
     if isaac:
-        from agentic_sim_world_gen.layout.room import RoomGeometry
-
-        top = max((h for h, _ in nav._raised(RoomGeometry(s.spec.room))), default=0.0)
-        if top > robot.min_height:
-            warnings.append(f"the Isaac Sim map is cut at one height above z = 0, so floors higher than {robot.min_height} m "
-                            f"(here up to {top:g} m) are occupied in it; use the bbox map there")
-            result["warnings"] = warnings
         usd = d / "scene.usda"
         if not usd.exists():
             return {**result, "ok": False, "error": f"{usd} not found; run compose_scene first (the bbox map is written)"}
-        origin = next((x["at"] for x in rep["starts"] if x.get("at")), None)
-        if origin is None:
-            return {**result, "ok": False, "error": "no free spot to start the Isaac Sim map from"}
-        x0, y0, x1, y1 = g.bounds()
-        oz = (robot.min_height + robot.height) / 2
-        # the Occupancy Map takes its bounds relative to the origin
-        job = {"origin": [origin[0], origin[1], oz], "res": g.res,
-               "min": [x0 - origin[0], y0 - origin[1], robot.min_height - oz],
-               "max": [x1 - origin[0], y1 - origin[1], robot.height - oz]}
-        jf, raw = out / "isaac_job.json", out / "isaac_raw.json"
-        jf.write_text(json.dumps(job))
-        if raw.exists():
-            raw.unlink()
-        proc, err = _run_isaac(NAV_MAP_SCRIPT, [str(usd), "--job", str(jf), "--out", str(raw)], timeout_s)
-        if proc is None:
+        ground = nav.ground(g, s.spec.room, robot.min_height)
+        raw, err = _collider_map(usd, g, robot.band(), out, "isaac", timeout_s, ground=ground)
+        if raw is None:
             return {**result, **err, "ok": False}
-        if proc.returncode != 0 or not raw.exists():
-            return {**result, "ok": False, "error": "Isaac Sim occupancy map failed", **_isaac_failure(proc)}
-        gi = nav.with_occupancy(g, json.loads(raw.read_text()))
+        gi = nav.with_occupancy(g, raw)
         ri = nav.reach(gi, s, robot, start)
         ri["made_from"] = made
         result["isaac"] = {"summary": nav.summary(ri), "files": nav.write(gi, ri, out, "map_isaac"),
@@ -1175,6 +1154,25 @@ def nav_map(scene: str | Path, robot_radius: float | None = None, robot_height: 
         result["warnings"] = warnings
     core._event(d, "ナビ用の地図：" + nav_ja(rep) + ("（Isaac Sim でも作成）" if isaac else ""))
     return result
+
+
+def _collider_map(usd: Path, g: Any, band: tuple[float, float], out: Path, stem: str,
+                  timeout_s: int, exact: bool = False,
+                  ground: list[float] | None = None) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """The cells of the nav.Grid that a collider is in, in a height band, from Isaac Sim: (its output, {}) or
+    (None, the error). ground: the floor's height in each cell, where the band starts (None: 0). exact: only the surfaces of the SDF colliders, not their convex hulls. Leaves <stem>_job.json and <stem>_raw.json in `out`."""
+    job = {"min": [g.x0, g.y0], "res": g.res, "dims": [g.nx, g.ny], "band": list(band), "exact": exact}
+    if ground:
+        job["ground"] = ground
+    jf, raw = out / f"{stem}_job.json", out / f"{stem}_raw.json"
+    jf.write_text(json.dumps(job))
+    raw.unlink(missing_ok=True)
+    proc, err = _run_isaac(NAV_MAP_SCRIPT, [str(usd), "--job", str(jf), "--out", str(raw)], timeout_s)
+    if proc is None:
+        return None, err
+    if proc.returncode != 0 or not raw.exists():
+        return None, {"error": "Isaac Sim collider map failed", **_isaac_failure(proc)}
+    return json.loads(raw.read_text()), {}
 
 
 def nav_ja(rep: dict[str, Any]) -> str:
