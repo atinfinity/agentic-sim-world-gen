@@ -315,7 +315,7 @@ def build(scene: ResolvedScene, robot: Robot | None = None, resolution: float = 
                 fill(u.poly, OCCUPIED, u.id, res / 2)
             continue
         for i, j in g.cells_in(u.poly, res / 2):  # the robot's band starts at the floor of that cell
-            floor = floor_at(g.center(i, j))
+            floor = drive_at(g.center(i, j))
             if _overlaps((u.z - floor, u.top - floor), (band[0] + 1e-9, band[1])):
                 g.cells[j][i] = OCCUPIED
                 g.owner[(i, j)] = u.id

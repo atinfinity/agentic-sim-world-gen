@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 import pytest
+from test_layout import rec
 from test_nav import make
 from test_urdf_robot import USER, _write, robot, wheel
 from test_usability import DOOR
@@ -233,7 +234,7 @@ def test_a_killed_server_takes_isaac_along(tmp_path, sig, where):
     pytest.fail("the stand-in for Isaac Sim is still running")
 
 
-def _half_raised(tmp_path, levels, wall, gap=None, thickness=0.1):
+def _half_raised(tmp_path, levels, wall, gap=None, thickness=0.1, objects=()):
     """The room of _split_room with the wall `mid` as given and `levels` as (x0, x1, height)."""
     t = thickness / 2
     c = [[t, t], [6 + t, t], [6 + t, 6 + t], [t, 6 + t]]
@@ -241,7 +242,7 @@ def _half_raised(tmp_path, levels, wall, gap=None, thickness=0.1):
     mid = {"id": "mid", "start": [3, t], "end": [3, 6 + t], "thickness": thickness, **wall}
     gaps = [{"id": "gap", "kind": "door", "style": "open", "wall": "mid", "offset": 3 - t, "width": 1.2,
              "sill": gap[0], "height": gap[1] - gap[0]}] if gap else []
-    return service.load(make(tmp_path, [], plan={"walls": [*walls, mid]}, openings=gaps, levels=[
+    return service.load(make(tmp_path, [*objects], plan={"walls": [*walls, mid]}, openings=gaps, levels=[
         {"id": f"l{i}", "rect": [x0, 0, x1, 6 + 2 * t], "height": h} for i, (x0, x1, h) in enumerate(levels)]))
 
 
@@ -393,3 +394,38 @@ def test_the_sweep_of_a_stretch_within_a_doorway_starts_on_the_floor(tmp_path):
     floor = nav.drive_floor(RoomGeometry(s.spec.room))
     assert [floor((x, 3.0)) for x in (2.8, 2.9, 3.0, 3.1, 3.2)] == [0.3] * 5
     assert floor((3.0, 1.0)) == 0.0  # in the wall, not in the doorway
+
+
+@pytest.fixture
+def one_asset():
+    """Every query finds one asset of the size (w, d, h) put in the list."""
+    size = [1.0, 1.0, 1.0]
+    service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size_=size, **kw:
+                                        [rec("o", q, *size_)]})())
+    yield size
+    service.set_provider(None)
+
+
+@pytest.mark.parametrize("ends", [(2.85, 3.15), (3.0, 3.0)])
+def test_objects_in_a_raised_doorway_are_measured_from_its_floor(tmp_path, one_asset, ends):
+    """Levels that end at the wall's faces leave none under the doorway: its floor is still at their height."""
+    def scene(name, size, h, x, **at):
+        one_asset[:] = size
+        s = _half_raised(tmp_path / name, [(0, ends[0], h), (ends[1], 6.3, h)], {}, (h, h + 2.2), 0.3,
+                         [{"id": "o", "query": "board", "position": [x, 3.0], "yaw_deg": 90, **at}])
+        return s, nav.build(s)[0]
+
+    s, g = scene("sign", (1.2, 0.1, 0.7), 0.4, 3.0, z=1.45)  # its bottom is 1.05 m above the floor
+    i, j = g.cell((3.0, 3.0))
+    assert g.owner.get((i, j)) == "o" and _reach(g, s) < 0.6
+    assert check_place(s, 0.2, 3.0, 3.0, model_height=1.2)["blocked_by"] == ["o"]
+    for h in (0.15, 0.4):  # a mat as thick as the robot can drive over, also where the difference is not exact
+        s, g = scene(f"mat{h}", (1.2, 0.8, 0.05), h, 2.7)
+        assert s.obj("o").z == pytest.approx(h) and _reach(g, s) > 0.9
+
+
+def test_a_step_as_high_as_the_robot_climbs_is_open(tmp_path):
+    s = service.load(make(tmp_path, [], width=6.0, depth=6.0, levels=[
+        {"id": "a", "rect": [0, 0, 3, 6], "height": 0.3}, {"id": "b", "rect": [3, 0, 6, 6], "height": 0.32}]))
+    assert 0.32 - 0.3 > nav.Robot().step  # by rounding
+    assert _reach(nav.build(s)[0], s) > 0.9
