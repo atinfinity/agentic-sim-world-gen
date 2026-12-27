@@ -156,6 +156,7 @@ def test_cancel_stops_the_whole_group(stub, tmp_path):
     with pytest.raises(gen.Canceled):
         gen.generate(cmd(stub), tmp_path / "w", "{}", "a", stopped=lambda: pids.exists() and bool(pids.read_text()))
     assert not (tmp_path / "w" / "a").exists()
+    assert not (tmp_path / "w" / gen.WORK_DIR / "a.out").exists()
     for pid in pids.read_text().split():
         wait_for(lambda pid=pid: gone(pid), 5)
 
@@ -178,6 +179,7 @@ def client(stub, tmp_path):
     t.start()
     ac = ActionClient(node, GenerateWorld, "generate_world")
     assert ac.wait_for_server(10)
+    ac.server = server
     yield ac, GenerateWorld
     rclpy.shutdown()
     t.join(10)
@@ -215,6 +217,16 @@ def test_action(client, stub):
 
     (stub / "mode").write_text("")
     h = get(ac.send_goal_async(action.Goal(spec="{}", name="c")))
+    assert h.accepted and get(h.get_result_async()).result.success
+
+
+def test_accepted_goal_that_never_runs(client):
+    """rclpy does not run an accepted goal when its client has gone: the next goal must still be taken."""
+    from rclpy.action import GoalResponse
+
+    ac, action = client
+    assert ac.server._goal(action.Goal()) == GoalResponse.ACCEPT
+    h = get(ac.send_goal_async(action.Goal(spec="{}", name="a")))
     assert h.accepted and get(h.get_result_async()).result.success
 
 

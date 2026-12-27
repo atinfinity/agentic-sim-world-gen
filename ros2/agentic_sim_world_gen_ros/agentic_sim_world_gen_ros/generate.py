@@ -78,6 +78,7 @@ def _run(stage: str, cmd: list[str], log: Path, lock: IO[str], stopped: Callable
         finally:
             if p.returncode is None:
                 _kill(p)
+                out_path.unlink()
     text = out_path.read_text(encoding="utf-8", errors="replace")
     out_path.unlink()
     with log.open("rb") as f:

@@ -42,12 +42,16 @@ class GenerateWorldServer(Node):
             goal_callback=self._goal, cancel_callback=lambda _: CancelResponse.ACCEPT)
 
     def _goal(self, _request) -> GoalResponse:
-        if not self._busy.acquire(blocking=False):
+        # not taken here: rclpy drops an accepted goal without running it when its client has gone
+        if self._busy.locked():
             self.get_logger().warning("goal rejected: another world is being made")
             return GoalResponse.REJECT
-        return GoalResponse.ACCEPT  # released at the end of _execute
+        return GoalResponse.ACCEPT
 
     def _execute(self, handle) -> GenerateWorld.Result:
+        if not self._busy.acquire(blocking=False):  # two goals at the same moment
+            handle.abort()
+            return GenerateWorld.Result(failed_stage="input", message="another world is being made")
         try:
             return self._generate(handle)
         finally:
