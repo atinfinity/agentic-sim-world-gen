@@ -56,6 +56,8 @@ door), keep the room as usual and add `room.site` instead of switching to `outdo
    `site=false` removes it.
 2. Lighting: `site.lighting` (morning / sun / overcast / dusk / street_night) is the sky and sun; the room's `lighting` is
    only its fixtures inside — use home / office, not studio (studio has no fixtures, so the room would be dark).
+   For another time of day pass the whole existing site with only its `lighting` changed: `set_room(site=...)` replaces
+   the site, so `site={"lighting": "dusk"}` alone would drop its areas and buildings.
 3. Placing outside: `zone: "outside"` (the ground around the room) or an area id. `against_wall: "outside:south"`
    puts the back against the room's south outer wall (vending machines, a trash station by the entrance —
    keep `along` away from the door), `"<building>:<side>"` by a neighbor, `against_wall: "north"` with an area's
