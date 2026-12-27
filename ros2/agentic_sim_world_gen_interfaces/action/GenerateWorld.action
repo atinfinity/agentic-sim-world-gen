@@ -1,0 +1,22 @@
+# Make a world from a scene spec: scene, USD, navigation map, robot and ROS 2 package.
+# The caller builds the package (colcon) and launches it.
+
+string spec                # scene spec: JSON text (starts with "{"), or the path of a spec file on the server's machine
+string name                # folder under the server's output_root; empty: the spec's "name"
+string robot               # turtlebot3_burger (when empty) or nova_carter
+string start               # name in nav/places.json where the robot starts; empty: the first start place
+bool camera                # add an RGB-D camera
+bool replace               # replace a scene of the same name; otherwise such a goal fails
+---
+bool success
+string failed_stage        # empty on success; input, resolve, compose, nav-map, add-robot, ros2-pkg
+string message             # why it failed (end of that stage's output)
+string scene_dir
+string package_name        # may differ from name (Act-2: act_2)
+string package_path        # colcon build --base-paths <package_path>
+Place[] places
+string log_path            # output of all stages; empty when none ran
+---
+string stage               # the stage that runs now
+uint32 number              # 1-based
+uint32 total

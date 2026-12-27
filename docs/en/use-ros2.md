@@ -819,3 +819,55 @@ what did not go away, and up to 2 seconds more when `/clock` has only just gone 
 - `notes` says what was not checked and why, for example when the building has no `nav/map.yaml` or fewer than 20 rays hit.
 
 More on the server and its tests: [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md).
+
+## 4. Make a world from a test
+
+Send a scene spec (JSON) to the ROS 2 action `/generate_world`, and it makes the scene, the USD, the map, the robot and
+the ROS 2 package, and returns where the package is and the named places. For test frameworks (scenario_execution, launch
+tests) and your own nodes. Isaac Sim is not needed.
+
+```bash
+colcon build --base-paths ros2/agentic_sim_world_gen_interfaces ros2/agentic_sim_world_gen_ros && source install/setup.bash
+ros2 run agentic_sim_world_gen_ros generate_world_server --ros-args \
+  -p cli_command:="uv run --project <repo> agentic-sim-world-gen" -p output_root:=$HOME/worlds
+```
+
+From another terminal (`-f` also prints the current stage):
+
+```bash
+ros2 action send_goal -f /generate_world agentic_sim_world_gen_interfaces/action/GenerateWorld \
+  "{spec: <repo>/ros2/examples/scenario_execution/two_rooms_door.json, name: act_room, start: start_door}"
+colcon build --base-paths ~/worlds/act_room/ros2_pkg && source install/setup.bash
+ros2 launch act_room bringup.launch.py loopback:=true
+```
+
+From Python:
+
+```python
+from rclpy.action import ActionClient
+from agentic_sim_world_gen_interfaces.action import GenerateWorld
+
+client = ActionClient(node, GenerateWorld, "generate_world")
+client.wait_for_server()
+goal = GenerateWorld.Goal(spec=json.dumps(spec), name="act_room", replace=True)
+future = client.send_goal_async(goal, lambda m: print(m.feedback.stage))
+```
+
+| Part | Content |
+|---|---|
+| goal | `spec` (the JSON text, or the path of a file on the server's machine), `name` (folder under `output_root`; empty: the spec's `name`), `robot` (empty: `turtlebot3_burger`), `start` (a name in `places.json` where the robot starts), `camera`, `replace` |
+| feedback | `stage` (`resolve`, `compose`, `nav-map`, `add-robot`, `ros2-pkg`), `number`, `total` |
+| result | `success`, `failed_stage`, `message` (the end of the failed stage's output), `scene_dir`, `package_name`, `package_path`, `places` (name, kind, pose in `map`), `log_path` |
+
+- It takes a spec, not a sentence. Building and launching the package is up to the caller.
+- Parameter defaults: `cli_command` is `agentic-sim-world-gen`, and `output_root` is `AGENTIC_SIM_WORLD_GEN_OUT` (or
+  `~/agentic_sim_world_gen_scenes`).
+- The package name can differ from `name` (`Act-2` gives `act_2`): use `package_name` from the result.
+- A scene of the same name makes the goal fail. `replace: true` makes it again, and the old scene comes back when that fails
+  or is canceled (after a killed server: when the next goal of that name starts). A folder that is not a scene is never
+  replaced.
+- One world at a time: a goal sent meanwhile is rejected. While another server with the same `output_root` works, the goal
+  is accepted and then fails with `failed_stage: input`.
+- Canceling stops the running stage.
+- Remembered preferences (`agentic-sim-world-gen prefs`) are not used, so that the same goal does not give different worlds
+  to different people.

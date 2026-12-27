@@ -641,3 +641,48 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 - 調べなかったことと理由は`notes`に入る(建物で`nav/map.yaml`が無い、当たりが 20 本より少ない、など)。
 
 サーバーとテストの詳しいことは [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md)(英語)。
+
+## 4. テストからワールドを作る
+
+シーンの仕様(JSON)を ROS 2 の action `/generate_world`で渡すと、シーン・USD・地図・ロボット・ROS 2 パッケージまで作り、パッケージの場所と名前付きの地点を返す。テスト基盤(scenario_execution や launch のテスト)や自作のノードから使う。Isaac Sim は要らない。
+
+```bash
+colcon build --base-paths ros2/agentic_sim_world_gen_interfaces ros2/agentic_sim_world_gen_ros && source install/setup.bash
+ros2 run agentic_sim_world_gen_ros generate_world_server --ros-args \
+  -p cli_command:="uv run --project <repo> agentic-sim-world-gen" -p output_root:=$HOME/worlds
+```
+
+別の端末から(`-f`で今の段階も出る):
+
+```bash
+ros2 action send_goal -f /generate_world agentic_sim_world_gen_interfaces/action/GenerateWorld \
+  "{spec: <repo>/ros2/examples/scenario_execution/two_rooms_door.json, name: act_room, start: start_door}"
+colcon build --base-paths ~/worlds/act_room/ros2_pkg && source install/setup.bash
+ros2 launch act_room bringup.launch.py loopback:=true
+```
+
+Python から:
+
+```python
+from rclpy.action import ActionClient
+from agentic_sim_world_gen_interfaces.action import GenerateWorld
+
+client = ActionClient(node, GenerateWorld, "generate_world")
+client.wait_for_server()
+goal = GenerateWorld.Goal(spec=json.dumps(spec), name="act_room", replace=True)
+future = client.send_goal_async(goal, lambda m: print(m.feedback.stage))
+```
+
+| 項目 | 中身 |
+|---|---|
+| goal | `spec`(仕様の JSON そのもの、またはサーバー側のファイルのパス)、`name`(`output_root`の下のフォルダー名。空なら仕様の`name`)、`robot`(空なら`turtlebot3_burger`)、`start`(出発点にする`places.json`の名前)、`camera`、`replace` |
+| feedback | `stage`(`resolve`→`compose`→`nav-map`→`add-robot`→`ros2-pkg`)、`number`、`total` |
+| result | `success`、`failed_stage`、`message`(失敗した段階の出力の末尾)、`scene_dir`、`package_name`、`package_path`、`places`(名前・種類・`map`での姿勢)、`log_path` |
+
+- 自然文は受け付けない。仕様の JSON を渡す。パッケージのビルドと起動は呼ぶ側がする。
+- パラメーターの既定は、`cli_command`が`agentic-sim-world-gen`、`output_root`が`AGENTIC_SIM_WORLD_GEN_OUT`(無ければ`~/agentic_sim_world_gen_scenes`)。
+- パッケージ名は`name`と違うことがある(`Act-2`なら`act_2`)。result の`package_name`を使う。
+- 同じ名前のシーンがあれば失敗する。`replace: true`なら作り直し、途中で失敗・取り消しになったら元のシーンに戻す(サーバーが強制終了したときは、同じ名前の次の goal の初めに戻す)。シーンでないフォルダーは置き換えない。
+- 一度に作るのは 1 つ。作っている間の goal は断る(rejected)。同じ`output_root`を使う別のサーバーが作っている間は、受け付けた後に`failed_stage: input`で失敗する。
+- 取り消すと、動いている段階の処理を止める。
+- 覚えた好み(`agentic-sim-world-gen prefs`)は使わない。使うと、同じ goal でも人によって違うワールドになるため。
