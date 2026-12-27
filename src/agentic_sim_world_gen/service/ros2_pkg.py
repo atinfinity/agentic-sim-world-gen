@@ -58,6 +58,8 @@ def ros2_package(scene_dir: str | Path, name: str | None = None, maintainer: str
     radius = robot.get("radius")
     if isinstance(radius, bool) or not isinstance(radius, (int, float)):
         return {"ok": False, "error": f"ros/robot.json has no numeric radius ({radius!r}); run add_robot again"}
+    if bad := _pkg.bad_max_speed(robot):
+        return {"ok": False, "error": bad}
     pkg = _pkg.normalize_name(name if name else d.name)
     nav: dict[str, Any] = {}
     nf = d / "nav" / "nav.json"
@@ -81,6 +83,12 @@ def ros2_package(scene_dir: str | Path, name: str | None = None, maintainer: str
     nav_r = nav.get("robot", {}).get("radius")
     if small := footprint.map_warning(robot["model"], robot, nav_r):
         warnings.append(small)
+    top, speed = _pkg.max_speed(robot), nav.get("speed")
+    fast = [f"{z['id']} ({z['speed_limit']})" for z in (speed.get("zones", []) if isinstance(speed, dict) else [])
+            if z["speed_limit"] > top]
+    if fast:  # MPPI scales its limits, the turn rate too, by speed_limit / vx_max, also upwards
+        warnings.append(f"speed_limit above the robot's maximum of {top} m/s in: {', '.join(fast)}. The robot does not get "
+                        "faster there, but Nav2 plans as if it did; remove these limits")
     try:
         files = _pkg.render(pkg, robot, d, d / "nav", nav.get("made_from"), who)
     except (ValueError, KeyError, OSError) as e:

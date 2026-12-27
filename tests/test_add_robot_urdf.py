@@ -484,3 +484,13 @@ def test_frame_prims_of_an_unknown_frame_is_refused(env):
     d, calls = env
     r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=DIFFBOT, robot_spec={**SPEC, "frame_prims": {"base_lnk": "x"}})
     assert not r["ok"] and any(m.startswith("frame_prims.base_lnk (not a frame") for m in r["missing"]) and not calls
+
+
+def test_max_speed_and_lidar_height_go_into_robot_json(env):  # ros2_pkg reads max_speed there
+    d, _ = env
+    assert "max_speed" not in _add(d)
+    more = {"max_speed": 0.4, "lidar": {**SPEC["lidar"], "z": 0.21}, "topics": {"reset_pose": "/again"}}
+    r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=DIFFBOT, robot_spec={**SPEC, **more})
+    assert r["ok"], r
+    got = json.loads((d / "ros" / "robot.json").read_text())
+    assert got["max_speed"] == 0.4 and got["lidar"]["z"] == 0.21 and got["topics"]["reset_pose"] == "/again"

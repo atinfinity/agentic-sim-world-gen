@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from agentic_sim_world_gen import service as core
+from agentic_sim_world_gen.assets.generic import is_rug
 from agentic_sim_world_gen.assets.record import wants_box_collider
 from agentic_sim_world_gen.scene.spec import (
     Assumption,
@@ -161,6 +162,8 @@ def status(scene: str | Path) -> dict[str, Any]:
         if p.asset is not None and wants_box_collider(o.collider, p.asset):
             objects[-1]["collider"] = ("box: the asset has no physics, a static box collider is added" if o.collider == "auto"
                                        else "box (set_collider)")
+        elif p.asset is not None and is_rug(p.asset) and o.collider == "box":
+            objects[-1]["collider"] = "the rug's real shape and thickness (set_collider box)"
         elif o.collider == "none":
             objects[-1]["collider"] = "none (set_collider)"
         if p.asset is not None and p.asset.screens:

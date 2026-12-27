@@ -132,5 +132,8 @@ class AssetRecord:
 
 
 def wants_box_collider(collider: str, a: AssetRecord) -> bool:
-    """ObjectSpec.collider: box = always, none = never, auto = when the asset is known to have no physics."""
+    """ObjectSpec.collider: box = always, none = never, auto = when the asset is known to have no physics. Not for a
+    generic rug: with box its own slab is the collider (agentic_sim_world_gen.usd.rug)."""
+    if a.uri.startswith("generic:rug"):
+        return False
     return collider == "box" or (collider == "auto" and a.has_physics is False)

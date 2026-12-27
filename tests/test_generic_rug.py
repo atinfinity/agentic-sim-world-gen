@@ -279,20 +279,27 @@ def test_layout_svg_draws_the_rug_under_the_table(tmp_path):
     assert svg.index('class="wg-rug"') < svg.index(">table<")  # under the table
 
 
-def test_robot_starts_on_top_of_a_solid_rug(tmp_path, monkeypatch):
-    """collider = "box": a robot is put on top of the rug, not into it."""
+def test_solid_rug(tmp_path, carpet_tex, monkeypatch):
+    """collider = "box": the rug's own slab is the collider, and furniture in it is reported."""
+    pytest.importorskip("pxr")
+    from pxr import Usd, UsdPhysics, UsdShade
+
+    from agentic_sim_world_gen.layout import validate
     from agentic_sim_world_gen.robot_place import check_place
 
     living(tmp_path)
-    s = service.load(tmp_path / "s")
-    rug_asset = next(p for p in s.placements if p.object_id == "rug").asset
-    (x, y), (w, _, h) = s.obj("rug").position[:2], rug_asset.size_m
-    assert check_place(s, 0.15, x, y)["z"] == pytest.approx(0.01)  # the default 1 mm collider
-    service.set_collider(tmp_path / "s", "rug", "box")
-    s = service.load(tmp_path / "s")
-    assert check_place(s, 0.15, x, y)["z"] == pytest.approx(h + 0.01)
-    assert check_place(s, 0.15, x + w / 2 + 0.05, y)["z"] == pytest.approx(h + 0.01)  # half on it
-    assert check_place(s, 0.15, x + w / 2 + 0.2, y)["z"] == pytest.approx(0.01)
+    st = service.set_collider(tmp_path / "s", "rug", "box")
+    assert "real shape" in next(o for o in st["objects"] if o["id"] == "rug")["collider"]
+    found = [i for i in validate.check(service.load(tmp_path / "s")) if "rug" in i.objects]
+    assert [(i.kind, set(i.objects)) for i in found] == [("overlap", {"rug", "table"})] and "auto" in found[0].detail
+    s = service.load(tmp_path / "s")  # a robot is put on top of it, not into it
+    rug = next(p for p in s.placements if p.object_id == "rug")
+    (x, y), (w, _, h) = s.obj("rug").position[:2], rug.asset.size_m
+    foot = [[0.1, 0.1], [-0.1, 0.1], [-0.1, -0.1], [0.1, -0.1]]
+    for fp in (None, foot):
+        assert check_place(s, 0.15, x, y, footprint=fp)["z"] == pytest.approx(h + 0.01)
+        assert check_place(s, 0.15, x + w / 2 + 0.05, y, footprint=fp)["z"] == pytest.approx(h + 0.01)  # half on it
+        assert check_place(s, 0.15, x + w / 2 + 0.2, y, footprint=fp)["z"] == pytest.approx(0.01)
     for bottom, z in ((0.1, 0.1 + h + 0.01), (0.2, 0.01)):  # a rug that hangs over a 0.192 m robot is not under it
         s.obj("rug").z = bottom
         assert check_place(s, 0.15, x, y, model_height=0.192)["z"] == pytest.approx(z)
@@ -300,3 +307,16 @@ def test_robot_starts_on_top_of_a_solid_rug(tmp_path, monkeypatch):
         m.setattr("agentic_sim_world_gen.layout.room.RoomGeometry.ground_z", lambda self, p: 0.45)
         s.obj("rug").z = 0.45
         assert check_place(s, 0.15, x, y, model_height=0.192)["z"] == pytest.approx(0.45 + h + 0.01)
+    stage = Usd.Stage.Open(service.compose_scene(tmp_path / "s")["usd"])
+    assert not stage.GetPrimAtPath("/World/Objects/rug/Asset/Collider")
+    colliders = [p for p in Usd.PrimRange(stage.GetPrimAtPath("/World/Objects/rug")) if p.HasAPI(UsdPhysics.CollisionAPI)]
+    assert [p.GetName() for p in colliders] == ["Slab"]  # and no box around the rug
+    assert UsdPhysics.MeshCollisionAPI(colliders[0]).GetApproximationAttr().Get() == UsdPhysics.Tokens.none
+    mat = UsdShade.MaterialBindingAPI(colliders[0]).ComputeBoundMaterial("physics")[0]
+    assert UsdPhysics.MaterialAPI(mat).GetStaticFrictionAttr().Get() == pytest.approx(0.8)
+    del stage, colliders, mat  # compose writes the same file again
+    service.set_collider(tmp_path / "s", "rug", "auto")
+    assert check_place(service.load(tmp_path / "s"), 0.15, x, y)["z"] == pytest.approx(0.01)
+    stage = Usd.Stage.Open(service.compose_scene(tmp_path / "s")["usd"])
+    assert stage.GetPrimAtPath("/World/Objects/rug/Asset/Collider")
+    assert not stage.GetPrimAtPath("/World/Objects/rug/Asset/Slab").HasAPI(UsdPhysics.CollisionAPI)

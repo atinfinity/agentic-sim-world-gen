@@ -4,6 +4,7 @@ The floors' folders are only read. The rules are in agentic_sim_world_gen.buildi
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -54,9 +55,13 @@ def make_building(path: str | Path, name: str | None = None, maintainer: str | N
     if rf.exists():  # checked before anything is written
         try:
             robot = json.loads(rf.read_text())
-            float(robot["pose"]["z"]), float(robot["radius"]), robot["model"]
+            z0, radius, _ = float(robot["pose"]["z"]), float(robot["radius"]), robot["model"]
+            if not (math.isfinite(z0) and math.isfinite(radius)):
+                raise ValueError("pose.z and radius must be finite")
         except (ValueError, KeyError, TypeError) as e:
             return {"ok": False, "error": f"cannot use {rf} ({e!r}); run add_robot on floor {b.start} again"}
+        if bad := _pkg.bad_max_speed(robot):
+            return {"ok": False, "error": f"floor {b.start}: {bad}"}
         if not rf.with_name("robot.usda").exists():
             return {"ok": False, "error": f"{rf.with_name('robot.usda')} not found; run add_robot on floor {b.start} again"}
     usd = root / "building.usda"
@@ -76,7 +81,7 @@ def make_building(path: str | Path, name: str | None = None, maintainer: str | N
             warnings.append(f"from an earlier run, may not fit this building.usda: {', '.join(old)}")
         return {**out, "summary": said}
     _usd.write_robot(rf.with_name("robot.usda"), usd, root / "ros" / "robot.usda", chk["z"][start])
-    robot["pose"]["z"] = round(robot["pose"]["z"] + chk["z"][start], 4)
+    robot["pose"]["z"] = round(z0 + chk["z"][start], 4)
     (root / "ros" / "robot.json").write_text(json.dumps(robot, ensure_ascii=False, indent=1))
     out["files"] |= {"robot_usd": str(root / "ros" / "robot.usda"), "robot_json": str(root / "ros" / "robot.json")}
     if lost := [f.name for f, d in zip(b.floors, dirs) if not all((d / "nav" / m).exists() for m in MAPS)]:
@@ -84,7 +89,7 @@ def make_building(path: str | Path, name: str | None = None, maintainer: str | N
         if (root / PKG_DIR).exists():
             warnings.append(f"from an earlier run, may not fit this building.usda: {root / PKG_DIR}")
         return {**out, "summary": said + f", {robot['model']} on {b.start}"}
-    radius, extra = float(robot["radius"]), {}
+    extra: dict[str, Any] = {}
     floors: dict[str, Any] = {}
     for f, d, room in zip(b.floors, dirs, rooms):
         nf = d / "nav" / "nav.json"

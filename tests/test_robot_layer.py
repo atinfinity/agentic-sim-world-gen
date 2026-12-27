@@ -71,14 +71,14 @@ def test_no_lidar_override(scene):
     """no RTX LiDAR tweaks; the layer has no `over` on the asset's OmniLidar."""
     service.add_robot(scene)
     lay = _layer(scene)
-    caster = "Geometry/base_footprint/base_link/caster_back_link/box"
+    caster = "Geometry/base_footprint/base_link/caster_back_link/agentic_sim_world_gen_ball"
     assert lay.GetPrimAtPath("/World/Robot/Geometry/base_footprint/base_link/base_scan") is None
     assert sorted(c.name for c in lay.GetPrimAtPath("/World/Robot").nameChildren) == ["FrictionlessMaterial", "Geometry"]
     assert lay.GetPrimAtPath(f"/World/Robot/{caster}") is not None
 
 
 def test_caster_frictionless(scene):
-    """the box caster gets a friction-0 physics material (min combine) bound for the physics purpose."""
+    """the caster gets a friction-0 physics material (min combine) bound for the physics purpose."""
     service.add_robot(scene)
     lay = _layer(scene)
     m = lay.GetPrimAtPath("/World/Robot/FrictionlessMaterial")
@@ -89,11 +89,24 @@ def test_caster_frictionless(scene):
     assert val("physics:restitution") == 0.0
     assert val("physxMaterial:frictionCombineMode") == "min"
     assert "PhysxMaterialAPI" in m.GetInfo("apiSchemas").GetAddedOrExplicitItems()
-    caster = "/World/Robot/Geometry/base_footprint/base_link/caster_back_link/box"
+    caster = "/World/Robot/Geometry/base_footprint/base_link/caster_back_link/agentic_sim_world_gen_ball"
     b = lay.GetRelationshipAtPath(f"{caster}.material:binding:physics")
     assert list(b.targetPathList.GetAddedOrExplicitItems()) == [Sdf.Path("/World/Robot/FrictionlessMaterial")]
     assert "MaterialBindingAPI" in lay.GetPrimAtPath(caster).GetInfo("apiSchemas").GetAddedOrExplicitItems()
     assert b.GetInfo("bindMaterialAs") == "strongerThanDescendants"
+
+
+def test_ball_caster(scene):
+    """a 5 mm ball (ROBOTIS's Gazebo model) collides instead of the asset's box; the links stay overs."""
+    service.add_robot(scene)
+    lay = _layer(scene)
+    link = "/World/Robot/Geometry/base_footprint/base_link/caster_back_link"
+    ball = lay.GetPrimAtPath(f"{link}/agentic_sim_world_gen_ball")
+    assert ball.typeName == "Sphere" and ball.attributes["radius"].default == 0.005
+    assert "PhysicsCollisionAPI" in ball.GetInfo("apiSchemas").GetAddedOrExplicitItems()
+    assert lay.GetPrimAtPath(f"{link}/box").GetInfo("active") is False
+    for p in Sdf.Path(link).GetPrefixes()[2:]:
+        assert lay.GetPrimAtPath(p).specifier == Sdf.SpecifierOver
 
 
 def test_no_clock_graph(scene):

@@ -12,6 +12,9 @@ Physics: furniture on the rug stands at z = 0, in the pile; a full-height collid
 physics starts (a rigid rug lifted a low table and its things slid off) and makes a 1-2 cm step for wheeled
 robots. So the slab is render-only and the collider is a 1 mm box: Isaac Sim's check sees a static object with a
 collider, robots drive over it, things dropped on it land 1 mm above the floor.
+A solid rug (ObjectSpec.collider = "box") is for robots that shall meet its edge: <name>_solid.usda has no Collider;
+the Slab itself is the static collider (its triangles: the bevelled edge, the round outline, the carpet's friction).
+Furniture does not stand in its pile, so layout.validate reports what overlaps it.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ import math
 import os
 from pathlib import Path
 
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
 from agentic_sim_world_gen.assets.rug import PLAIN_COLOR
 
@@ -127,8 +130,10 @@ def _relative_textures(mat: UsdShade.Material, here: Path, scene_dir: Path | Non
             inp.Set(Sdf.AssetPath(os.path.relpath(p, here).replace(os.sep, "/")))
 
 
-def build(stage: Usd.Stage, root: str, p: dict, scene_dir: Path | None = None, here: Path | None = None) -> dict:
-    """Author the rug under `root` (asset frame: centered, bottom at z = 0). Returns {"slab", "collider", "surface"}."""
+def build(stage: Usd.Stage, root: str, p: dict, scene_dir: Path | None = None, here: Path | None = None,
+          solid: bool = False) -> dict:
+    """Author the rug under `root` (asset frame: centered, bottom at z = 0). solid: the slab is the collider.
+    Returns {"slab", "collider", "surface"}."""
     from agentic_sim_world_gen.usd.door import _cube
     from agentic_sim_world_gen.usd.look import bind, make_material
 
@@ -138,6 +143,12 @@ def build(stage: Usd.Stage, root: str, p: dict, scene_dir: Path | None = None, h
     if here is not None:
         _relative_textures(mat, here, scene_dir)
     bind(mesh.GetPrim(), mat)
+    if solid:
+        UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+        # triangles, not a hull: fewer false contacts where a wheel leaves the edge
+        UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr(UsdPhysics.Tokens.none)
+        UsdShade.MaterialBindingAPI(mesh.GetPrim()).Bind(mat, UsdShade.Tokens.weakerThanDescendants, "physics")
+        return {"slab": mesh.GetPath().pathString, "collider": mesh.GetPath().pathString, "surface": s}
     col = _cube(stage, f"{root}/Collider", (0.0, 0.0, COLLIDER_H / 2), (p["w"], p["d"], COLLIDER_H), collider=True)
     col.CreatePurposeAttr(UsdGeom.Tokens.guide)
     col.CreateVisibilityAttr(UsdGeom.Tokens.invisible)
@@ -145,7 +156,7 @@ def build(stage: Usd.Stage, root: str, p: dict, scene_dir: Path | None = None, h
     return {"slab": mesh.GetPath().pathString, "collider": col.GetPath().pathString, "surface": s}
 
 
-def write(path: Path, p: dict, scene_dir: Path) -> dict:
+def write(path: Path, p: dict, scene_dir: Path, solid: bool = False) -> dict:
     """The rug as its own USD file (defaultPrim /Rug), built in memory and exported (see agentic_sim_world_gen.usd.board.write)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     stage = Usd.Stage.CreateInMemory()
@@ -153,7 +164,7 @@ def write(path: Path, p: dict, scene_dir: Path) -> dict:
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
     root = UsdGeom.Xform.Define(stage, "/Rug").GetPrim()
     stage.SetDefaultPrim(root)
-    built = build(stage, "/Rug", p, scene_dir, path.parent)
+    built = build(stage, "/Rug", p, scene_dir, path.parent, solid)
     s = built["surface"]
     root.SetCustomDataByKey("agentic_sim_world_gen:generic", {**{k: v for k, v in p.items() if v is not None},
                                                  "textured": bool(s.get("texture"))})
@@ -161,13 +172,13 @@ def write(path: Path, p: dict, scene_dir: Path) -> dict:
     return built
 
 
-def scene_ref(uri: str, scene_dir: Path) -> str:
+def scene_ref(uri: str, scene_dir: Path, solid: bool = False) -> str:
     """Write the rug of a "generic:rug?..." uri into <scene>/assets/generic/ and return the relative reference."""
     from agentic_sim_world_gen.assets.generic import parse
 
     p = parse(uri)
     if p is None or p.get("kind") != "rug":
         raise ValueError(f"bad generic rug uri {uri!r} (expected generic:rug?w=2&d=1.4&t=0.012)")
-    rel = f"{SCENE_DIR}/{stem(p)}.usda"
-    write(Path(scene_dir) / rel, p, Path(scene_dir))
+    rel = f"{SCENE_DIR}/{stem(p)}{'_solid' if solid else ''}.usda"
+    write(Path(scene_dir) / rel, p, Path(scene_dir), solid)
     return f"./{rel}"

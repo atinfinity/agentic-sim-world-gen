@@ -851,7 +851,8 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
             from agentic_sim_world_gen.assets.generic import is_rug
             from agentic_sim_world_gen.usd import board, rug
 
-            uri = (rug if is_rug(uri) else board).scene_ref(uri, out_path.parent)
+            uri = (rug.scene_ref(uri, out_path.parent, solid=o.collider == "box") if is_rug(uri)
+                   else board.scene_ref(uri, out_path.parent))
         insts = instances(o, a)
         if o.array is None and o.fill is None:
             _add_asset(stage, f"/World/Objects/{o.id}", a, uri, o, insts[0])

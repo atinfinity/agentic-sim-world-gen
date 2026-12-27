@@ -96,6 +96,7 @@ refers to it by a relative path.
 | `radius`, `height` | always [m] |
 | `footprint` | optional, for a robot that a circle makes too large, such as a long one: the corners `[[x, y], ...]` of a polygon seen from `base_link` (3 or more, [m], x forward). It must contain the origin of `base_link` and fit in the circle of `radius` |
 | `lidar` | always: `rays` (a whole number), `range_min`, `range_max`, `hz`; optional `intensity` (default 200) and `z` (the LiDAR's height above the floor [m]; without it, read from the converted USD) |
+| `max_speed` | optional: the robot's top speed forward and backward [m/s]. The limits in the Nav2 parameters are lowered to it (never raised above the usual 0.5 m/s forward and 0.35 m/s backward) |
 | `drive` | `left_joint` and `right_joint` when the URDF does not have exactly two `continuous` joints on one parent link; `wheel_separation` and `wheel_radius` when they cannot be read (the radius comes from a cylinder collision) |
 | `frames` | `base_link` and `base_scan` (link names) when the URDF has no `base_link` or no scan link with a usual name (`base_scan`, `lidar`, `laser` ...) |
 | `camera_mount` | with `--camera`: the `parent` link and `xyz` on it |
@@ -233,6 +234,11 @@ background. Do not run them together with `sim:=true`: that starts a second Isaa
 - `isaac/ros_run.py` and the Nav2 parameters are copies inside the package: for an older package, run `add-robot` and
   `ros2-pkg` again.
 
+- Nav2's top speed is 0.22 m/s for the TurtleBot3 Burger, as on the real robot, `max_speed` of `--robot-spec` for a robot
+  from a URDF, and otherwise 0.5 m/s forward and 0.35 m/s backward. For another limit add, for example,
+  `"max_speed": 0.15` to `ros/robot.json` and run `ros2-pkg` again (running `add-robot` again removes it; for a building,
+  add it to the `ros/robot.json` of the robot's floor and run `building` again). It never gets above 0.5 m/s.
+
 ### Automatic doors
 
 For every automatic door of the scene (an opening with `style: "auto_sliding"`), Isaac Sim offers these. `<id>` is the door's
@@ -333,8 +339,8 @@ filters to `nav/` and `ros2-pkg` puts them in the launch. A scene with neither s
 - Keepout: the `areas` of an outdoor room where no objects are placed (`road`, `water`, and any with `keep_clear: true`),
   except a `crosswalk`, so that the robot can cross from one sidewalk to the other.
 - Speed limit: give a `speed_limit` (m/s, above 0 and up to 1.0) to `zones` of a floor plan or `areas` of an outdoor room.
-  Where they overlap, the lowest counts. Keep it at or below the maximum speed in the Nav2 parameters (0.5 m/s),
-  and at 0.1 or more: the parameters take less than 0.5 m in 10 s as being stuck, so 0.05 m/s or less does not work.
+  Where they overlap, the lowest counts. Keep it at or below the robot's top speed (TurtleBot3 Burger 0.22 m/s,
+  Nova Carter 0.5 m/s; `ros2-pkg` warns otherwise), and at 0.1 or more: the parameters take less than 0.5 m in 10 s as being stuck, so 0.05 m/s or less does not work.
 - The map of an indoor room ends at its walls, so the areas around the building (`site`) are not used.
 
 | File | What |
@@ -394,6 +400,117 @@ Limits:
 - slam_toolbox 2.8.5 (the Jazzy apt package) can lose the walls at the +x and +y ends of the map. They are then in
   `missing_objects`.
 - `/odom` of Isaac Sim has no error. Scores are better than with the same settings on a real robot.
+
+### Can it get over a rug or a cable?
+
+`scripts/isaac/traverse.py` drives the robot of `ros/robot.usda` (from `add-robot`) straight over edges, cables and other
+things, and prints a table of what it got over. It does not use the scene: the obstacles are made on the spot. Run it
+with Isaac Sim's Python (`<venv>`).
+
+```bash
+<venv>/bin/python scripts/isaac/traverse.py <scene>/ros/robot.usda \
+    --lanes rug:6 rug:10@45 cable:6 usd:cord/model.usdc --speeds 0.2 0.47 --out traverse.json
+```
+
+- `rug:<mm>` is a plate with the bevelled edge of a generated rug, `plate:<mm>` one with a square edge, `cable:<mm>` a
+  round cable fixed to the floor (`cables:` are two), `usd:<file>` a thing lying on the floor, and `rigid:<file>` a hard
+  stand-in for that soft thing with the same size, mass and friction, to compare. `@<deg>` is the angle between the
+  direction of travel and the edge (90 is straight across), `/<value>` the friction coefficient.
+- The robot is only told to drive forward; its heading is not corrected. "Over" means that the whole robot is past the
+  obstacle. If it got there still pushing the thing, that is `pushed` and does not count as over.
+- Physics runs on the GPU, as in `ros_run.py`. `--cpu` gives other results near the limit: at 0.47 m/s a TurtleBot3 got
+  over a 9 mm cable in 2 of 20 runs on the GPU and in 75 of 80 on the CPU.
+- Each run starts at a random distance and with random wheel angles (`--seed`). Near the limit 5 runs are too few.
+
+Results of 20 runs each in Isaac Sim 6.1.0. The slowest speed, the tilt and the change of heading are the worst of the 20
+(0.00 m/s also stands for a robot that was pushed back).
+
+**TurtleBot3 Burger** (wheel diameter 66 mm; the real robot's top speed is 0.22 m/s)
+
+| Obstacle | 0.2 m/s: over | slowest | tilt | heading | 0.47 m/s: over | slowest | tilt | heading |
+|---|---|---|---|---|---|---|---|---|
+| flat floor | 20/20 | 0.19 m/s | 1° | 1° | 20/20 | 0.45 m/s | 1° | 1° |
+| bevelled edge 2 mm | 20/20 | 0.17 m/s | 4° | 1° | 20/20 | 0.34 m/s | 13° | 3° |
+| bevelled edge 4 mm | 20/20 | 0.10 m/s | 9° | 2° | 20/20 | 0.26 m/s | 14° | 5° |
+| bevelled edge 6 mm | 20/20 | 0.03 m/s | 11° | 39° | 20/20 | 0.14 m/s | 15° | 46° |
+| bevelled edge 7 mm | 20/20 | 0.04 m/s | 14° | 45° | 18/20 | 0.00 m/s | 15° | 94° |
+| bevelled edge 8 mm | 15/20 | 0.00 m/s | 13° | 92° | 15/20 | 0.00 m/s | 17° | 112° |
+| bevelled edge 10 mm | 0/20 | 0.00 m/s | 3° | 2° | 1/20 | 0.00 m/s | 13° | 120° |
+| cable 3.5 mm | 20/20 | 0.12 m/s | 5° | 2° | 20/20 | 0.38 m/s | 16° | 2° |
+| cable 5 mm | 20/20 | 0.09 m/s | 5° | 7° | 20/20 | 0.30 m/s | 16° | 3° |
+| cable 6 mm | 14/20 | 0.00 m/s | 7° | 52° | 17/20 | 0.00 m/s | 16° | 90° |
+| cable 7 mm | 7/20 | 0.00 m/s | 7° | 52° | 13/20 | 0.00 m/s | 16° | 90° |
+| cable 8 mm | 0/20 | 0.00 m/s | 5° | 53° | 6/20 | 0.00 m/s | 16° | 89° |
+| cable 9 mm | 0/20 | 0.00 m/s | 1° | 1° | 2/20 | 0.00 m/s | 14° | 53° |
+| two 5 mm cables | 19/20 | 0.00 m/s | 8° | 51° | 20/20 | 0.03 m/s | 18° | 11° |
+| bevelled edge 6 mm, friction 0.3 | 6/20 | 0.00 m/s | 10° | 92° | 10/20 | 0.00 m/s | 14° | 93° |
+| bevelled edge 6 mm, friction 0.5 | 19/20 | 0.00 m/s | 11° | 92° | 20/20 | 0.16 m/s | 16° | 32° |
+| bevelled edge 6 mm, 45 deg | 20/20 | 0.03 m/s | 5° | 52° | 20/20 | 0.24 m/s | 9° | 16° |
+| cable 6 mm, 45 deg | 20/20 | 0.02 m/s | 6° | 45° | 20/20 | 0.15 m/s | 9° | 49° |
+
+**Nova Carter** (drive wheel diameter 280 mm)
+
+| Obstacle | 0.2 m/s: over | slowest | tilt | heading | 0.47 m/s: over | slowest | tilt | heading |
+|---|---|---|---|---|---|---|---|---|
+| flat floor | 20/20 | 0.20 m/s | 0° | 2° | 20/20 | 0.47 m/s | 0° | 1° |
+| bevelled edge 10 mm | 20/20 | 0.17 m/s | 1° | 1° | 20/20 | 0.43 m/s | 1° | 2° |
+| bevelled edge 20 mm | 20/20 | 0.11 m/s | 2° | 2° | 20/20 | 0.36 m/s | 2° | 3° |
+| bevelled edge 30 mm | 18/20 | 0.00 m/s | 4° | 5° | 20/20 | 0.28 m/s | 4° | 2° |
+| square edge 45 mm | 0/20 | 0.00 m/s | 5° | 5° | 16/20 | 0.00 m/s | 5° | 12° |
+| square edge 60 mm | 0/20 | 0.00 m/s | 7° | 13° | 0/20 | 0.00 m/s | 7° | 16° |
+| cable 9 mm | 20/20 | 0.17 m/s | 1° | 1° | 20/20 | 0.43 m/s | 1° | 1° |
+| cable 15 mm | 20/20 | 0.16 m/s | 2° | 1° | 20/20 | 0.40 m/s | 2° | 2° |
+| cable 25 mm | 20/20 | 0.10 m/s | 3° | 1° | 20/20 | 0.32 m/s | 3° | 1° |
+| cable 9 mm, 30 deg | 20/20 | 0.12 m/s | 1° | 6° | 20/20 | 0.40 m/s | 1° | 5° |
+
+- The TurtleBot3 always got over edges of up to 6 mm and cables of up to 5 mm (straight across, default friction). Above
+  that it stops in some runs, and it may turn a lot even when it gets over.
+- Nova Carter always got over the 20 mm edge and the 25 mm cable. At 0.2 m/s it sometimes stops at the 30 mm edge.
+- A generated rug in a scene normally has a 1 mm collider whatever its thickness, so its edge does not stop a robot. With
+  `set_collider` = `box` it collides with its real thickness and bevelled edge (furniture on it is lifted by the thickness).
+
+#### Soft rugs and toys
+
+Rugs, clothes and soft toys are simulated as deformable bodies. With `--turn` the robot starts on the middle of the thing
+and turns on the spot by 360 degrees.
+
+```bash
+<venv>/bin/python scripts/isaac/traverse.py <scene>/ros/robot.usda --turn \
+    --lanes flat usd:rug/model.usdc rigid:rug/model.usdc
+```
+
+Results for Nova Carter (5 runs each) with a 12 mm rug (1.2 x 1.8 m, 5.6 kg) and a soft toy (30 cm tall, 276 g), both from
+[USDCraft-Daily-10K](https://huggingface.co/datasets/nvidia/USDCraft-Daily-10K) (Apache-2.0):
+
+| Run | Soft | Hard stand-in |
+|---|---|---|
+| Turn on the rug (1 rad/s) | full turn (at least 90 % of 360 deg) 0/5 | 5/5 (also 5/5 on the bare floor) |
+| Across the rug, 0.2 m/s | over 5/5, slowest 0.17 m/s | 5/5, 0.17 m/s |
+| Across the rug, 0.47 m/s | 5/5, 0.43 m/s | 5/5, 0.43 m/s |
+| Into the toy, 0.2 m/s | stopped 5/5 | stopped 4/5, pushed 1/5 |
+| Into the toy, 0.47 m/s | stopped 5/5 | stopped 2/5, pushed 3/5 |
+
+- With the default 32 solver iterations a deformable body sinks through the floor under the wheels, which then run on the
+  floor and not on the cloth. `traverse.py` uses 255. Raise `physxDeformableBody:solverPositionIterationCount` too when
+  you put deformable bodies in your own scene.
+- A run where the wheels went through the cloth and ran on the floor is `through` and does not count as over. The test is
+  meant for flat things under both wheels; crumpled clothes or a dragged cloth can be called `through` without it. It is
+  not made with `--turn`.
+- Results for clothes (a T-shirt, socks) are not usable even with 255 iterations: the cloth sinks below the floor.
+- Nor are those for a TurtleBot3 on a soft rug: it pitches forward at the edge and falls over (more than 60 degrees),
+  because the model's body has its center of mass right above the axle. Use a hard plate (`rug:<mm>` or `rigid:`) for it.
+- `/scan` does not see soft things: the LiDAR of `ros_run.py` is made of PhysX raycasts, and those of Isaac Sim 6.1 do not
+  hit deformable bodies. Whether Nav2 avoids soft things cannot be tried.
+
+#### What these results do not tell
+
+- The friction coefficients were not measured on real floors or rugs. Check on the real robot near the limits (6 to 9 mm
+  for the TurtleBot3, 30 to 45 mm for Nova Carter).
+- The TurtleBot3's results depend on where the center of mass of its body is, which was not measured on a real robot. With
+  it 4 cm further back and 7 cm up, it got over the 6 mm edge in 3 of 10 runs and over the 5 mm cable in none, at 0.2 m/s
+  (10 of 10 for both with the asset's value).
+- `rug:<mm>` is a hard plate: no pile that gives way, no edge that curls up. Cables or clothes winding around an axle are
+  not simulated.
 
 ### In a container
 

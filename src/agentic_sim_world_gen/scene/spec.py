@@ -669,7 +669,8 @@ class ObjectSpec(BaseModel):
         default="auto",
         description="static box collider (the asset's bbox, invisible, never moves) for assets without physics: "
         "auto = only when the asset is known to have none (SimReady with no PhysX variant and no rigid body), "
-        "box = always (check reported no_collider), none = never",
+        "box = always (check reported no_collider), none = never. A generic rug: auto = 1 mm, box = its real shape and "
+        "thickness, so that a robot meets its edge",
     )
     front_offset_deg: float = Field(
         default=0.0, description="correction added to the assumed asset front (e.g. 180 if it ends up backwards)"

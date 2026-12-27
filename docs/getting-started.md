@@ -301,6 +301,7 @@ AGENTIC_SIM_WORLD_GEN_DEPTH_DOWNLOAD=1 agentic-sim-world-gen fit-photos req.json
 check.jsonの主な項目：`unstable`（動いた・倒れた）、`sunk`（床に沈んだ）、`no_collider`（当たり判定が無い）、
 `static`（動かない固定物。家具なら問題ない）、物ごとの`max_displacement_m`・`moved_body`。
 `no_collider`の物は`set_collider`（`box`）でアセットと同じ大きさの見えない箱の当たり判定を付けられる（動かない固定物になる）。
+生成したラグだけは別で、`box`にすると箱でなくラグ自身の形（実際の厚みと斜めの縁）が当たり判定になる（ふだんは厚みによらず1 mm。[ロボットが縁を越えられるか](use-ros2.md)を見るとき用）。
 物理が無いと分かっているSimReadyのアセット（Vertivのラックなど）には最初から付く。
 Claude（MCP）や`agentic-sim-world-gen check`に返すのは要約で、物体IDごとの数と最大移動、問題のある物体の詳細だけ（物が多くても数千字）。
 

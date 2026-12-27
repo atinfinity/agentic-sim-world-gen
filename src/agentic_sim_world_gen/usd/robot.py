@@ -7,6 +7,7 @@ asset at /World/Robot with its variants.
     /World/Robot       Xform, reference to the asset, variants ROS and Sensors = Enabled
         <camera_mount parent>/agentic_sim_world_gen_camera   Camera (with camera=True only), looking along the base's +X
         <camera_mount parent>/agentic_sim_world_gen_camera_housing   its collider (guide)
+        <caster link>/agentic_sim_world_gen_ball   ball collider (guide) in place of the asset's box (TurtleBot3)
 
 /clock /odom /tf /scan are published and /cmd_vel is subscribed by scripts/isaac/ros_run.py. The wheel and
 LiDAR values go from ROBOTS into ros/robot.json, which ros_run.py reads.
@@ -43,10 +44,13 @@ ROBOTS: dict[str, dict[str, Any]] = {
         # rate [Hz]. intensity is a constant put on every hit point, since raycasts do not know the reflectivity
         # (the LD08 confidence is a uint8, 0-255). z: height of the scan plane above the ground [m] (slam_eval).
         "lidar": {"rays": 360, "range_min": 0.16, "range_max": 8.0, "hz": 5, "intensity": 200.0, "z": 0.182},
-        # Collision prims (relative to the robot root) that get a zero-friction physics material. The asset's
-        # caster is a box fixed to the body that drags on the floor at PhysX's default friction, so a small-w
-        # in-place turn never starts; the real robot has a rolling ball caster.
-        "frictionless": ["Geometry/base_footprint/base_link/caster_back_link/box"],
+        # The asset's caster is the box of ROBOTIS's URDF, fixed to the body; the real robot has a ball caster. Its
+        # corner hangs on a 3.5 mm cable, so it is replaced by the ball of ROBOTIS's Gazebo model
+        # (turtlebot3_gazebo/models/turtlebot3_burger/model.sdf): this radius [m], at the origin of its link.
+        "ball_casters": {"Geometry/base_footprint/base_link/caster_back_link": {"replaces": "box", "radius": 0.005}},
+        # Collision prims (relative to the robot root) that get a zero-friction physics material: the ball does
+        # not roll here, and at PhysX's default friction a small-w in-place turn never starts.
+        "frictionless": ["Geometry/base_footprint/base_link/caster_back_link/agentic_sim_world_gen_ball"],
         "odom_hz": 30,  # rate of /odom and /tf (odom -> base_link) [Hz]
         # add-robot --camera: the camera prim goes below `parent` (relative to the robot root; the link it
         # moves with), at xyz [m] in that link: in front of and above the body, below the LiDAR's top plate.
@@ -86,6 +90,7 @@ ROBOTS: dict[str, dict[str, Any]] = {
 }
 
 CAMERA_NAME = "agentic_sim_world_gen_camera"
+BALL_NAME = "agentic_sim_world_gen_ball"
 # The camera of add-robot --camera: image size [px], rate [Hz], horizontal field of view [deg], clipping [m],
 # and what ros_run.py publishes.
 CAMERA: dict[str, Any] = {
@@ -128,6 +133,22 @@ def _frictionless(stage: Usd.Stage, rels: list[str]) -> None:
         over = stage.OverridePrim(f"{ROBOT_PRIM}/{rel}")
         UsdShade.MaterialBindingAPI.Apply(over).Bind(mat, UsdShade.Tokens.strongerThanDescendants,
                                                      "physics")
+
+
+def _ball_casters(stage: Usd.Stage, casters: dict[str, dict[str, Any]]) -> None:
+    """A ball collider in each caster link (relative to ROBOT_PRIM) instead of the asset's own collider `replaces`."""
+    for rel, c in casters.items():
+        link = Sdf.Path(f"{ROBOT_PRIM}/{rel}")
+        ball = UsdGeom.Sphere.Define(stage, link.AppendChild(BALL_NAME))
+        for p in link.GetPrefixes():  # as in _camera: the asset's links stay overs
+            if p.pathElementCount > Sdf.Path(ROBOT_PRIM).pathElementCount:
+                stage.GetRootLayer().GetPrimAtPath(p).specifier = Sdf.SpecifierOver
+        r = c["radius"]
+        ball.CreateRadiusAttr(r)
+        ball.CreateExtentAttr([(-r, -r, -r), (r, r, r)])
+        ball.CreatePurposeAttr(UsdGeom.Tokens.guide)  # not in the images
+        UsdPhysics.CollisionAPI.Apply(ball.GetPrim())
+        stage.OverridePrim(link.AppendChild(c["replaces"])).SetActive(False)
 
 
 def _camera(stage: Usd.Stage, spec: dict[str, Any]) -> None:
@@ -183,6 +204,7 @@ def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], re
     xf = UsdGeom.Xformable(robot)
     xf.AddTranslateOp().Set(Gf.Vec3d(x, y, z))
     xf.AddRotateZOp().Set(float(yaw_deg))
+    _ball_casters(stage, spec.get("ball_casters", {}))
     _frictionless(stage, spec.get("frictionless", []))
     if camera:
         _camera(stage, spec)
