@@ -179,7 +179,8 @@ background. Do not run them together with `sim:=true`: that starts a second Isaa
 ### Automatic doors
 
 For every automatic door of the scene (an opening with `style: "auto_sliding"`), Isaac Sim offers these. `<id>` is the door's
-prim name: the opening's id with symbols replaced by `_` (`entry-1` becomes `entry_1`).
+prim name: the opening's id with symbols replaced by `_` (`entry-1` becomes `entry_1`). Give the
+opening an ASCII id that starts with a letter: other ids get a name that starts with `_`, and `ros2 service list` hides those.
 
 | Name | Type | What |
 |---|---|---|

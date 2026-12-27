@@ -147,7 +147,7 @@ env OMNI_KIT_ACCEPT_EULA=YES RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH
 
 ### 自動ドア
 
-シーンに自動ドア(`style: "auto_sliding"`の開口)があると、Isaac Sim がドアごとに次を出す。`<id>`はドアの prim 名で、開口の id の記号を`_`に替えたもの(`entry-1`なら`entry_1`)。
+シーンに自動ドア(`style: "auto_sliding"`の開口)があると、Isaac Sim がドアごとに次を出す。`<id>`はドアの prim 名で、開口の id の記号を`_`に替えたもの(`entry-1`なら`entry_1`)。開口の id は英字で始まる ASCII にする。それ以外は名前が`_`で始まり、`ros2 service list`に出なくなる。
 
 | 名前 | 型 | 内容 |
 |---|---|---|
