@@ -369,6 +369,7 @@ flowchart TD
   - 陳列を載せる什器は、`fixed`を書かなければ固定（剛体なし。`ResolvedScene.is_fixed`、`fixed: false`で動く剛体のまま）。動いた什器はcheckのsummaryの`fixtures_moved`に出る
   - 薄くて背の高い商品（厚さ2 cm未満で厚さの8倍以上の高さ）を立てて並べると倒れるので、`thin_stock`の警告になる（`lay_flat`か`hang`にする）
   - 寝かせて並べた商品（`lay_flat`）の剛体には、コライダーのbbox中心を`physics:centerOfMass`に書く（`reset_parts.set_com`。立てた商品は対象外）
+  - 複数の剛体でできた商品（ボトルとキャップ、箱とふたなど）を陳列するときは、1個を1つの剛体にまとめる（`reset_parts.one_body`）。別々の剛体のままだと、部品が押し合って棚から飛び散る。ふたやキャップは開かない
 - **小物**：`Room.density`（sparse / normal / lived_in）に応じて、机に本、ソファの前にラグ、のような小物`decor_*`を`create_scene`が足します。問題が増える置き方は捨てます（`service._apply_density`）。
 - **店の陳列**：店（`shop`と`STORE_PLACES`の25種：コンビニ・スーパー・ドラッグストア・書店・パン屋・自転車店・家具店など）では、同じ仕組みで空いている什器に商品を`fill`で並べます。
   商品は店の種類ごとの表（`decor.PRODUCTS`。冷蔵ケースは`COLD_PRODUCTS`、フックは`HANG`）から選び、隣の什器とは違う商品から始めます。

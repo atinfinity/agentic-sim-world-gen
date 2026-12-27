@@ -590,6 +590,127 @@ def test_stock_sdf_colliders_become_boxes(tmp_path, monkeypatch):
     assert not group.GetCustomDataByKey("agentic_sim_world_gen:merged_colliders")
 
 
+def test_a_stocked_product_of_several_bodies_becomes_one(tmp_path, monkeypatch):
+    """parts of one product pushed each other apart on the shelf. The product is one body: the API moves from
+    the parts to the asset's root, the masses add up, the joints are off, and a part that ignored its parent's
+    transform follows it, in the same place. The fixture, and the same asset outside a fill, keep their parts."""
+    pytest.importorskip("pxr")
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    from agentic_sim_world_gen.usd import reset_parts
+
+    src = Usd.Stage.CreateNew(str(tmp_path / "box.usda"))
+    src.SetDefaultPrim(UsdGeom.Xform.Define(src, "/Box").GetPrim())
+    for name, mass in (("base", 0.2), ("lid", 0.1), ("lid/latch", 0.05)):
+        body = UsdGeom.Xform.Define(src, f"/Box/{name}")
+        UsdPhysics.RigidBodyAPI.Apply(body.GetPrim())
+        mesh = UsdGeom.Mesh.Define(src, f"/Box/{name}/mesh").GetPrim()
+        UsdPhysics.CollisionAPI.Apply(mesh)
+        # the mass sits on the body, or (SimReady) on its collider
+        UsdPhysics.MassAPI.Apply(mesh if name == "base" else body.GetPrim()).CreateMassAttr(mass)
+    UsdGeom.Xformable(src.GetPrimAtPath("/Box/lid")).AddTranslateOp().Set(Gf.Vec3d(0, 0, .1))
+    latch = UsdGeom.Xformable(src.GetPrimAtPath("/Box/lid/latch"))
+    latch.SetResetXformStack(True)
+    latch.AddTranslateOp().Set(Gf.Vec3d(.03, 0, .12))
+    UsdPhysics.RevoluteJoint.Define(src, "/Box/hinge").CreateBody0Rel().SetTargets(["/Box/lid"])
+    plan = reset_parts.one_body_plan(src)
+    assert [b["path"] for b in plan[0]["bodies"]] == ["base", "lid", "lid/latch"]
+    assert plan[0]["mass"] == pytest.approx(0.35)
+    src.GetRootLayer().Save()
+
+    monkeypatch.setattr(reset_parts, "scan_one_body", lambda uri, cache: plan if uri.endswith("cup.usd") else [])
+    make(tmp_path, [
+        {"id": "g", "query": "gondola", "layout": {"center": True}},
+        {"id": "cups", "query": "cup noodle", "fill": {"on": "g", "levels": [0], "rows": 1}},
+    ])
+    usd = service.compose_scene(tmp_path / "s")["usd"]
+    stage = Usd.Stage.Open(usd)
+    for kid in stage.GetPrimAtPath("/World/Objects/cups").GetChildren():  # the real asset in place of the URL
+        refs = kid.GetChild("Asset").GetReferences()
+        refs.ClearReferences()
+        refs.AddReference(str(tmp_path / "box.usda"))
+    kids = stage.GetPrimAtPath("/World/Objects/cups").GetChildren()
+    assert kids
+    for kid in kids:
+        assert kid.GetCustomDataByKey("agentic_sim_world_gen:one_body") == 3
+        asset = kid.GetChild("Asset")
+        assert [p for p in Usd.PrimRange(kid) if p.HasAPI(UsdPhysics.RigidBodyAPI)] == [asset]
+        assert asset.GetAttribute("physics:mass").Get() == pytest.approx(0.35)
+        assert stage.GetPrimAtPath(f"{asset.GetPath()}/hinge").GetAttribute("physics:jointEnabled").Get() is False
+        part = UsdGeom.Xformable(stage.GetPrimAtPath(f"{asset.GetPath()}/lid/latch"))
+        assert not part.GetResetXformStack()
+        cache = UsdGeom.XformCache()
+        got = cache.GetLocalToWorldTransform(part.GetPrim()) * cache.GetLocalToWorldTransform(asset).GetInverse()
+        assert Gf.IsClose(got.ExtractTranslation(), Gf.Vec3d(.03, 0, .12), 1e-6)
+    assert not stage.GetPrimAtPath("/World/Objects/g").GetCustomDataByKey("agentic_sim_world_gen:one_body")
+
+
+def test_stock_without_physics_gets_no_body(tmp_path, monkeypatch):
+    """with the variant Physics=none the parts have no body and no collider; a body on the root would fall."""
+    pytest.importorskip("pxr")
+    from pxr import Usd
+
+    from agentic_sim_world_gen.usd import reset_parts
+
+    plan = [{"bodies": [{"path": "a", "instance": None}, {"path": "b", "instance": None}], "joints": [],
+             "mass": 1.0, "com": None, "parts": []}]
+    monkeypatch.setattr(reset_parts, "scan_one_body", lambda uri, cache: plan if uri.endswith("cup.usd") else [])
+    for i, (variants, want) in enumerate((({}, 2), ({"Physics": "none"}, None))):
+        make(tmp_path / str(i), [
+            {"id": "g", "query": "gondola", "layout": {"center": True}},
+            {"id": "cups", "query": "cup noodle", "variants": variants, "fill": {"on": "g", "levels": [0], "rows": 1}},
+        ])
+        stage = Usd.Stage.Open(service.compose_scene(tmp_path / str(i) / "s")["usd"])
+        kids = stage.GetPrimAtPath("/World/Objects/cups").GetChildren()
+        assert kids and all(k.GetCustomDataByKey("agentic_sim_world_gen:one_body") == want for k in kids)
+
+
+def test_one_body_laid_flat_gets_one_centre_of_mass(tmp_path):
+    """The parts' colliders carry a centre of mass; the one body gets the middle of them all, and
+    writing it keeps the body API already on the prim."""
+    pytest.importorskip("pxr")
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    from agentic_sim_world_gen.usd import reset_parts
+
+    src = Usd.Stage.CreateNew(str(tmp_path / "two.usda"))
+    src.SetDefaultPrim(UsdGeom.Xform.Define(src, "/A").GetPrim())
+    for name, z in (("one", 0.0), ("two", 2.0)):
+        UsdPhysics.RigidBodyAPI.Apply(UsdGeom.Xform.Define(src, f"/A/{name}").GetPrim())
+        cube = UsdGeom.Cube.Define(src, f"/A/{name}/c")
+        cube.AddTranslateOp().Set(Gf.Vec3d(0, 0, z))
+        UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
+        UsdPhysics.MassAPI.Apply(cube.GetPrim()).CreateCenterOfMassAttr(Gf.Vec3f(0, 0, .5))
+    plan = reset_parts.one_body_plan(src)[0]
+    assert plan["com"] == pytest.approx([0, 0, 1])
+    src.GetRootLayer().Save()
+    scene = Usd.Stage.CreateInMemory()
+    asset = scene.DefinePrim("/U/Asset")
+    asset.GetReferences().AddReference(str(tmp_path / "two.usda"))
+    reset_parts.one_body(scene, "/U/Asset", plan)
+    reset_parts.set_com(scene, "/U/Asset", [{"path": ".", "com": plan["com"]}])
+    assert asset.HasAPI(UsdPhysics.RigidBodyAPI) and asset.HasAPI(UsdPhysics.MassAPI)
+    assert asset.GetAttribute("physics:centerOfMass").Get() == Gf.Vec3f(0, 0, 1)
+    assert not scene.GetPrimAtPath("/U/Asset/one").HasAPI(UsdPhysics.RigidBodyAPI)
+
+
+def test_one_body_plan_leaves_mass_out_when_a_part_has_none(tmp_path):
+    """A mass that covers only some of the parts would be too small; PhysX then works it out itself."""
+    pytest.importorskip("pxr")
+    from pxr import Usd, UsdGeom, UsdPhysics
+
+    from agentic_sim_world_gen.usd import reset_parts
+
+    src = Usd.Stage.CreateInMemory()
+    src.SetDefaultPrim(UsdGeom.Xform.Define(src, "/A").GetPrim())
+    one = UsdGeom.Xform.Define(src, "/A/one").GetPrim()
+    UsdPhysics.RigidBodyAPI.Apply(one)
+    UsdPhysics.MassAPI.Apply(one).CreateMassAttr(1.0)
+    assert reset_parts.one_body_plan(src) == []  # a single body is left as it is
+    UsdPhysics.RigidBodyAPI.Apply(UsdGeom.Xform.Define(src, "/A/two").GetPrim())
+    assert reset_parts.one_body_plan(src)[0]["mass"] is None
+
+
 def test_stock_merge_colliders_and_com(tmp_path, monkeypatch):
     """A stocked product's merge_paths bodies get the merged box in every unit (not on the shelf), scanned once per
     object; a lay_flat product keeps the centerOfMass from com_paths."""

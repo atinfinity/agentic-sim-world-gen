@@ -365,6 +365,7 @@ An object whose center is on a raised level is placed at that height by the solv
   - A fixture that something is stocked on is fixed (no rigid bodies) unless `fixed` is set (`ResolvedScene.is_fixed`; `fixed: false` keeps it a rigid body). Fixtures that moved are listed in the check summary as `fixtures_moved`
   - Thin, tall products stood upright (under 2 cm thick and at least 8 times as tall) fall over and get a `thin_stock` warning (use `lay_flat` or `hang`)
   - Laid-flat products (`lay_flat`) get the bbox center of their colliders as the body's `physics:centerOfMass` (`reset_parts.set_com`; not for upright stock)
+  - A stocked product whose asset has several rigid bodies (a bottle and its cap, a box and its lid) becomes one rigid body (`reset_parts.one_body`): as separate bodies the parts pushed each other apart and flew off the shelf. Its lid or cap does not open
 - **Small items**: depending on `Room.density` (sparse / normal / lived_in), `create_scene` adds small items `decor_*`, like books on a desk or a rug in front of a sofa. Placements that add problems are discarded (`service._apply_density`).
 - **Store displays**: in stores (`shop` and the 25 kinds in `STORE_PLACES`: convenience store, supermarket, drugstore, bookstore, bakery, bike shop, furniture store, etc.), the same mechanism stocks empty fixtures with goods via `fill`.
   Goods come from per-store tables (`decor.PRODUCTS`, `COLD_PRODUCTS` for refrigerated cases, `HANG` for hooks), and each fixture starts with different goods from its neighbor.

@@ -234,6 +234,109 @@ def remove_bodies(stage, ref_path: str, bodies: list[dict[str, Any]], joints: li
     return len(opened)
 
 
+def _prepend_api(spec, *names: str) -> None:
+    """Add `names` to the spec's prepended apiSchemas, keeping what the spec already adds and deletes."""
+    from pxr import Sdf
+
+    old = spec.GetInfo("apiSchemas") if spec.HasInfo("apiSchemas") else Sdf.TokenListOp()
+    new = Sdf.TokenListOp()
+    new.prependedItems = [*(n for n in old.prependedItems if n not in names), *names]
+    if old.appendedItems:
+        new.appendedItems = [n for n in old.appendedItems if n not in names]
+    if old.deletedItems:
+        new.deletedItems = [n for n in old.deletedItems if n not in names]
+    spec.SetInfo("apiSchemas", new)
+
+
+def one_body_plan(stage) -> list[dict[str, Any]]:
+    """What one_body needs to turn an asset of several rigid bodies into one, as a list of one entry ([] for an asset
+    of fewer than two bodies): {bodies, joints (_part_paths entries below the root), mass, parts}. mass is the sum
+    of the bodies' authored masses (a body's own, else its colliders'), None when a body has none. com is the bbox
+    centre of all colliders when com_paths finds a body to correct, else None. parts are the prims with
+    !resetXformStack!, with the matrix that puts them in the same place as an ordinary child."""
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    if not root:
+        return []
+    bodies = body_paths(stage)
+    prims = [root.GetPrimAtPath(b["path"]) for b in bodies]
+    if root.HasAPI(UsdPhysics.RigidBodyAPI):
+        prims.insert(0, root)
+    if len(prims) < 2:
+        return []
+
+    def own_mass(p) -> float:
+        return float(p.GetAttribute("physics:mass").Get() or 0) if p.HasAPI(UsdPhysics.MassAPI) else 0.0
+
+    def mass(body) -> float:
+        if own_mass(body):
+            return own_mass(body)
+        total = 0.0
+        it = iter(Usd.PrimRange(body, Usd.TraverseInstanceProxies()))
+        for p in it:
+            if p != body and p.HasAPI(UsdPhysics.RigidBodyAPI):
+                it.PruneChildren()  # a nested body has its own mass
+            elif p.HasAPI(UsdPhysics.CollisionAPI):
+                if not own_mass(p):
+                    return 0.0
+                total += own_mass(p)
+        return total
+
+    masses = [mass(p) for p in prims]
+    cache = UsdGeom.XformCache(Usd.TimeCode.Default())
+    parts = []
+    for part in scan_stage(stage):
+        p = root.GetPrimAtPath(part["path"])
+        m = cache.GetLocalToWorldTransform(p) * cache.GetLocalToWorldTransform(p.GetParent()).GetInverse()
+        parts.append({**part, "matrix": [float(v) for row in m for v in row]})
+    com = None
+    if com_paths(stage):
+        purposes = [UsdGeom.Tokens.default_, UsdGeom.Tokens.render, UsdGeom.Tokens.proxy, UsdGeom.Tokens.guide]
+        boxes = UsdGeom.BBoxCache(Usd.TimeCode.Default(), purposes, True)
+        box = Gf.Range3d()
+        for p in Usd.PrimRange(root, Usd.TraverseInstanceProxies()):
+            if p.HasAPI(UsdPhysics.CollisionAPI):
+                box.UnionWith(boxes.ComputeRelativeBound(p, root).ComputeAlignedRange())
+        com = None if box.IsEmpty() else [float(v) for v in box.GetMidpoint()]
+    return [{"bodies": bodies, "joints": joint_paths(stage), "mass": sum(masses) if all(masses) else None,
+             "com": com, "parts": parts}]
+
+
+def scan_one_body(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """one_body_plan of the asset at `uri`, cached by uri."""
+    return _scan_cached("one_body", one_body_plan, uri, cache_dir)
+
+
+def one_body(stage, ref_path: str, plan: dict[str, Any]) -> int:
+    """Make the asset at ref_path one rigid body (one_body_plan): PhysicsRigidBodyAPI moves from its parts to
+    ref_path, with their masses added up, and the joints are off. The API is deleted and not merely disabled: the
+    colliders of a disabled body did not join the body above it, and the products fell through the shelf.
+    A part with !resetXformStack! becomes an ordinary child, or it would stay behind when the body moves. Call it
+    after place(). Returns how many instances were opened."""
+    from pxr import Gf, Sdf
+
+    opened = remove_bodies(stage, ref_path, plan["bodies"], plan["joints"])
+    layer = stage.GetEditTarget().GetLayer()
+
+    def put(spec, name, type_name, value) -> None:
+        attr = spec.attributes.get(name) or Sdf.AttributeSpec(spec, name, type_name)
+        attr.default = value
+
+    for p in plan["parts"]:
+        if p.get("instance"):
+            Sdf.CreatePrimInLayer(layer, f"{ref_path}/{p['instance']}").instanceable = False
+        spec = Sdf.CreatePrimInLayer(layer, f"{ref_path}/{p['path']}")
+        put(spec, OP, Sdf.ValueTypeNames.Matrix4d, Gf.Matrix4d(*p["matrix"]))
+        put(spec, "xformOpOrder", Sdf.ValueTypeNames.TokenArray, [OP])
+    root = Sdf.CreatePrimInLayer(layer, ref_path)
+    _prepend_api(root, "PhysicsRigidBodyAPI", "PhysicsMassAPI")
+    put(root, "physics:rigidBodyEnabled", Sdf.ValueTypeNames.Bool, True)
+    if plan["mass"]:
+        put(root, "physics:mass", Sdf.ValueTypeNames.Float, plan["mass"])
+    return opened
+
+
 def com_paths(stage) -> list[dict[str, Any]]:
     """[{path, com (x, y, z), instance}] for each rigid body under (or at) the default prim that has no authored
     physics:centerOfMass of its own while a collider below it does (SimReady food boxes write it on the mesh only;
@@ -298,7 +401,7 @@ def set_com(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
             Sdf.CreatePrimInLayer(layer, f"{ref_path}/{b['instance']}").instanceable = False
             opened.add(b["instance"])
         spec = Sdf.CreatePrimInLayer(layer, ref_path if b["path"] == "." else f"{ref_path}/{b['path']}")
-        spec.SetInfo("apiSchemas", Sdf.TokenListOp.Create(prependedItems=["PhysicsMassAPI"]))
+        _prepend_api(spec, "PhysicsMassAPI")
         attr = spec.attributes.get("physics:centerOfMass") or Sdf.AttributeSpec(
             spec, "physics:centerOfMass", Sdf.ValueTypeNames.Point3f)
         attr.default = Gf.Vec3f(*b["com"])
