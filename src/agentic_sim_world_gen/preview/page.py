@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-from agentic_sim_world_gen import purpose_check
+from agentic_sim_world_gen import atomic, purpose_check
 from agentic_sim_world_gen.preview import changes
 from agentic_sim_world_gen.scene.spec import Assumption, ResolvedScene, record_from_dict
 
@@ -971,15 +971,16 @@ def scene_hash(d: Path) -> str:
     return hashlib.sha1(raw).hexdigest()[:16]
 
 
-def mark(d: str | Path, what: str) -> None:
+def mark(d: str | Path, what: str, made_from: str | None = None) -> None:
     """Remember which scene.resolved.json the USD ("usd") or the Isaac Sim check ("check") was made from,
-    so re-saving an unchanged scene does not make them look outdated."""
+    so re-saving an unchanged scene does not make them look outdated. made_from: its scene_hash, taken before it was
+    read (default: the one now, wrong after an edit in between)."""
     d = Path(d)
     try:
         st = json.loads((d / STATE).read_text())
     except (OSError, ValueError):
         st = {}
-    st.setdefault("made_from", {})[what] = scene_hash(d)
+    st.setdefault("made_from", {})[what] = made_from or scene_hash(d)
     if what == "usd":
         st.pop("usd_error", None)
     _write_state(d, st)
@@ -2096,11 +2097,9 @@ def write(scene: ResolvedScene, d: str | Path, issues: list[dict[str, Any]], eve
             snap = old.get("snap")
     stamp = f"{time.time():.6f}"
     page = d / PAGE
-    tmp = page.with_suffix(".tmp")
     made_from = old.get("made_from") or {}
-    tmp.write_text(render(scene, d, issues, ev, stamp, made_from, hist, usability, taste, usd_error=old.get("usd_error")),
-                   encoding="utf-8")
-    tmp.replace(page)  # the page must exist before the stamp tells the browser to reload
+    # the page must exist before the stamp tells the browser to reload
+    atomic.write(page, render(scene, d, issues, ev, stamp, made_from, hist, usability, taste, usd_error=old.get("usd_error")))
     _write_state(d, {"v": stamp, "event": ev, "made_from": made_from, "history": hist, "snap": snap,
                      **({"usd_error": old["usd_error"]} if old.get("usd_error") else {})})
     return page

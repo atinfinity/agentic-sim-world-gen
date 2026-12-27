@@ -22,6 +22,7 @@ import os
 import shutil
 import threading
 import time
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,9 @@ DEFAULT_SOURCES = "simready-central,isaac,polyhaven"
 
 log = logging.getLogger(__name__)
 
+# held while scene.usda is composed or its layers are reloaded: USD shares an open layer within the process, and a reload
+# throws away what compose_scene has not saved yet (the preview server composes in a thread)
+usd_lock = threading.RLock()
 
 _provider: AssetProvider | None = None
 
@@ -864,6 +868,20 @@ def _event(scene: str | Path, text: str, focus: str | None = None, busy: bool = 
         pass
 
 
+def _redraw(scene: str | Path) -> None:
+    """Write preview.html again without saving the scene: the background compose calls it while edits go on, and a
+    save of what it loaded would undo an edit made in between. Again when one was, so the page shows the edit."""
+    from agentic_sim_world_gen.preview import page
+
+    d = _resolved_path(scene).parent
+    for _ in range(3):
+        before = page.scene_hash(d)
+        s = load(scene)
+        page.write(s, d, _issues(s), usability=_usability(s), taste=_taste(s, d))
+        if page.scene_hash(d) == before:
+            return
+
+
 def _issues(s: ResolvedScene) -> list[dict[str, Any]]:
     out = [{"kind": i.kind, "objects": list(i.objects), "detail": i.detail} for i in solve(s) + check(s)]
     return out + _window_void(s)
@@ -1298,9 +1316,21 @@ def compose_scene(scene: str | Path, out: str | Path | None = None, localize: bo
     """log=False: no history entry of its own (the preview page rewrites the USD after each edit) and no photo
     gate. not_in_photos: {object id: why} for furniture the photos cannot locate, or a located id removed on
     purpose (merged into an array) (kept; "" removes one)."""
+    with usd_lock:
+        try:
+            return _compose_scene(scene, out, localize, log, not_in_photos)
+        except Exception as e:  # its traceback would keep the stage, so scene.usda, open after the lock is released
+            traceback.clear_frames(e.__traceback__)
+            raise
+
+
+def _compose_scene(scene: str | Path, out: str | Path | None, localize: bool, log: bool,
+                   not_in_photos: dict[str, str] | None) -> dict[str, Any]:
+    from agentic_sim_world_gen.preview.page import mark, scene_hash
     from agentic_sim_world_gen.usd.compose import compose
 
     path = _resolved_path(scene)
+    made_from = scene_hash(path.parent)  # before it is read: an edit while it composes leaves the USD stale
     s = ResolvedScene.load(path)
     if s.spec.layout_options and log:
         raise ValueError("layout options are still open: choose_layout(name) with the user's pick, or 'best', first")
@@ -1341,13 +1371,11 @@ def compose_scene(scene: str | Path, out: str | Path | None = None, localize: bo
     warnings += _tint_warnings(stage) + _screen_warnings(stage) + _fixed_warnings(stage)
     tints = _tint_report(stage)
     if out_path == path.parent / "scene.usda":
-        from agentic_sim_world_gen.preview.page import mark
-
-        mark(path.parent, "usd")
+        mark(path.parent, "usd", made_from)
     if log:
         _event(scene, f"USD を書き出し：{out_path.name}")
     else:
-        _mutate.refresh(scene)  # the page shows the USD as up to date, the last step stays the edit
+        _redraw(scene)  # the page shows the USD as up to date, the last step stays the edit
     st = _read.status(path)
     res = {"usd": str(out_path), "localized_assets": len(uri_map), "issues": st["issues"]}
     if warnings:
@@ -1572,6 +1600,7 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     urdf_cache_key,
     urdf_cache_root,
 )
+from agentic_sim_world_gen.service.map3d import map_3d  # noqa: F401
 from agentic_sim_world_gen.service.mutate import (  # noqa: F401
     _ITEM_WORDS,
     AUTO_BASIS,

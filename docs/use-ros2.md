@@ -324,6 +324,50 @@ uv run agentic-sim-world-gen slam-eval <scene> --map <path>/slam.yaml    # --isa
 - slam_toolbox 2.8.5(Jazzy の apt)は、地図の +x・+y の端にある壁を落とすことがある。その壁は`missing_objects`に出る。
 - Isaac Sim の`/odom`には誤差が無い。点数は、実機で同じ設定を使ったときより良く出る。
 
+### 3D の地図を作る
+
+段差のある床・階段・屋外のように、2D の地図では高さが分からないシーン向けに、シーンの形から 3D の地図を作る。Isaac Sim は要らない。
+
+```bash
+uv run agentic-sim-world-gen compose <scene>
+uv run agentic-sim-world-gen map-3d <scene>       # --resolution(0.05 m)、--closed-doors
+```
+
+MCP では`nav_map`に`map_3d=true`を付ける(`--closed-doors`は CLI だけ)。
+
+| ファイル | 中身 |
+|---|---|
+| `nav/map3d.pcd` | 点群(PCD v0.7、binary、x y z)。occupied のボクセルごとに、実際の面の上の点が 1 つ |
+| `nav/map3d.bt` | OctoMap(binary) |
+| `nav/map3d.json` | 解像度、範囲、ボクセルの数、開けたドア、地図に入らなかった物 |
+
+座標はシーンのままで、`nav/map.yaml`の`map`と同じ。`slam:=true`の`map`はロボットの出発点が原点なので合わない。
+
+センサーで見た地図ではなく、形から計算した正解の地図。
+
+- **occupied**: free に接している面。上面が z = 0 の床は、その下のボクセル(−0.05〜0 m)に入る。
+- **free**: 2D の地図で走れる床の上の空間から、面を越えずにつながる所の全部。机の下や棚の段の間も入る。
+- **unknown**(書かない): 物・壁・床・閉じた家具の中、床の下、部屋の外。
+
+何が入るか:
+
+- `scene.usda`の見えている形(purpose が default と render)。collider ではない。
+- ガラスは occupied。実際の LiDAR は素通しするので、LiDAR で作った地図とはここが違う。
+- 自動ドアの扉は、ロボットが来ると開くので外す。`--closed-doors`で入れる。
+- 物の位置は配置したとおりで、物理で落ち着いた後ではない。ロボットは入らない。
+- 細分割曲面は細分割する前の形、骨格のあるメッシュは元の姿勢、透過の模様(葉など)は板のまま。曲線と点だけの物、NaN を含む形は入らず、`warnings`に名前が出る。
+
+どちらのファイルも面だけを持つので、中身の詰まった物も中は空になる。範囲は 2D の地図と同じで、上は範囲の中で一番高い物まで(床から少なくとも 2 m、最大 50 m)。大きすぎるシーンでは、2D の地図と同じく解像度を粗くする(使った値は`resolution`)。
+
+ROS 2 で読むとき(Jazzy、`ros-jazzy-octomap-server`):
+
+```bash
+ros2 run octomap_server octomap_server_node --ros-args -p octomap_path:=<scene>/nav/map3d.bt -p frame_id:=map \
+  -p occupancy_min_z:=0.1 -p occupancy_max_z:=1.0
+```
+
+`occupancy_min_z`と`occupancy_max_z`は、`/projected_map`で障害物に数える高さの範囲。既定のままだと床も障害物になり、free が無くなる。床からの高さではなく`map`での高さなので、0.1 m より高い床は障害物になる。段差のあるシーンの 2D の地図には`nav/map.*`を使う。
+
 ### ガラスと鏡を LiDAR が見誤る場合を試す
 
 `/scan`は、ふだんはガラスも鏡も普通の壁と同じように見える。`optics:=true`で起動すると、光線がガラスを通り抜けて向こう側の物までの距離になり、鏡では反射した先の物までの距離になる(鏡の奥に部屋が続いているように見える)。

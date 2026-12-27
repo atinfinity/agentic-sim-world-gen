@@ -24,6 +24,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from agentic_sim_world_gen import atomic
 from agentic_sim_world_gen.assets.record import AssetRecord
 from agentic_sim_world_gen.scene.columns import Column, FloorArea
 from agentic_sim_world_gen.scene.columns import check as check_columns
@@ -1265,11 +1266,8 @@ class ResolvedScene(BaseModel):
             f.fill is not None and f.fill.on == o.id for f in self.spec.objects)
 
     def save(self, path: str | Path) -> None:
-        # write then rename, so the preview's USD thread never reads half a file
-        path = Path(path)
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps(self.to_json_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(path)
+        # whole or not at all, so the preview's USD thread never reads half a file
+        atomic.write(path, json.dumps(self.to_json_dict(), ensure_ascii=False, indent=2))
 
     def to_json_dict(self) -> dict[str, Any]:
         """model_dump without the opt-in fields left at their default: objects' fixed=False and

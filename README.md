@@ -103,7 +103,7 @@ One run end to end (the example in [Getting Started](docs/en/getting-started.md#
 - People: opt-in `actors: true` bakes a navmesh over the floor and gives objects with a `seat` a Sit effector for
   `omni.anim.behavior` characters; nothing is written unless asked ([People: walking and sitting](#people-walking-and-sitting))
 - Synthetic data with Replicator: RGB, 2D boxes, segmentation, depth (COCO / KITTI)
-- For robotics: `nav_map` writes a 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors ([How it works, "Other Isaac Sim jobs"](docs/en/architecture.md#other-isaac-sim-jobs))
+- For robotics: `nav_map` writes a 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors. For raised floors and outdoor sites it also writes a 3D point cloud (`.pcd`) and an OctoMap (`.bt`) with `map_3d=true` ([How it works, "Other Isaac Sim jobs"](docs/en/architecture.md#other-isaac-sim-jobs))
 - Licenses: source and license of every asset recorded in the USD and in `LICENSES.md`
 
 Objects are placed by relation, not by coordinates; the solver works out the position and the direction, and keeps
@@ -193,7 +193,7 @@ Main tools (arguments for all 69 are in [.claude/skills/world-gen/tools.md](.cla
 | set_input / compare_photo | Record the source and camera of an input photo / render from the same viewpoint and show it side by side (Ubuntu only) |
 | fit_photos | With several photos of one room, solve the room size, openings and each camera from landmarks in the photos |
 | place_from_photos / measure_photo | Place objects whose positions were found from photos / compare a photo with dimensions |
-| nav_map | A 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors |
+| nav_map | A 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors. With `map_3d=true` also a 3D point cloud and an OctoMap |
 | slam_eval | Scores a map made by SLAM against the true map: the scene cut at the height of the LiDAR ([ROS 2](docs/en/use-ros2.md#make-a-slam-map-and-score-it)) |
 | make_building | Stacks finished scenes as floors and joins them with an elevator that a Nav2 robot can ride ([ROS 2](docs/en/use-ros2.md#take-an-elevator-to-another-floor)) |
 | make_variants | Make variants of a finished scene (assets, layout, materials, sizes) |

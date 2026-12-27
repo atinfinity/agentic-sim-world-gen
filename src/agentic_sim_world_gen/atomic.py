@@ -8,6 +8,7 @@ the rename is atomic: readers see the old file or the whole new one, and the las
 
 from __future__ import annotations
 
+import contextlib
 import os
 import uuid
 from pathlib import Path
@@ -43,12 +44,21 @@ def export_layer(layer, path: str | Path) -> None:
 
 def write(path: str | Path, data: bytes | str) -> None:
     """Write `data` to `path` whole or not at all (str as UTF-8); makes the directory."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = temp_for(path)
+    write_all({Path(path): data})
+
+
+def write_all(files: dict[Path, bytes | str]) -> None:
+    """Write files that belong together: none is replaced before all of them are on the disk. The one that says what
+    is in the others goes last."""
+    tmps = {path: temp_for(path) for path in files}
     try:
-        tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
-        os.replace(tmp, path)
+        for path, data in files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmps[path].write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
+        for path, tmp in tmps.items():
+            os.replace(tmp, path)
     except BaseException:
-        tmp.unlink(missing_ok=True)
+        for tmp in tmps.values():
+            with contextlib.suppress(OSError):  # the error to report is the first one
+                tmp.unlink(missing_ok=True)
         raise
