@@ -77,7 +77,7 @@ class Room(BaseModel):
         default=None, description="巾木: {height 0.06, thickness 0.01, surface trim_white, color, walls} (true = defaults)")
     lighting: str = Field(
         default="studio",
-        description="studio, daylight, home, office, warehouse, night; outdoor: sun, overcast, dusk, street_night",
+        description="studio, daylight, home, office, warehouse, night; outdoor: morning, sun, overcast, dusk, street_night",
     )
     lighting_scale: float = Field(default=1.0, gt=0, description="multiplies every light intensity")
     light_kelvin: float | None = Field(
@@ -144,7 +144,7 @@ class Room(BaseModel):
     )
     sky: str | None = Field(
         default=None,
-        description="dome sky image: clear, partly_cloudy, overcast, evening, night (Isaac Sim skies), a path/URL "
+        description="dome sky image: clear, partly_cloudy, overcast, morning, sunset, evening, night (Isaac Sim skies), a path/URL "
         "to a lat-long HDR, or none; default from the lighting preset",
     )
 

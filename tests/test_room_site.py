@@ -220,3 +220,20 @@ def test_area_speed_limit_round_trip(tmp_path):  #: m/s, optional, left out of t
     areas = __import__("json").loads((tmp_path / "r.json").read_text())["spec"]["room"]["site"]["areas"]
     assert areas[0]["speed_limit"] == 0.3 and all("speed_limit" not in a for a in areas[1:])
     assert ResolvedScene.load(tmp_path / "r.json").model_dump() == s.model_dump()
+
+
+def test_site_morning_turns_its_sky(tmp_path):
+    """the site takes the low-sun presets like an outdoor room, at SITE_LIGHT."""
+    pytest.importorskip("pxr")
+    from agentic_sim_world_gen.scene.looks import LIGHTING
+    from agentic_sim_world_gen.usd.compose import compose
+    from agentic_sim_world_gen.usd.look import SITE_LIGHT
+
+    scene(tmp_path, [])
+    service.set_room(tmp_path / "t", site={"around": 5, "lighting": "morning"})
+    stage = compose(service.load(tmp_path / "t"), tmp_path / "scene.usda")
+    p = LIGHTING["morning"]
+    dome, sun = (stage.GetPrimAtPath(f"/World/Lights/{n}") for n in ("Dome", "Sun"))
+    assert dome.GetAttribute("xformOp:rotateXYZ").Get()[2] == pytest.approx(p["sky_rotate"])
+    assert dome.GetAttribute("inputs:intensity").Get() == pytest.approx(p["dome"] * SITE_LIGHT)
+    assert sun.GetAttribute("inputs:intensity").Get() == pytest.approx(p["sun"] * SITE_LIGHT)

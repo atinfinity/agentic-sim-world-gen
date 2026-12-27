@@ -2,9 +2,10 @@
 
 import pytest
 
-from agentic_sim_world_gen import service
+from agentic_sim_world_gen import license, service
 from agentic_sim_world_gen.assets.record import AssetRecord
 from agentic_sim_world_gen.layout.room import RoomGeometry
+from agentic_sim_world_gen.scene.looks import LIGHTING, SKY_SUN, sky_url
 from agentic_sim_world_gen.scene.site import convex_pieces, signed_area, triangulate
 from agentic_sim_world_gen.scene.spec import Room
 
@@ -181,3 +182,48 @@ def test_flat_areas_not_above_ground_level(tmp_path):
     assert max(tops["road"], tops["yard"]) == pytest.approx(0) and tops["road"] < tops["yard"]  # objects at z=0 don't penetrate
     ground = max(v[2] for v in stage.GetPrimAtPath("/World/Room/Ground").GetAttribute("points").Get())
     assert ground < min(tops.values())
+
+
+LOW_SUN = ("morning", "dusk")  # the presets whose sky image has a low sun, turned to the Sun light
+
+
+def test_low_sun_presets_agree_with_their_sky():
+    """The sun in the image (SKY_SUN, turned by sky_rotate) stands where the Sun light is: one shadow, not two."""
+    for name in LOW_SUN:
+        p = LIGHTING[name]
+        u, elevation = SKY_SUN[p["sky"]]
+        tilt, _, turn = p["sun_angle"]
+        assert 90 - tilt == pytest.approx(elevation, abs=0.5), name  # same height
+        off = p["sky_rotate"] - 360 * u - (turn - 90)
+        assert (off + 180) % 360 - 180 == pytest.approx(0, abs=0.5), name
+    azimuth = {n: (LIGHTING[n]["sun_angle"][2] - 90) % 360 for n in LOW_SUN}
+    assert azimuth["morning"] > 270 or azimuth["morning"] < 90  # east half
+    assert 90 < azimuth["dusk"] < 270  # west half
+
+
+@pytest.mark.parametrize("lighting", LOW_SUN)
+@pytest.mark.parametrize("sky", [None, "none", "clear"])
+def test_compose_low_sun(tmp_path, lighting, sky):
+    pytest.importorskip("pxr")
+    from pxr import UsdLux
+
+    from agentic_sim_world_gen.usd.compose import compose
+    from agentic_sim_world_gen.usd.look import PLAIN_DOME
+
+    scene(tmp_path, [], lighting=lighting, **({"sky": sky} if sky else {}))
+    s = service.load(tmp_path / "t")
+    stage = compose(s, tmp_path / "scene.usda")
+    p = LIGHTING[lighting]
+    dome = UsdLux.DomeLight(stage.GetPrimAtPath("/World/Lights/Dome"))
+    turn = dome.GetPrim().GetAttribute("xformOp:rotateXYZ")
+    if sky is None:
+        assert dome.GetTextureFileAttr().Get().path == sky_url(p["sky"])
+        assert turn.Get()[2] == pytest.approx(p["sky_rotate"])
+        env = license.report(s)["environment"][0]
+        assert env["license"] == "NVIDIA-Isaac-Sim" and env["uri"] == sky_url(p["sky"])
+    else:  # another image (or none) is not turned: sky_rotate belongs to the preset's own
+        assert not turn
+        assert dome.GetIntensityAttr().Get() == pytest.approx(PLAIN_DOME if sky == "none" else p["dome"])
+    sun = stage.GetPrimAtPath("/World/Lights/Sun")
+    assert tuple(sun.GetAttribute("xformOp:rotateXYZ").Get()) == pytest.approx(p["sun_angle"])
+    assert sun.GetAttribute("inputs:colorTemperature").Get() == pytest.approx(p["kelvin_sun"])

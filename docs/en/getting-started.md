@@ -286,7 +286,7 @@ The same steps are at the top of `scripts/depth/moge_depth.py`. Depth is saved n
 | Feature | Example | Details |
 |---|---|---|
 | Repeated placement | `agentic-sim-world-gen resolve examples/warehouse_racks.json -o out/racks` (rows of racks + aisles) | [Layout](architecture.md#4-layout) (`set_array`) |
-| Outdoor | `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/yard` (road, sidewalk, buildings, sky) | [Data](architecture.md#2-data) |
+| Outdoor | `agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/yard` (road, sidewalk, buildings, sky). `room.lighting` sets the time of day: `morning`, `sun` (midday), `dusk` (evening), `street_night` (`overcast` for a cloudy day) | [Data](architecture.md#2-data) |
 | People walking and sitting | `agentic-sim-world-gen resolve examples/small_restaurant.json -o out/restaurant` (a small restaurant with 4 tables and 10 chairs; `actors: true`) | [Composing the USD](architecture.md#6-composing-the-usd), "People walking and sitting" |
 | Shops and other places | `agentic-sim-world-gen resolve examples/konbini.json -o out/konbini`. More examples are listed below the table | [Data](architecture.md#2-data) |
 | Floor plan from BIM (IFC) | `agentic-sim-world-gen plan examples/plans/konbini_bim.ifc -o out/konbini_plan` (a convenience store with 15 pieces of furniture; `examples/plans/make_konbini_ifc.py` writes it) | `src/agentic_sim_world_gen/scene/plan.py` |

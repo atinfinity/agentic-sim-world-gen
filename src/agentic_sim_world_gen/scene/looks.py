@@ -15,8 +15,10 @@ Colors are linear RGB 0..1. Friction is written as a physics material on the flo
 Light intensities were tuned in Isaac Sim 6.1 RTX (default tonemapper, no auto exposure) with
 scripts/isaac/look_views.py; scale them with Room.lighting_scale.
 studio / daylight light the room from outside (dome + sun), so a closed room with a ceiling is dark inside.
-Outdoor presets (sun, overcast, dusk, street_night) put a sky image (SKIES: HDRIs bundled with Isaac Sim)
+Outdoor presets (morning, sun, overcast, dusk, street_night) put a sky image (SKIES: HDRIs bundled with Isaac Sim)
 on the dome; there the dome intensity scales the image. Room.sky overrides the preset's sky.
+The low sun of morning and dusk is in the image too, and bright enough to cast shadows: sky_rotate turns the image
+(degrees about Z) so that its sun stands where sun_angle puts the Sun light.
 """
 
 from __future__ import annotations
@@ -121,12 +123,16 @@ LIGHTING: dict[str, dict[str, Any]] = {
     # outdoor: a sky image on the dome (SKIES) + the sun; street_night adds lamps on poles (pole = height)
     "sun": dict(sky="clear", dome=800.0, sun=2000.0, sun_angle=(55.0, 0.0, 40.0), note="clear day, high sun (outdoor)"),
     "overcast": dict(sky="overcast", dome=1500.0, note="cloudy, no shadows (outdoor)"),
-    "dusk": dict(sky="evening", dome=800.0, sun=800.0, sun_angle=(80.0, 0.0, 120.0), kelvin_sun=3500.0,
-                 note="low warm sun (outdoor)"),
+    # sun_angle (90 - elevation, 0, azimuth + 90), azimuth counter-clockwise from east; sky_rotate = azimuth +
+    # 360 * the image column (0..1) of its sun (SKY_SUN), so both suns cast the same shadow
+    "morning": dict(sky="morning", dome=360.0, sun=600.0, sun_angle=(71.6, 0.0, 70.0), sky_rotate=196.0,
+                    kelvin_sun=4500.0, note="morning, low sun in the east-southeast (outdoor)"),
+    "dusk": dict(sky="sunset", dome=500.0, sun=1500.0, sun_angle=(83.0, 0.0, 290.0), sky_rotate=255.4,
+                 kelvin_sun=2700.0, note="evening, very low warm sun in the west-southwest (outdoor)"),
     "street_night": dict(sky="night", dome=60.0, fixture="sphere", spacing=12.0, size=0.25, intensity=60000.0,
                          kelvin=3500.0, pole=6.0, note="night with lamps on 6 m poles every 12 m (outdoor)"),
 }
-OUTDOOR_LIGHTING = ("sun", "overcast", "dusk", "street_night")
+OUTDOOR_LIGHTING = ("morning", "sun", "overcast", "dusk", "street_night")
 
 # sky images (lat-long HDR) under the Isaac Sim assets root (ISAAC_ASSETS_ROOT, default the public S3)
 SKY_ROOT = "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.1"
@@ -134,9 +140,14 @@ SKIES: dict[str, str] = {
     "clear": "/NVIDIA/Assets/Skies/Clear/noon_grass_4k.hdr",
     "partly_cloudy": "/NVIDIA/Assets/Skies/Cloudy/kloofendal_48d_partly_cloudy_4k.hdr",
     "overcast": "/NVIDIA/Assets/Skies/Cloudy/abandoned_parking_4k.hdr",
+    "morning": "/NVIDIA/Assets/Skies/Clear/syferfontein_18d_clear_4k.hdr",
+    "sunset": "/NVIDIA/Assets/Skies/Clear/mealie_road_4k.hdr",
     "evening": "/NVIDIA/Assets/Skies/Evening/evening_road_01_4k.hdr",
     "night": "/NVIDIA/Assets/Skies/Night/moonlit_golf_4k.hdr",
 }
+# the sun in the images of the low-sun presets: (column 0..1 from the left, elevation [deg]), measured on the 4k HDRs.
+# In a Z-up stage without a rotation, column u shines from azimuth -360 * u (0 = east, 90 = north).
+SKY_SUN: dict[str, tuple[float, float]] = {"morning": (0.600, 18.4), "sunset": (0.154, 7.0)}
 
 
 def sky_url(sky: str | None) -> str | None:

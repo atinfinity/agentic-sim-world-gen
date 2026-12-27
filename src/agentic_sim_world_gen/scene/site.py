@@ -17,7 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from agentic_sim_world_gen.scene.looks import Surface
+from agentic_sim_world_gen.scene.looks import OUTDOOR_LIGHTING, Surface
 
 Pt = tuple[float, float]
 
@@ -170,7 +170,7 @@ def convex_pieces(poly: list[Pt]) -> list[list[Pt]]:
     return [[poly[i], poly[j], poly[k]] for i, j, k in triangulate(poly)]
 
 
-SITE_LIGHTING = ("sun", "overcast", "dusk", "street_night")
+SITE_LIGHTING = OUTDOOR_LIGHTING
 
 
 class Site(BaseModel):
@@ -193,7 +193,7 @@ class Site(BaseModel):
     ground_margin: float = Field(default=30.0, ge=0, description="ground extends this far beyond the site [m]")
     areas: list[Area] = Field(default_factory=list, description="road / sidewalk / parking / grass ... (zones)")
     buildings: list[Building] = Field(default_factory=list, description="neighboring buildings (closed blocks)")
-    lighting: Literal["sun", "overcast", "dusk", "street_night"] = Field(
+    lighting: Literal["morning", "sun", "overcast", "dusk", "street_night"] = Field(
         default="sun", description="the sky and sun outside (the room keeps its own lighting "
         "inside: its preset's ceiling lights, or the office's panels when it has none - studio, daylight)")
     sky: str | None = Field(default=None, description="sky image (as Room.sky); default from the lighting")

@@ -230,7 +230,7 @@ IFCの家具は、BIMの位置・向きのままアセットに置き換えら�
 - areas：道路・歩道・芝など。ゾーンとして壁際配置に使える（歩道は縁石の高さ、道路には物を置かない）
 - buildings：建物（箱）
 
-照明はsun / overcast / dusk / street_nightで、空にはIsaac Sim同梱のHDRIを使う（自分で用意したHDRは`sky`にパスを渡す）。例：`agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/outdoor_yard`。
+照明はmorning（朝）/ sun（昼）/ overcast（曇り）/ dusk（夕方）/ street_night（夜）で、空にはIsaac Sim同梱のHDRIを使う（自分で用意したHDRは`sky`にパスを渡す）。例：`agentic-sim-world-gen resolve examples/outdoor_yard.json -o out/outdoor_yard`。
 
 ### 人を歩かせて座らせる
 

@@ -33,8 +33,12 @@ Part of the world-gen skill ([SKILL.md](SKILL.md)); read it when the request nee
      object stands on as zone (`"apron"`), else it may land on a neighboring area.
    - Site edges (fences): `against_wall: "east"` without a zone, `along` 0..1 to slide it; use `array` for a run.
    - Issues: `hits_building`, `on_curb` (straddles a curb — give it the sidewalk's zone), `in_keep_clear`, `out_of_room`.
-4. Lighting: sun (default), overcast, dusk, street_night (lamps on 6 m poles every 12 m). `sky` overrides the
-   sky image (clear, partly_cloudy, overcast, evening, night, none, or an .hdr path/URL); the sky is listed in
+4. Lighting by the time of day: 朝 → morning (low sun in the east-southeast), 昼 → sun (default), 夕方 → dusk (very
+   low orange sun in the west-southwest), 夜 → street_night (lamps on 6 m poles every 12 m); 曇り → overcast. For
+   another time change only `lighting` (`set_room(lighting=...)`), the objects stay. Leave `sky` out for these: the
+   preset's own image is turned so that its sun and the shadows agree. A scene that already has a `sky` keeps it: pass
+   the time's image too (morning → sky "morning", sun → "clear", dusk → "sunset", street_night → "night"). `sky` overrides the
+   sky image (clear, partly_cloudy, overcast, morning, sunset, evening, night, none, or an .hdr path/URL); the sky is listed in
    LICENSES.md.
 5. Outdoor queries: "bench", "trash can" / "recycle waste container", "barricade" / "traffic barrier",
    "fence", "forklift", "plywood crate", "vending machine". Street props are scarce: no traffic cones, cars,
@@ -50,7 +54,7 @@ door), keep the room as usual and add `room.site` instead of switching to `outdo
    No rect = the room grown by `around` (8 m). areas / buildings as in Outdoor sites, but they must not reach into
    the room (`site_in_room`). `set_room(site=...)` adds it to a scene (`site=true` = the default: asphalt, sun);
    `site=false` removes it.
-2. Lighting: `site.lighting` (sun / overcast / dusk / street_night) is the sky and sun; the room's `lighting` is
+2. Lighting: `site.lighting` (morning / sun / overcast / dusk / street_night) is the sky and sun; the room's `lighting` is
    only its fixtures inside — use home / office, not studio (studio has no fixtures, so the room would be dark).
 3. Placing outside: `zone: "outside"` (the ground around the room) or an area id. `against_wall: "outside:south"`
    puts the back against the room's south outer wall (vending machines, a trash station by the entrance —
