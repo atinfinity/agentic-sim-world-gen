@@ -12,6 +12,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -64,14 +65,20 @@ def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subproces
         }
     if (done := isaac_worker.run(py, script, args, timeout_s)) is not None:  # the Kit that stays up
         return done, {}
-    proc = subprocess.run(
-        [str(py), str(script), *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout_s,
-        stdin=subprocess.DEVNULL,  # never block on the EULA prompt
-    )
-    return proc, {}
+    cmd = [str(py), str(script), *args]
+    # A process group of its own: python.sh starts Python as a child, which a kill of the shell alone would leave
+    # running (it holds its GPU memory and goes on writing its files).
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                          stdin=subprocess.DEVNULL) as p:  # DEVNULL: never block on the EULA prompt
+        try:
+            out, errors = p.communicate(timeout=timeout_s)
+        except BaseException:  # a timeout, or Ctrl-C, which does not reach the new group by itself
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            raise
+    return subprocess.CompletedProcess(cmd, p.returncode, out, errors), {}
 
 
 def _isaac_mode() -> dict[str, Any]:

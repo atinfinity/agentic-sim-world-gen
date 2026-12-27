@@ -3,6 +3,7 @@
 import hashlib
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -296,6 +297,14 @@ def test_wheels_start_above_the_ground(env, tmp_path):
     assert t[2] == pytest.approx(0.06)
 
 
+def test_wheels_above_the_root_link_do_not_lower_the_robot(env, tmp_path):
+    d, _ = env
+    p = tmp_path / "high.urdf"
+    p.write_text(DIFFBOT.read_text().replace('0.12 0.05"', '0.12 0.2"'))
+    r = service.add_robot(d, pose=(1.0, 2.0, 0.0), urdf=p, robot_spec=SPEC)
+    assert r["ok"] and r["pose"]["z"] == pytest.approx(0.01)
+
+
 def test_wheels_start_above_a_raised_floor(env, tmp_path):
     """The same on top of what check_place says (a scene definition with a raised floor)."""
     from tests.test_nav import make
@@ -323,6 +332,21 @@ def test_conversion_timeout_is_an_error(env, monkeypatch, tmp_path):
     assert not r["ok"] and "took more than 900 s" in r["error"]
     assert not list((tmp_path / "cache" / "urdf").iterdir())
     _nothing_written(d)
+
+
+def test_timeout_stops_the_child_of_python_sh(monkeypatch, tmp_path):
+    """python.sh runs Python as a child: it must not outlive the timeout and write into the cache later."""
+    late, started = tmp_path / "late", tmp_path / "started"
+    sh = tmp_path / "python.sh"
+    sh.write_text(f'#!/bin/sh\n(touch "{started}"; sleep 3; touch "{late}") &\nwait\n')
+    sh.chmod(0o755)
+    monkeypatch.setattr(service.isaac, "isaac_python", lambda: sh)
+    monkeypatch.setattr(service.isaac.isaac_worker, "run", lambda *a: None)
+    with pytest.raises(subprocess.TimeoutExpired):
+        service.isaac._run_isaac(Path("x.py"), [], 1)
+    assert started.exists()
+    time.sleep(3)
+    assert not late.exists()
 
 
 def test_cli_urdf_and_robot_spec(env, tmp_path, capsys):

@@ -96,7 +96,7 @@ When something is missing or has a wrong type or value (such as a `wheel_radius`
 names those keys and lists the joints and links to choose from.
 
 A URDF whose wheels reach below its root link (such as a `base_link` at axle height) is put higher by that much, so its
-wheels start above the floor.
+wheels start above the floor. Only the drive wheels count: a caster that reaches lower than them starts in the floor.
 
 If the robot turns less than commanded, set `wheel_separation` to the distance between the outer edges of the wheels: a wide
 cylinder touches the floor there, not at the joint.

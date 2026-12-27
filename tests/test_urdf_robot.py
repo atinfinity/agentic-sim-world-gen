@@ -116,6 +116,8 @@ def _write(xml: str) -> Path:
     ("drive", {"wheel_radius": 0}, "drive.wheel_radius (must be a positive number"),
     ("drive", {"wheel_radius": "a"}, "drive.wheel_radius (must be a positive number"),
     ("drive", {"wheel_radius": float("nan")}, "drive.wheel_radius (must be a positive number"),
+    ("drive", {"wheel_radius": float("inf")}, "drive.wheel_radius (must be a positive number"),
+    ("drive", {"wheel_radius": 10**400}, "drive.wheel_radius (must be a positive number"),
     ("drive", {"wheel_separation": -1}, "drive.wheel_separation (must be a positive number"),
     ("frames", 5, "frames (must be an object"),
     ("frames", {"base_link": ["base_link"]}, "frames (must be an object"),
@@ -148,3 +150,10 @@ def test_wheel_bottom():
     # base_link rolled by 90 deg: its y axis points up, so the wheels are at z = 0.07 + 0.1 and 0.07 - 0.1
     rolled = foot.replace('xyz="0 0 0.07"', 'xyz="0 0 0.07" rpy="1.5707963 0 0"')
     assert urdf_spec(_write(robot(j1 + j2, l1 + l2 + rolled)), USER).wheel_bottom == pytest.approx(-0.10)
+    # yawed by 90 deg (its y axis points to -x), then pitched by 90 deg (-x points up): the same heights
+    turned = foot.replace('xyz="0 0 0.07"', 'xyz="0 0 0.07" rpy="0 1.5707963 1.5707963"')
+    up = ('<link name="top"/><joint name="yaw" type="fixed"><parent link="top"/><child link="foot"/>'
+          '<origin xyz="0 0 0" rpy="0 1.5707963 0"/></joint>')
+    yawed = foot.replace('xyz="0 0 0.07"', 'xyz="0 0 0" rpy="0 0 1.5707963"')
+    assert urdf_spec(_write(robot(j1 + j2, l1 + l2 + yawed + up)), USER).wheel_bottom == pytest.approx(-0.17)
+    assert urdf_spec(_write(robot(j1 + j2, l1 + l2 + turned)), USER).wheel_bottom == pytest.approx(0.0)
