@@ -16,6 +16,11 @@ Client interface (all times are sim seconds):
   true_pose() -> (x, y, yaw_deg) | None   ground truth in the map frame (robot.json pose + /odom)
   amcl_pose() -> (x, y) | None            latest /amcl_pose, or None if none arrived yet
   now() -> float            sim time from /clock
+Only used with reset_start (see _reset_start):
+  request_reset() -> bool   publish /reset_pose; False if nobody subscribes (a package from an old ros_run)
+  odom_pose() -> (x, y, yaw_deg) | None   latest /odom pose (the robot returns to its start at 0, 0, 0)
+  send_initial_pose() -> None   publish /initialpose at the robot.json pose, stamped with the latest /clock
+  clear_costmaps() -> bool  clear the global and local costmaps; False if a service is missing
 """
 
 from __future__ import annotations
@@ -43,10 +48,20 @@ AMCL_WAIT_S = 10.0
 AMCL_MAX_ERR_M = 0.5
 READY_WAIT_S = 60.0  # wall seconds to wait for Nav2 (TF, costmaps) to accept the first plan
 READY_POLL_S = 2.0
-TRANSIENT_CODES = (None, 202)  # no answer / TF_ERROR: Nav2 is still starting
+# no answer / TF_ERROR: Nav2 is still starting. TIMEOUT: the costmap was not current in time (seen on Isaac Sim when
+# reset_start clears it right after the start); a blocked route is NO_VALID_PATH (208)
+TRANSIENT_CODES = (None, 202, 207)
+RESET_WAIT_S = 5.0  # sim seconds for /odom to return to the origin and settle after /reset_pose
+RESET_POS_M = 0.05
+RESET_YAW_DEG = 3.0
+RESET_SETTLE_S = 0.5  # sim seconds between the two odom reads that must agree
+RESET_SETTLE_M = 0.01
 NEAR_N = 2
 ROUTE_NEAR_M = 1.0
 STALE_MAP_MSG = "the map in the ROS 2 package differs from nav/map.pgm: rerun ros2-package and restart bringup"
+# costmap filter masks: nav/ has them only when the scene has keepout areas / speed limits, and the package's
+# maps/ must have the same ones (a mask missing on either side differs too)
+MASK_FILES = ("keepout_mask.pgm", "keepout_mask.yaml", "speed_mask.pgm", "speed_mask.yaml")
 
 
 class EvalError(Exception):
@@ -58,7 +73,8 @@ def time_limit_s(length_m: float) -> float:
 
 
 def check_map_fresh(nav_map: str | Path, pkg_map: str | Path) -> None:
-    """Raise EvalError unless both map images are byte-identical."""
+    """Raise EvalError unless both map images are byte-identical, and so are the costmap filter masks next to them
+    (MASK_FILES in nav/ and in the package's maps/)."""
     try:
         a = Path(nav_map).read_bytes()
         b = Path(pkg_map).read_bytes()
@@ -66,6 +82,14 @@ def check_map_fresh(nav_map: str | Path, pkg_map: str | Path) -> None:
         raise EvalError(f"cannot compare maps: {e}") from None
     if a != b:
         raise EvalError(STALE_MAP_MSG)
+    for name in MASK_FILES:
+        fa, fb = Path(nav_map).parent / name, Path(pkg_map).parent / name
+        try:
+            same = fa.is_file() == fb.is_file() and (not fa.is_file() or fa.read_bytes() == fb.read_bytes())
+        except OSError as e:
+            raise EvalError(f"cannot compare maps: {e}") from None
+        if not same:
+            raise EvalError(f"{name}: {STALE_MAP_MSG.replace('nav/map.pgm', 'nav/' + name)}")
 
 
 def _dist(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -130,6 +154,49 @@ def _wait_ready(
         sleep(READY_POLL_S)
 
 
+def _reset_start(
+    client: Any, clock: Callable[[], float], sleep: Callable[[float], None], localize: bool = True
+) -> str | None:
+    """Put the robot back on its start pose. Returns None on success, else "reset" or "localization" (the failed part).
+
+    Order matters (the jump must not confuse Nav2): cancel the goal, request the reset and drop the held amcl_pose,
+    wait until /odom is back at the origin and still, send /initialpose (stamped after the jump), clear both costmaps
+    (the local one is in odom coordinates and keeps old obstacles), then wait for AMCL.
+    localize=False (first goal): Nav2 may still be starting, so a costmap clear failure is tolerated and the caller
+    waits for AMCL itself.
+    """
+    client.cancel()
+    if not client.request_reset():
+        return "reset"
+    t0, w0 = client.now(), clock()
+    prev: tuple[tuple[float, float, float], float] | None = None
+    while True:
+        p, now = client.odom_pose(), client.now()
+        home = (
+            p is not None
+            and math.hypot(p[0], p[1]) <= RESET_POS_M
+            and abs((p[2] + 180.0) % 360.0 - 180.0) <= RESET_YAW_DEG
+        )
+        if home:
+            if prev is None:
+                prev = (p, now)
+            elif now - prev[1] >= RESET_SETTLE_S:
+                if _dist(p[:2], prev[0][:2]) <= RESET_SETTLE_M:
+                    break
+                prev = (p, now)
+        else:
+            prev = None
+        if now - t0 >= RESET_WAIT_S or clock() - w0 >= RESET_WAIT_S * 3:
+            return "reset"
+        sleep(0.1)
+    client.send_initial_pose()
+    if not client.clear_costmaps() and localize:
+        return "reset"
+    if localize and not _wait_localized(client, sleep)[0]:
+        return "localization"
+    return None
+
+
 class _NotReady(Exception):
     def __init__(self, plan: dict[str, Any]):
         self.plan = plan
@@ -167,6 +234,7 @@ def _eval_one(
     gxy = (goal["x"], goal["y"])
     row: dict[str, Any] = {"id": place.get("id"), "name": place.get("name"), "goal": goal}
     amcl, true = client.amcl_pose(), client.true_pose()
+    row["start_pose"] = [round(v, 3) for v in true] if true is not None else None
     row["amcl_error_m"] = round(_dist(amcl, true[:2]), 3) if amcl is not None and true is not None else None
     t0 = client.now()
     stop = gxy
@@ -192,6 +260,8 @@ def _eval_one(
         st: dict[str, Any] = {}
 
         def on_feedback(remaining: float, now_s: float) -> bool:
+            if remaining <= 0.0:  # the first feedback, before a path, has 0: it would leave nothing to shrink
+                return st["stuck"]
             if remaining < st["best"] - STUCK_EPS_M:
                 st["best"], st["t"] = remaining, now_s
             elif now_s - st["t"] >= STUCK_S:
@@ -251,6 +321,11 @@ NOT_READY_NEXT = (
     "(the first start can take over 6 minutes)"
 )
 LOCALIZATION_NEXT = "the robot's localization (AMCL) drifted while driving: do not move objects; check bringup and retry"
+RESET_NEXT = (
+    "the robot did not return to its start (no /reset_pose subscriber, or /odom did not return): this is not a "
+    "blocked route. The package may come from an old ros_run: rerun ros2-package, restart bringup and retry, "
+    "or run without reset_start"
+)
 NEXT_HINT = (
     "move the objects listed in near with move_object (set_layout to widen), then run nav_map, "
     "ros2_package, bringup_stop/bringup_start and nav2_eval again"
@@ -265,6 +340,7 @@ def evaluate(
     pkg_map: str | Path,
     places: list[str] | None = None,
     plan_only: bool = False,
+    reset_start: bool = False,
     max_goals: int = 5,
     budget_s: float = 240.0,
     clock: Callable[[], float] = time.monotonic,
@@ -273,6 +349,8 @@ def evaluate(
     """Run the plan-then-drive evaluation, write <scene>/nav2_eval/eval.json and return the summary.
 
     places: ids or names to run (default: all but the start place, where the robot already is).
+    reset_start: put the robot back on its start pose before each goal (see _reset_start); default is to continue
+    from wherever the previous goal ended.
     """
     info = outputs.eval_inputs(scene, root)
     check_map_fresh(info["nav_map"], pkg_map)
@@ -292,6 +370,7 @@ def evaluate(
         "map_radius_m": mr,
         "robot_radius_m": rr,
         "plan_only": plan_only,
+        "start": "reset" if reset_start else "continue",
         "warnings": warnings,
         "nav2": "ok",
         "localization": "ok",
@@ -299,6 +378,24 @@ def evaluate(
         "not_run": [],
         "rate": None,
     }
+    def reset_failed(why: str, rest: list[dict[str, Any]]) -> None:
+        result["not_run"] = [q.get("id") for q in rest]
+        if why == "localization":
+            result["localization"] = "not_converged"
+            result["next"] = (
+                "AMCL has not converged after resetting the robot to its start: "
+                "this is not a blocked route; restart bringup and retry"
+            )
+        else:
+            result["reset"] = "failed"
+            result["next"] = RESET_NEXT
+
+    if reset_start and chosen:
+        why = _reset_start(client, clock, sleep, localize=False)
+        if why:
+            result["localization"] = None
+            reset_failed(why, chosen)
+            return _write(info["scene"], result)
     if chosen:
         plan0, waited = _wait_ready(client, _goal_of(chosen[0]), clock, sleep)
     else:
@@ -328,6 +425,11 @@ def evaluate(
         if i >= max_goals or clock() - start >= budget_s:
             result["not_run"] = [q.get("id") for q in chosen[i:]]
             break
+        if reset_start and i > 0:
+            why = _reset_start(client, clock, sleep)
+            if why:
+                reset_failed(why, chosen[i:])
+                break
         try:
             row = _eval_one(client, p, info, plan_only, plan0 if i == 0 else None, sleep, clock)
         except _NotReady as nr:
@@ -344,7 +446,9 @@ def evaluate(
     result["reached" if not plan_only else "planned"] = n_ok
     result["rate"] = round(n_ok / len(tried), 3) if tried else None
     failed = [g for g in tried if g["status"] != good]
-    if result["nav2"] == "not_ready":
+    if "next" in result:  # a reset between goals failed: its guidance stands
+        pass
+    elif result["nav2"] == "not_ready":
         result["next"] = NOT_READY_NEXT
     elif failed and all(g.get("suspect") for g in failed):
         result["next"] = LOCALIZATION_NEXT

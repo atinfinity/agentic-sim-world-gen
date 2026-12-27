@@ -14,7 +14,7 @@ from typing import Any
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
-from . import outputs, procs, topics
+from . import bag, outputs, procs, topics
 from .nav2_eval import EvalError, evaluate
 from .outputs import OutputsError
 
@@ -110,8 +110,11 @@ def bringup_status() -> dict[str, Any]:
 @mcp.tool()
 def bringup_stop() -> dict[str, Any]:
     """Stop the bringup (SIGINT, then SIGTERM, then SIGKILL; up to about 30 s). Not an error when nothing
-    runs: returns ok with state none or exited."""
-    return procs.stop()
+    runs: returns ok with state none or exited. Also stops a bag recorder that nav2_eval(record=true) left."""
+    out = procs.stop()
+    if left := bag.stop_all_leftovers():
+        out["stopped_bag_recorders"] = left
+    return out
 
 
 @mcp.tool()
@@ -127,23 +130,45 @@ def nav2_eval(
     scene: str,
     places: list[str] | None = None,
     plan_only: bool = False,
+    reset_start: bool = False,
     max_goals: int = 5,
     budget_s: float = 240.0,
+    record: bool = False,
 ) -> dict[str, Any]:
     """Drive the running Nav2 to a scene's places and report which fail.
 
-    Needs bringup_start(nav2=true). Waits up to 60 s for Nav2 (nav2 not_ready: rerun). Per place it plans,
-    then drives; status is reached, plan_failed, nav_failed, timeout, stuck or off_goal (true pose, not AMCL).
-    Failures list the nearest objects (near) to move with the main MCP's move_object. places = ids (default all
-    but start); plan_only skips driving; stops after max_goals or budget_s wall seconds, rest in not_run.
-    Writes <scene>/nav2_eval/eval.json. Errors if the package map is stale (rerun ros2_package)."""
+    Needs bringup_start(nav2=true); waits up to 60 s (not_ready: rerun). Per place it plans, then drives;
+    status: reached, plan_failed, nav_failed, timeout, stuck, off_goal. Failures list objects (near) to
+    move. places = ids (default all but start); plan_only skips driving; reset_start returns the
+    robot to its start before each goal; stops after max_goals or budget_s, rest in not_run. Writes
+    eval.json. Errors if the package map is stale. record=true also writes a rosbag2 (mcap) to
+    nav2_eval/bag."""
     from .nav2_client import Nav2Client
 
     pkg = outputs.ros2_package(scene)
     pkg_map = Path(pkg["path"]) / "maps" / "map.pgm"
-    with Nav2Client(scene) as c:
-        return evaluate(scene, c, pkg_map=pkg_map, places=places, plan_only=plan_only,
-                        max_goals=max_goals, budget_s=budget_s)
+    kwargs = dict(pkg_map=pkg_map, places=places, plan_only=plan_only, reset_start=reset_start,
+                  max_goals=max_goals, budget_s=budget_s)
+    if not record:
+        with Nav2Client(scene) as c:
+            return evaluate(scene, c, **kwargs)
+    # check the inputs before recording, so a stale map leaves no bag
+    from .nav2_eval import check_map_fresh
+
+    info = outputs.eval_inputs(scene)
+    check_map_fresh(info["nav_map"], pkg_map)
+    rec = bag.Recorder(info["scene"]).start()
+    result: dict[str, Any] | None = None
+    try:
+        with Nav2Client(scene) as c:
+            result = evaluate(scene, c, **kwargs)
+    finally:
+        info_bag = rec.stop()  # on an exception too: no recorder is left running
+    result["bag"] = info_bag["path"]
+    result["bag_info"] = info_bag
+    if not info_bag["ok"]:
+        result.setdefault("warnings", []).append(info_bag["problem"])
+    return result
 
 
 def main() -> None:

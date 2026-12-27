@@ -477,3 +477,22 @@ def test_plan_corners_closed():
     assert by["mid"].ext_a == 0 and by["mid"].ext_b == 0  # T joins on s and n
     assert by["bath"].ext_a == 0 and by["bath"].ext_b == 0
     assert by["s"].ext_a == pytest.approx(by["w"].thickness / 2)
+
+
+def test_zone_speed_limit_round_trip(tmp_path):  #: optional; an old scene.json reads and re-saves unchanged
+    from agentic_sim_world_gen.scene.spec import ResolvedScene, SceneSpec
+
+    zones = [{**L_PLAN["zones"][0], "speed_limit": 0.25}, L_PLAN["zones"][1]]
+    room = Room(width=8, depth=7, **from_dict({**L_PLAN, "zones": zones}))
+    assert [z.speed_limit for z in room.plan.zones] == [0.25, None]
+    s = ResolvedScene(spec=SceneSpec(room=room, objects=[]), placements=[])
+    s.save(tmp_path / "r.json")
+    saved = json.loads((tmp_path / "r.json").read_text())
+    got = saved["spec"]["room"]["plan"]["zones"]
+    assert got[0]["speed_limit"] == 0.25 and "speed_limit" not in got[1]
+    assert ResolvedScene.load(tmp_path / "r.json").model_dump() == s.model_dump()
+    del got[0]["speed_limit"]  # a scene.json from before speed_limit
+    (tmp_path / "old.json").write_text(json.dumps(saved))
+    old = ResolvedScene.load(tmp_path / "old.json")
+    old.save(tmp_path / "again.json")
+    assert json.loads((tmp_path / "again.json").read_text()) == saved

@@ -53,7 +53,8 @@ def test_eight_tools_registered():
 def test_nav2_eval_schema():
     tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
     t = tools["nav2_eval"]
-    assert set(t.input_schema["properties"]) == {"scene", "places", "plan_only", "max_goals", "budget_s"}
+    assert set(t.input_schema["properties"]) == {
+        "scene", "places", "plan_only", "reset_start", "max_goals", "budget_s", "record"}
     assert t.input_schema["required"] == ["scene"]
     assert len(t.description) <= 600
     assert len(t.description.split("\n\n")[0]) <= 120
@@ -129,3 +130,95 @@ def test_bringup_start_same_scene_running_is_already_running_without_isaac_pytho
     monkeypatch.setattr(procs, "status", lambda: {**running, "scene": "/another"})
     with pytest.raises(ToolError, match="isaac_python"):
         call("bringup_start", scene="s1", sim=True)
+
+
+def test_nav2_eval_record_stops_recorder_on_error(root, monkeypatch):
+    """record=true: the recorder is stopped when evaluate raises, and a stale map starts no recorder."""
+    from agentic_sim_world_gen_ros import bag, nav2_client
+
+    _with_package(root)
+    events = []
+
+    class Rec:
+        def __init__(self, scene):
+            events.append("init")
+
+        def start(self):
+            events.append("start")
+            return self
+
+        def stop(self):
+            events.append("stop")
+            return {"path": "/b", "ok": True, "how": "sigint"}
+
+    monkeypatch.setattr(bag, "Recorder", Rec)
+
+    class Client:
+        def __init__(self, scene):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(nav2_client, "Nav2Client", Client)
+    monkeypatch.setattr(mcp_server, "check_map_fresh", lambda *a: None, raising=False)
+    import agentic_sim_world_gen_ros.nav2_eval as ne
+
+    monkeypatch.setattr(ne, "check_map_fresh", lambda *a: None)
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+
+    monkeypatch.setattr(mcp_server, "evaluate", boom)
+    with pytest.raises(ToolError, match="nav2_eval"):
+        call("nav2_eval", scene="s1", record=True)
+    assert events == ["init", "start", "stop"]
+
+    events.clear()
+    monkeypatch.setattr(mcp_server, "evaluate", lambda *a, **k: {"warnings": []})
+    out = data(call("nav2_eval", scene="s1", record=True))
+    assert out["bag"] == "/b" and events == ["init", "start", "stop"]
+
+    events.clear()
+    monkeypatch.setattr(ne, "check_map_fresh", lambda *a: (_ for _ in ()).throw(ne.EvalError("stale")))
+    with pytest.raises(ToolError, match="stale"):
+        call("nav2_eval", scene="s1", record=True)
+    assert events == []
+
+
+def test_nav2_eval_record_unclosed_bag_is_warning(root, monkeypatch):
+    import agentic_sim_world_gen_ros.nav2_eval as ne
+    from agentic_sim_world_gen_ros import bag, nav2_client
+
+    _with_package(root)
+
+    class Rec:
+        def __init__(self, scene):
+            pass
+
+        def start(self):
+            return self
+
+        def stop(self):
+            return {"path": "/b", "ok": False, "how": "sigkill", "problem": "no metadata.yaml: boom"}
+
+    class Client:
+        def __init__(self, scene):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(bag, "Recorder", Rec)
+    monkeypatch.setattr(nav2_client, "Nav2Client", Client)
+    monkeypatch.setattr(ne, "check_map_fresh", lambda *a: None)
+    monkeypatch.setattr(mcp_server, "evaluate", lambda *a, **k: {"warnings": []})
+    out = data(call("nav2_eval", scene="s1", record=True))
+    assert out["bag_info"]["ok"] is False
+    assert "no metadata.yaml: boom" in out["warnings"]

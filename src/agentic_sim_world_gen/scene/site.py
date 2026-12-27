@@ -69,6 +69,8 @@ class Area(BaseModel):
     surface: str | Surface | None = Field(default=None, description="default by kind (road asphalt, sidewalk paving, ...)")
     height: float | None = Field(default=None, ge=0, le=1, description="top above the ground [m]; sidewalk default 0.15 (curb)")
     keep_clear: bool | None = Field(default=None, description="objects outside this zone must not stand here (default: road, crosswalk, water)")
+    speed_limit: float | None = Field(default=None, gt=0, le=1.0,
+                                      description="robot speed limit [m/s] (Nav2 speed mask)")
 
     @model_validator(mode="after")
     def _check(self) -> Area:

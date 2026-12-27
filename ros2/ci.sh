@@ -169,6 +169,48 @@ if [ "$rc" = 124 ] || ! grep -q "sim:=true needs isaac_python" /tmp/bringup_nopy
   exit 1
 fi
 echo "bringup ends with isaac ok"
+# nav2_eval(record=true) records with agentic_sim_world_gen_ros.bag: record the fixture bringup's /tf_static for a few seconds,
+# stop with SIGINT, and the bag must be a closed MCAP with messages (`ros2 bag info`), with no recorder left.
+bagscene=/tmp/stub/bagscene
+rm -rf "$bagscene" && mkdir -p "$bagscene/ros"
+touch "$bagscene/ros/robot.usda"
+ros2 launch world_fixture bringup.launch.py sim:=true nav2:=false rviz:=false isaac_python:="$stub/isaac_python" \
+  scene_dir:="$bagscene" seconds:=0 >/tmp/bringup_bag.log 2>&1 &
+bag_launch=$!
+if ! python3 - "$bagscene" <<'PY'
+import subprocess, sys, time
+from agentic_sim_world_gen_ros import bag
+scene = sys.argv[1]
+rec = bag.Recorder(scene, topics=["/tf_static"]).start()
+time.sleep(5)
+out = rec.stop()
+print("bag:", out)
+assert out["ok"], out
+info = subprocess.run(["ros2", "bag", "info", out["path"]], capture_output=True, text=True, check=True).stdout
+print(info)
+storage = next(l for l in info.splitlines() if l.strip().startswith("Storage id:")).split(":", 1)[1].strip()
+assert storage == "mcap", info
+n = int(next(l for l in info.splitlines() if l.strip().startswith("Messages:")).split(":")[1])
+assert n > 0, info
+assert bag.stop_leftover(scene) is None
+PY
+then
+  echo "bag record smoke failed; logs:"
+  cat /tmp/bringup_bag.log "$bagscene/nav2_eval/bag.log" 2>/dev/null || true
+  exit 1
+fi
+kill -TERM "$bag_launch" 2>/dev/null || true
+for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$bag_launch" 2>/dev/null || break; sleep 1; done
+pkill -KILL -f static_transform_publisher 2>/dev/null || true
+pkill -KILL -f "$stub/isaac_python" 2>/dev/null || true
+pkill -KILL -x sleep 2>/dev/null || true
+kill -KILL "$bag_launch" 2>/dev/null || true
+wait "$bag_launch" 2>/dev/null || true
+if pgrep -f "ros2 bag record|rosbag2" >/dev/null; then
+  echo "bag recorder left running:"; pgrep -af "bag record|rosbag2"
+  exit 1
+fi
+echo "bag record ok"
 # The MCP tools drive the same bringup: bringup_start -> status -> same scene again -> check_topics -> stop,
 # with the stub isaac_python (Isaac Sim itself is not run here). A /clock publisher stands in for the bridge, and an
 # Image publisher for the camera of add-robot --camera (its topics are in robot.json "topics" as camera_*).

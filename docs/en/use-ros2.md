@@ -232,6 +232,28 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 - `false` does not look for anything in the way: with a robot in the doorway the door still pushes to shut.
 - A package made before this feature does not have it: run `ros2-pkg` again.
 
+### Keepout areas and speed limits
+
+When the scene has areas the robot must stay out of, or must drive slowly in, `nav-map` writes masks for Nav2's costmap
+filters to `nav/` and `ros2-pkg` puts them in the launch. A scene with neither stays as it was.
+
+- Keepout: the `areas` of an outdoor room where no objects are placed (`road`, `water`, and any with `keep_clear: true`),
+  except a `crosswalk`, so that the robot can cross from one sidewalk to the other.
+- Speed limit: give a `speed_limit` (m/s, above 0 and up to 1.0) to `zones` of a floor plan or `areas` of an outdoor room.
+  Where they overlap, the lowest counts. Keep it at or below the maximum speed in the Nav2 parameters (0.5 m/s).
+- The map of an indoor room ends at its walls, so the areas around the building (`site`) are not used.
+
+| File | What |
+|---|---|
+| `nav/keepout_mask.pgm`, `.yaml` | same size, origin and resolution as the map: 0 in a keepout area, 254 elsewhere |
+| `nav/speed_mask.pgm`, `.yaml` | `mode: raw`; 100 times the speed limit (10 for 0.1 m/s), 0 for no limit |
+
+- With `nav2:=true` the launch starts a `map_server` and a `costmap_filter_info_server` per mask.
+- A keepout area is inflated in the costmaps like a wall, so paths keep away from its edge. The current speed limit is on
+  `/speed_limit`.
+- `nav-map` warns when a start or goal is in a keepout area: Nav2 does not drive there.
+- After changing the areas of the scene, run `nav-map` and `ros2-pkg` again and rebuild.
+
 ### In a container
 
 `sim:=true` inside a container needs Vulkan: `--gpus all`, `NVIDIA_DRIVER_CAPABILITIES` with `graphics` (or
@@ -283,5 +305,18 @@ The usual order is `bringup_start` (`sim=true`, `nav2=true`), `check_topics` unt
 reports a `status` (`reached`, `off_goal`, `stuck`, `timeout`, `nav_failed`, `plan_failed`) and, when the robot
 did not get there, the objects near where it stopped. Move them (`move_object`), run `compose_scene` (edits
 do not rewrite `scene.usda`, and the robot layer uses it), `nav_map` and `ros2_package` again, restart with `bringup_stop` and `bringup_start`, and run `nav2_eval` again.
+
+Two more arguments of `nav2_eval`:
+
+- `reset_start=true` puts the robot back at its start (the pose in `robot.json`) before each goal. By default it drives on
+  from where the last goal ended, so the result of one place depends on the one before; use `reset_start` to compare
+  layouts. Only the start pose is possible. When the robot cannot be put back the result has `reset: "failed"`, when AMCL
+  does not settle `localization: "not_converged"`, and the places left are in `not_run`.
+- `record=true` records the run to `<scene>/nav2_eval/bag/` with rosbag2 (MCAP), replacing the last one: `/clock`, `/tf`,
+  `/tf_static`, `/odom`, `/cmd_vel`, `/plan`, `/amcl_pose`, `/speed_limit`, `/map` and the scan, not the camera. Play it with
+  `ros2 bag play <scene>/nav2_eval/bag`.
+
+`reset_start` works with Isaac Sim, where `ros_run.py` listens to `/reset_pose`, and not with `loopback:=true`. A package made
+before this feature does not have it: run `ros2-pkg` again.
 
 More on the server and its tests: [ros2/README.md](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/ros2/README.md).

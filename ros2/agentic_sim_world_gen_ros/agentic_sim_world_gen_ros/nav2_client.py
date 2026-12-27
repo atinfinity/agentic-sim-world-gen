@@ -53,6 +53,7 @@ class Nav2Client:
         topics = row.get("topics") or {}
         self._odom_topic = topics.get("odom", "/odom")
         self._clock_topic = topics.get("clock", "/clock")
+        self._reset_topic = topics.get("reset_pose", "/reset_pose")
         self._server_timeout_s = server_timeout_s
         self._lock = threading.Lock()
         self._odom: tuple[float, float, float] | None = None
@@ -77,12 +78,14 @@ class Nav2Client:
             import rclpy
             from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
             from nav2_msgs.action import ComputePathToPose, NavigateToPose
+            from nav2_msgs.srv import ClearEntireCostmap
             from nav_msgs.msg import Odometry
             from rclpy.action import ActionClient
             from rclpy.context import Context
             from rclpy.executors import SingleThreadedExecutor
             from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy, qos_profile_sensor_data
             from rosgraph_msgs.msg import Clock
+            from std_msgs.msg import Empty
         except ImportError as e:
             raise OutputsError(f"rclpy/nav2_msgs is not available ({e}): source /opt/ros/<distro>/setup.bash before starting the server") from None
 
@@ -98,6 +101,12 @@ class Nav2Client:
         self._nav_client = ActionClient(self._node, NavigateToPose, "navigate_to_pose")
         # the goal being tried, for rviz (not /goal_pose: bt_navigator would start its own navigation)
         self._goal_pub = self._node.create_publisher(PoseStamped, "/nav2_eval/goal", 1)
+        self._reset_pub = self._node.create_publisher(Empty, self._reset_topic, 1)
+        self._init_pub = self._node.create_publisher(PoseWithCovarianceStamped, "/initialpose", 1)
+        self._costmap_clients = [
+            self._node.create_client(ClearEntireCostmap, "/global_costmap/clear_entirely_global_costmap"),
+            self._node.create_client(ClearEntireCostmap, "/local_costmap/clear_entirely_local_costmap"),
+        ]
         self._executor = SingleThreadedExecutor(context=self._ctx)
         self._executor.add_node(self._node)
         self._thread = threading.Thread(target=self._spin, daemon=True)
@@ -152,6 +161,12 @@ class Nav2Client:
         c, s = math.cos(self._yaw0), math.sin(self._yaw0)
         yaw = (self._yaw0 + o[2] + math.pi) % (2 * math.pi) - math.pi
         return (self._x0 + c * o[0] - s * o[1], self._y0 + s * o[0] + c * o[1], math.degrees(yaw))
+
+    def odom_pose(self) -> tuple[float, float, float] | None:
+        """Raw /odom (x, y, yaw_deg), or None before the first message. At the start pose it is (0, 0, 0)."""
+        with self._lock:
+            o = self._odom
+        return None if o is None else (o[0], o[1], math.degrees(o[2]))
 
     def amcl_pose(self) -> tuple[float, float] | None:
         """Nav2's own estimate (x, y) in the map frame, or None if /amcl_pose has not arrived."""
@@ -258,6 +273,64 @@ class Nav2Client:
         if timed_out:
             status = "timeout"
         return out(status, int(getattr(res, "error_code", 0)), str(getattr(res, "error_msg", "")))
+
+    # -- reset to the start pose -----------------------------------------------------------------------------
+    def request_reset(self) -> bool:
+        """Publish std_msgs/Empty on the reset topic and drop the held /amcl_pose.
+
+        Waits up to server_timeout_s for a subscriber (DDS discovery right after open() may not be done yet).
+        False if nobody subscribes by then.
+        """
+        from std_msgs.msg import Empty
+
+        deadline = time.monotonic() + self._server_timeout_s
+        while self._reset_pub.get_subscription_count() == 0:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+        with self._lock:
+            self._amcl = None
+        self._reset_pub.publish(Empty())
+        return True
+
+    def send_initial_pose(self) -> None:
+        """Publish /initialpose = the start pose (robot.json) in the map frame, stamped with the latest /clock."""
+        from geometry_msgs.msg import PoseWithCovarianceStamped
+
+        m = PoseWithCovarianceStamped()
+        m.header.frame_id = "map"
+        with self._lock:
+            c = self._clock
+        if c is not None:
+            m.header.stamp.sec = int(c)
+            m.header.stamp.nanosec = int((c - int(c)) * 1e9)
+        else:
+            m.header.stamp = self._node.get_clock().now().to_msg()
+        m.pose.pose.position.x = self._x0
+        m.pose.pose.position.y = self._y0
+        m.pose.pose.orientation.z = math.sin(self._yaw0 / 2.0)
+        m.pose.pose.orientation.w = math.cos(self._yaw0 / 2.0)
+        cov = [0.0] * 36  # AMCL defaults: x, y 0.25; yaw 0.068
+        cov[0] = cov[7] = 0.25
+        cov[35] = 0.06853891909122467
+        m.pose.covariance = cov
+        self._init_pub.publish(m)
+        with self._lock:
+            self._amcl = None  # a pose from AMCL's motion update at the jump predates this initialpose
+
+    def clear_costmaps(self) -> bool:
+        """Call ClearEntireCostmap on the global and local costmaps. False if a service is missing or fails."""
+        from nav2_msgs.srv import ClearEntireCostmap
+
+        ok = True
+        for cl in self._costmap_clients:
+            if not cl.wait_for_service(timeout_sec=self._server_timeout_s):
+                ok = False
+                continue
+            fut = cl.call_async(ClearEntireCostmap.Request())
+            if not self._wait(fut, self._server_timeout_s) or fut.exception() is not None:
+                ok = False
+        return ok
 
     def cancel(self) -> None:
         """Cancel the NavigateToPose goal in flight, if any."""

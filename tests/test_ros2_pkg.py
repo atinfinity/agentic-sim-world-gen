@@ -424,6 +424,102 @@ def test_rviz_view_fits_map(scene):
     assert max(w * scale / ros2_pkg.RVIZ_VIEW_PX[0], h * scale / ros2_pkg.RVIZ_VIEW_PX[1]) == pytest.approx(0.85)
 
 
+# --- costmap filter masks ------------------------------------------------------------------------------
+
+MASKS = {"keepout_mask": b"P5\n2 2\n255\n\x00\xfe\xfe\xfe", "speed_mask": b"P5\n2 2\n255\n\x00\x1e\x00\x00"}
+
+
+def _add_masks(scene, stems=("keepout_mask", "speed_mask")):
+    for stem in stems:
+        (scene / "nav" / f"{stem}.pgm").write_bytes(MASKS[stem])
+        mode = "trinary" if stem == "keepout_mask" else "raw"
+        (scene / "nav" / f"{stem}.yaml").write_text(f"image: {stem}.pgm\nmode: {mode}\nresolution: 0.05\norigin: [0, 0, 0]\n")
+
+
+def _filter_nodes(scene, monkeypatch, nav2="true", loopback="false"):
+    pkg = scene / "ros2_pkg" / "cafe"
+    ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
+    acts = ns["generate_launch_description"]().a[0]
+    ctx = {"nav2": nav2, "sim": "false", "loopback": loopback}
+    acts += [n for a in acts if type(a).__name__ == "OpaqueFunction" for n in a.kw["function"](ctx)]
+    return {a.kw["name"]: a.kw for a in acts if type(a).__name__ == "Node" and a.kw["package"] != "rviz2"
+            and a.kw["name"] != "map_to_odom"}
+
+
+def test_no_masks_no_filters(scene, monkeypatch):
+    before = service.ros2_package(scene)["files"]
+    pkg = scene / "ros2_pkg" / "cafe"
+    params = yaml.safe_load((pkg / "params" / "nav2_params.yaml").read_text())
+    assert "filters" not in params["global_costmap"]["global_costmap"]["ros__parameters"]
+    assert "costmap_filter_info_server" not in (pkg / "launch" / "bringup.launch.py").read_text()
+    assert "filters" not in json.loads((pkg / "agentic_sim_world_gen.json").read_text())
+    assert "nav2_map_server" not in (pkg / "package.xml").read_text()
+    assert _filter_nodes(scene, monkeypatch) == {}
+    _add_masks(scene, ("keepout_mask",))
+    (scene / "nav" / "keepout_mask.yaml").unlink()  # a mask needs both files
+    assert service.ros2_package(scene)["files"] == before
+
+
+def test_masks_become_filters(scene, monkeypatch):
+    _add_masks(scene)
+    r = service.ros2_package(scene)
+    assert r["ok"], r
+    assert set(r["files"]) == EXPECTED | {"maps/keepout_mask.pgm", "maps/keepout_mask.yaml",
+                                          "maps/speed_mask.pgm", "maps/speed_mask.yaml"}
+    pkg = scene / "ros2_pkg" / "cafe"
+    assert (pkg / "maps" / "speed_mask.pgm").read_bytes() == MASKS["speed_mask"]
+    assert json.loads((pkg / "agentic_sim_world_gen.json").read_text())["filters"] == ["keepout", "speed"]
+    deps = {e.text for e in ET.parse(pkg / "package.xml").getroot().findall("exec_depend")}
+    assert {"nav2_map_server", "nav2_lifecycle_manager"} <= deps
+    # params: keepout as a layer before inflation on both costmaps (Jazzy does not inflate `filters:`),
+    # speed in the global one's `filters:`; the rest as without masks
+    params = yaml.safe_load((pkg / "params" / "nav2_params.yaml").read_text())
+    g = params["global_costmap"]["global_costmap"]["ros__parameters"]
+    loc = params["local_costmap"]["local_costmap"]["ros__parameters"]
+    assert g["plugins"] == ["static_layer", "obstacle_layer", "keepout_filter", "inflation_layer"]
+    assert loc["plugins"] == ["voxel_layer", "keepout_filter", "inflation_layer"]
+    assert g["filters"] == ["speed_filter"] and "filters" not in loc
+    assert g["keepout_filter"] == loc["keepout_filter"] == {
+        "plugin": "nav2_costmap_2d::KeepoutFilter", "enabled": True, "filter_info_topic": "/keepout_filter_info"}
+    assert g["speed_filter"] == {"plugin": "nav2_costmap_2d::SpeedFilter", "enabled": True,
+                                 "filter_info_topic": "/speed_filter_info", "speed_limit_topic": "/speed_limit"}
+    plain = yaml.safe_load(ros2_pkg.nav2_params(ROBOT))
+    for cm in ("global_costmap", "local_costmap"):
+        p = params[cm][cm]["ros__parameters"]
+        for k in ("filters", "keepout_filter", "speed_filter"):
+            p.pop(k, None)
+        p["plugins"].remove("keepout_filter")
+    assert params == plain
+    # launch: a mask server and a filter info server per mask, one lifecycle manager, all with nav2:=true
+    nodes = _filter_nodes(scene, monkeypatch)
+    assert set(nodes) == {"keepout_filter_mask_server", "keepout_filter_info_server", "speed_filter_mask_server",
+                          "speed_filter_info_server", "lifecycle_manager_costmap_filters"}
+    assert _filter_nodes(scene, monkeypatch, nav2="false") == {}
+    assert {n["parameters"][0]["use_sim_time"] for n in nodes.values()} == {True}
+    looped = _filter_nodes(scene, monkeypatch, loopback="true")  # with them, map_server and its manager
+    assert {looped[n]["parameters"][0]["use_sim_time"] for n in nodes} == {False}  # the system's clock, as Nav2
+    ko, sp = nodes["keepout_filter_info_server"]["parameters"][0], nodes["speed_filter_info_server"]["parameters"][0]
+    assert (ko["type"], ko["base"], ko["multiplier"], ko["mask_topic"]) == (0, 0.0, 1.0, "/keepout_filter_mask")
+    assert (sp["type"], sp["base"], sp["multiplier"], sp["filter_info_topic"]) == (2, 0.0, 0.01, "/speed_filter_info")
+    ms = nodes["speed_filter_mask_server"]
+    assert (ms["package"], ms["executable"]) == ("nav2_map_server", "map_server")
+    assert ms["parameters"][0]["yaml_filename"] == str(pkg / "maps" / "speed_mask.yaml")
+    assert ms["parameters"][0]["topic_name"] == "/speed_filter_mask"
+    lm = nodes["lifecycle_manager_costmap_filters"]["parameters"][0]
+    assert lm["autostart"] is True and lm["node_names"] == [
+        "keepout_filter_mask_server", "keepout_filter_info_server", "speed_filter_mask_server", "speed_filter_info_server"]
+
+
+def test_keepout_only(scene, monkeypatch):
+    _add_masks(scene, ("keepout_mask",))
+    service.ros2_package(scene)
+    params = yaml.safe_load((scene / "ros2_pkg" / "cafe" / "params" / "nav2_params.yaml").read_text())
+    g = params["global_costmap"]["global_costmap"]["ros__parameters"]
+    assert "keepout_filter" in g["plugins"] and "filters" not in g
+    assert set(_filter_nodes(scene, monkeypatch)) == {"keepout_filter_mask_server", "keepout_filter_info_server",
+                                                      "lifecycle_manager_costmap_filters"}
+
+
 def _displays(scene, name="cafe"):
     rviz = yaml.safe_load((scene / "ros2_pkg" / name / "rviz" / "world.rviz").read_text())
     return rviz["Visualization Manager"]["Displays"]

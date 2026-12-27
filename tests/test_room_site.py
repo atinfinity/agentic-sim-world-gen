@@ -204,3 +204,19 @@ def test_a_preset_without_fixtures_gets_ceiling_lights(tmp_path, lighting):
     assert fixtures and fixtures[0].GetTypeName() == "RectLight"
     assert fixtures[0].GetAttribute("inputs:intensity").Get() == pytest.approx(LIGHTING[SITE_FIXTURES]["intensity"])
     assert lights.GetCustomDataByKey("agentic_sim_world_gen:fixtures_from") == SITE_FIXTURES
+
+
+def test_area_speed_limit_round_trip(tmp_path):  #: m/s, optional, left out of the saved json when unset
+    from agentic_sim_world_gen.scene.spec import ResolvedScene, SceneSpec
+
+    site = {**SITE, "areas": [{**SITE["areas"][0], "speed_limit": 0.3}, *SITE["areas"][1:]]}
+    room = Room(**{**ROOM, "site": site})
+    assert [a.speed_limit for a in room.site.areas] == [0.3, None, None]
+    for bad in (0, -0.1, 1.5):
+        with pytest.raises(ValueError):
+            Room(**{**ROOM, "site": {**SITE, "areas": [{**SITE["areas"][0], "speed_limit": bad}]}})
+    s = ResolvedScene(spec=SceneSpec(room=room, objects=[]), placements=[])
+    s.save(tmp_path / "r.json")
+    areas = __import__("json").loads((tmp_path / "r.json").read_text())["spec"]["room"]["site"]["areas"]
+    assert areas[0]["speed_limit"] == 0.3 and all("speed_limit" not in a for a in areas[1:])
+    assert ResolvedScene.load(tmp_path / "r.json").model_dump() == s.model_dump()
