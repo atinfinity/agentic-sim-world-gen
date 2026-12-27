@@ -473,6 +473,8 @@ Run the second line after `move_group` has started, where the same `robot_descri
   The old and the new surface are at most 14 mm apart, and thin parts such as rods stay. The value used is printed for
   each thing. A thing that still has too many is written as it is, with a warning. Leave a margin for this distance when
   you plan through a narrow gap.
+- A thing for which the search found no asset, or whose asset did not load, is not in the file, and a warning names it.
+  The planner takes that place as free, so choose another asset or add a collision object by hand.
 - A mesh is only a surface: a part of the arm that is completely inside a thick thing is not in collision.
 - If you load another file, the things of the first one stay (only those of the same name are replaced). After you change
   the scene, run compose and this command again. Positions after things have settled in the physics are not in the file.

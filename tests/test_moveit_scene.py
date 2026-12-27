@@ -122,6 +122,58 @@ def test_doors_are_closed_and_what_is_lost_is_named(tmp_path):
     assert not any("ghost" in w for w in service.moveit_scene(d, skip=["ghost"])["warnings"])
 
 
+def test_an_object_without_an_asset_is_named(tmp_path):
+    d = tmp_path / "bare"
+    service.create_scene({"name": "t", "room": {"width": 4.0, "depth": 3.0, "height": 2.5, "openings": [
+        {"id": "entrance", "kind": "door", "style": "auto_sliding", "wall": "south", "offset": 2.0, "width": 1.2}]}, "objects": [
+        {"id": "desk", "query": "desk", "position": [1.0, 1.0], "size": [1.2, 0.6, 0.7]},
+        {"id": "entrance", "query": "cabinet", "position": [3.0, 2.0], "size": [0.5, 0.5, 0.9]}]}, d)
+    service.compose_scene(d)  # the search finds nothing, so neither is on the stage
+    r = service.moveit_scene(d)
+    assert r["ok"] and any(w.endswith("no position: desk, entrance") for w in r["warnings"]), r["warnings"]
+    r = service.moveit_scene(d, skip=["entrance"])
+    assert any(w.endswith("no position: desk") for w in r["warnings"])
+    assert "Room/Doors/entrance" in {o["id"] for o in r["objects"]}  # not the door of the same name
+    assert "warnings" not in service.moveit_scene(d, skip=["desk", "entrance"])
+    assert any(w.endswith("no position: desk, entrance") for w in service.map_3d(d, 0.1)["warnings"])
+
+
+def test_a_window_that_compose_built_is_not_missing(tmp_path):
+    d = tmp_path / "bare"
+    service.create_scene({"name": "t", "room": {"width": 4.0, "depth": 3.0, "height": 2.5, "openings": [
+        {"id": "w1", "kind": "window", "wall": "north", "offset": 2.0, "width": 1.2, "height": 1.0, "sill": 0.9}]}, "objects": [
+        {"id": "glass", "query": "window", "opening": "w1"}]}, d)
+    service.compose_scene(d)  # no asset for the window: a plain frame and glass instead
+    r = service.moveit_scene(d)
+    assert "Room/Windows/w1" in {o["id"] for o in r["objects"]} and "warnings" not in r
+    assert not any("glass" in w for w in service.map_3d(d, 0.1).get("warnings", []))
+    assert "no glass to skip" in service.moveit_scene(d, skip=["glass"])["error"]  # it would stay: Room/Windows/w1 is its name
+
+
+def test_openings_with_one_prim_name_are_told_apart(tmp_path):
+    d = tmp_path / "bare"
+    service.create_scene({"name": "t", "room": {"width": 5.0, "depth": 3.0, "height": 2.5, "openings": [
+        {"id": "d-1", "kind": "door", "wall": "south", "offset": 1.0, "width": 0.9},
+        {"id": "d_1", "kind": "door", "style": "auto_sliding", "wall": "north", "offset": 2.0, "width": 1.2}]}, "objects": [
+        {"id": "plain", "query": "door", "opening": "d-1"}, {"id": "auto", "query": "door", "opening": "d_1"}]}, d)
+    service.compose_scene(d)  # only the automatic door is built
+    for r in (service.moveit_scene(d), service.map_3d(d, 0.1)):
+        assert any(w.endswith("no position: plain") for w in r["warnings"]), r["warnings"]
+
+
+def test_skip_of_a_hidden_object_keeps_the_door_of_the_same_name(tmp_path):
+    d = tmp_path / "bare"
+    service.create_scene({"name": "t", "room": {"width": 4.0, "depth": 3.0, "height": 2.5, "openings": [
+        {"id": "entrance", "kind": "door", "style": "auto_sliding", "wall": "south", "offset": 2.0, "width": 1.2}]}, "objects": [
+        {"id": "entrance", "query": "mat", "position": [2.0, 1.5], "size": [0.5, 0.5, 0.01]}]}, d)
+    service.compose_scene(d)
+    st = Usd.Stage.Open(str(d / "scene.usda"))
+    UsdGeom.Imageable(st.GetPrimAtPath("/World/Objects/entrance")).MakeInvisible()  # it has an asset: a plain rug
+    st.Save()
+    assert "Room/Doors/entrance" in {o["id"] for o in service.moveit_scene(d)["objects"]}
+    assert "no entrance to skip" in service.moveit_scene(d, skip=["entrance"]).get("error", "")  # not a file without the door
+
+
 def ball(n):
     """A sphere of radius 0.3 m with about 4 n² triangles."""
     pts = [(0.3 * math.sin(math.pi * i / n) * math.cos(math.pi * j / n), 0.3 * math.sin(math.pi * i / n) * math.sin(math.pi * j / n),

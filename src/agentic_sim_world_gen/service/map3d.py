@@ -5,10 +5,14 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from agentic_sim_world_gen import service as core
 from agentic_sim_world_gen.service.ros2_pkg import _usd_fresh
+
+if TYPE_CHECKING:
+    from agentic_sim_world_gen.map3d import Geometry
+    from agentic_sim_world_gen.scene.spec import ResolvedScene
 
 NAV_DIR = "nav"
 
@@ -26,6 +30,21 @@ def _open(usd: Path) -> Any:
     stage = Usd.Stage.Open(str(openable_copy(usd, cache_dir()) or usd))
     stage.Reload()  # the layers it refers to
     return stage
+
+
+def unplaced(scene: ResolvedScene, geo: Geometry) -> list[str]:
+    """Objects of the scene that compose_scene left out: no asset was found for them, or no position. The stage does
+    not have them, so map3d.read cannot miss them. Not the object of a window or a door that compose_scene built itself."""
+    from agentic_sim_world_gen.layout.room import RoomGeometry
+    from agentic_sim_world_gen.usd.window import unfilled_windows
+
+    there = {p.path.split("/")[3] for p in geo.parts if p.path.startswith("/World/Objects/")}
+    with_asset = {p.object_id for p in scene.placements if p.asset is not None}
+    room = RoomGeometry(scene.spec.room)
+    filled = {o.opening for o in scene.spec.objects if o.opening and o.id in with_asset}
+    built = {o.id for _, o in unfilled_windows(room, filled)} | {o.id for w in room.walls for o in w.openings if o.style != "open"}
+    return [o.id for o in scene.spec.objects if (o.id not in with_asset or o.position is None)
+            and o.id not in there and o.id not in geo.missing and o.opening not in built]
 
 
 def map_3d(scene_dir: str | Path, resolution: float = 0.05, closed_doors: bool = False) -> dict[str, Any]:
@@ -63,6 +82,8 @@ def map_3d(scene_dir: str | Path, resolution: float = 0.05, closed_doors: bool =
                 "use a smaller resolution, or look at the scene with check"}
     if geo.missing:
         warnings.append(f"not in the map, their asset did not load: {', '.join(geo.missing)}")
+    if absent := unplaced(scene, geo):
+        warnings.append(f"not in the map, they have no asset or no position: {', '.join(absent)}")
     if geo.skipped:
         warnings.append("not in the map, no surface to read: " + ", ".join(f"{n} {k}" for k, n in sorted(geo.skipped.items())))
     for why, names in geo.lost.items():

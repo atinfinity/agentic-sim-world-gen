@@ -9,7 +9,7 @@ from typing import Any
 
 from agentic_sim_world_gen import service as core
 from agentic_sim_world_gen.moveit_scene import FACE_LIMIT
-from agentic_sim_world_gen.service.map3d import _open
+from agentic_sim_world_gen.service.map3d import _open, unplaced
 from agentic_sim_world_gen.service.ros2_pkg import _usd_fresh
 
 MOVEIT_DIR = "moveit"
@@ -47,16 +47,24 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
         with core.usd_lock:
             if not _usd_fresh(d):
                 return {"ok": False, "error": "scene.usda was composed from an earlier version of the scene; run compose_scene first"}
+            try:
+                scene = core.load(scene_dir)
+            except (FileNotFoundError, ValueError) as e:
+                return {"ok": False, "error": str(e)}
             geo = map3d.read(_open(usd), closed_doors=True)
     except (Tf.ErrorException, ValueError) as e:
         return {"ok": False, "error": f"cannot read {usd}: {e}; run compose_scene again"}
     ids = {m.name_of(p.path) for p in geo.parts}
-    if unknown := [s for s in skip if s not in geo.missing and not m.named(ids, s)]:
+    lost = {p.split("/")[3] for paths in geo.lost.values() for p in paths if p.startswith("/World/Objects/")}
+    # an object of the scene is only itself, also when nothing of it is on the stage: not the door of the same name
+    absent = unplaced(scene, geo)
+    own = {o.id: {n for n in ids if f"{n}/".startswith(f"{o.id}/")} for o in scene.spec.objects}
+    left_out = {s: own[s] if s in own else m.named(ids, s) for s in skip}
+    if unknown := [s for s, names in left_out.items() if not names and s not in {*absent, *geo.missing, *lost}]:
         return {"ok": False, "error": f"no {', '.join(unknown)} to skip; there are {', '.join(sorted(ids))}"}
     base = None if at is None else (at[0], at[1], at[2], math.radians(at[3]))
     near = (within or WITHIN) if base else None
-    left_out = {n for s in skip for n in m.named(ids, s)}
-    objs = m.objects([p for p in geo.parts if m.name_of(p.path) not in left_out],
+    objs = m.objects([p for p in geo.parts if not any(m.name_of(p.path) in names for names in left_out.values())],
                      base, near, max_triangles)
     empty = [o.id for o in objs if not o.triangles]
     objs = [o for o in objs if o.triangles]
@@ -67,6 +75,8 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
         warnings.append(f"not in the file, no surface: {', '.join(empty)}")
     if gone := [i for i in geo.missing if i not in skip]:
         warnings.append(f"not in the file, their asset did not load: {', '.join(gone)}")
+    if absent := [i for i in absent if i not in skip]:
+        warnings.append(f"not in the file, they have no asset or no position: {', '.join(absent)}")
     if geo.skipped:
         warnings.append("not in the file, no surface to read: " + ", ".join(f"{n} {k}" for k, n in sorted(geo.skipped.items())))
     for why, names in geo.lost.items():
