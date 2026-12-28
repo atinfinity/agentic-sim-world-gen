@@ -50,3 +50,24 @@ def test_a_round_bottom_that_rolled_is_not_sunk(monkeypatch):
 def test_one_that_did_sink_is(monkeypatch):
     st, _ = _dome(16, down=0.05)
     assert _judge(st, monkeypatch) == (["bag"], pytest.approx(-0.05, abs=0.002))
+
+
+def test_a_hidden_mesh_does_not_count(monkeypatch):
+    st, _ = _dome(16)
+    hull = UsdGeom.Xform.Define(st, "/World/Objects/bag/Asset/hull")
+    UsdGeom.Cube.Define(st, "/World/Objects/bag/Asset/hull/box")  # 1 m below the floor
+    hull.MakeInvisible()
+    assert _judge(st, monkeypatch) == ([], pytest.approx(0.0, abs=0.002))
+
+
+def test_instances_count_where_they_are(monkeypatch):
+    st, _ = _dome(0)
+    pi = UsdGeom.PointInstancer.Define(st, "/World/Objects/bag/Asset/many")
+    proto = UsdGeom.Cube.Define(st, "/World/Objects/bag/Asset/many/proto")
+    proto.CreateSizeAttr(0.2)
+    pi.CreatePrototypesRel().SetTargets([proto.GetPath()])
+    pi.CreateProtoIndicesAttr([0])
+    pi.CreatePositionsAttr([(0, 0, 1)])
+    assert _judge(st, monkeypatch) == ([], pytest.approx(0.0, abs=0.002))  # not the prototype, 0.1 m down
+    pi.GetPositionsAttr().Set([(0, 0, -0.4)])
+    assert _judge(st, monkeypatch) == (["bag"], pytest.approx(-0.5, abs=0.002))

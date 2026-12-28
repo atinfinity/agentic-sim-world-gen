@@ -292,10 +292,17 @@ def lowest_point(prim, cache) -> float:
     from pxr import Usd, UsdGeom
 
     low = math.inf
-    for p in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
-        rng = cache.ComputeWorldBound(p).ComputeAlignedRange() if p.IsA(UsdGeom.Gprim) else None
-        if rng is None or rng.IsEmpty() or rng.GetMin()[2] >= low:
-            continue  # not seen (a guide, hidden), or its box is above a point already found
+    it = iter(Usd.PrimRange(prim, Usd.TraverseInstanceProxies()))
+    for p in it:
+        many = p.IsA(UsdGeom.PointInstancer)  # its box holds the instances; the prototypes below it are not seen
+        hidden = p.IsA(UsdGeom.Imageable) and UsdGeom.Imageable(p).ComputeVisibility() == UsdGeom.Tokens.invisible
+        if many or hidden:
+            it.PruneChildren()
+        if hidden or not (many or p.IsA(UsdGeom.Gprim)):
+            continue
+        rng = cache.ComputeWorldBound(p).ComputeAlignedRange()
+        if rng.IsEmpty() or rng.GetMin()[2] >= low:
+            continue  # not seen (a guide), or its box is above a point already found
         z = rng.GetMin()[2]
         if p.IsA(UsdGeom.Mesh) and (pts := UsdGeom.Mesh(p).GetPointsAttr().Get()):
             m = np.array(UsdGeom.Xformable(p).ComputeLocalToWorldTransform(Usd.TimeCode.Default()))
