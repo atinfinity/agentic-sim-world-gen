@@ -4,7 +4,8 @@ Uses a private rclpy Context and a node spun in a background thread, so it does 
 rclpy state of the server process. Calls are blocking. A goal is a dict {x, y, yaw_deg} in the map frame.
 
 Ground truth pose = the robot's start pose (ros/robot.json) composed with /odom, assuming the simulator's
-odom is the true pose relative to the start. /amcl_pose is what Nav2 believes; the two may differ.
+odom is the true pose relative to the start. /amcl_pose is what Nav2 believes; the two may differ. AMCL sends it
+only now and then on the way: localized_pose() is what Nav2 believes at any moment (its map->odom on /tf + /odom).
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ class Nav2Client:
         self._lock = threading.Lock()
         self._odom: tuple[float, float, float] | None = None
         self._amcl: tuple[float, float] | None = None
+        self._map_odom: tuple[float, float, float] | None = None
         self._clock: float | None = None
         self._people: list[tuple[float, float]] | None = None
         self._goal_handle: Any = None
@@ -89,6 +91,7 @@ class Nav2Client:
             from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy, qos_profile_sensor_data
             from rosgraph_msgs.msg import Clock
             from std_msgs.msg import Empty
+            from tf2_msgs.msg import TFMessage
         except ImportError as e:
             raise OutputsError(f"rclpy/nav2_msgs is not available ({e}): source /opt/ros/<distro>/setup.bash before starting the server") from None
 
@@ -99,6 +102,7 @@ class Nav2Client:
         amcl_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
         self._node.create_subscription(Odometry, self._odom_topic, self._on_odom, qos_profile_sensor_data)
         self._node.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_amcl, amcl_qos)
+        self._node.create_subscription(TFMessage, "/tf", self._on_tf, qos_profile_sensor_data)
         self._node.create_subscription(Clock, self._clock_topic, self._on_clock, qos_profile_sensor_data)
         self._node.create_subscription(PoseArray, PEOPLE_TOPIC, self._on_people, qos_profile_sensor_data)
         self._plan_client = ActionClient(self._node, ComputePathToPose, "compute_path_to_pose")
@@ -151,6 +155,13 @@ class Nav2Client:
         with self._lock:
             self._amcl = (p.position.x, p.position.y)
 
+    def _on_tf(self, msg: Any) -> None:
+        for t in msg.transforms:
+            if t.header.frame_id == "map":
+                v = t.transform.translation
+                with self._lock:
+                    self._map_odom = (v.x, v.y, _yaw_of(t.transform.rotation))
+
     def _on_clock(self, msg: Any) -> None:
         with self._lock:
             self._clock = msg.clock.sec + msg.clock.nanosec * 1e-9
@@ -180,6 +191,16 @@ class Nav2Client:
         """Nav2's own estimate (x, y) in the map frame, or None if /amcl_pose has not arrived."""
         with self._lock:
             return self._amcl
+
+    def localized_pose(self) -> tuple[float, float] | None:
+        """Where Nav2 has the robot now (x, y, map frame): the latest map->odom composed with /odom, the same /odom as
+        true_pose(), so the two differ by the localization alone. None before both have arrived."""
+        with self._lock:
+            o, m = self._odom, self._map_odom
+        if o is None or m is None:
+            return None
+        c, s = math.cos(m[2]), math.sin(m[2])
+        return (m[0] + c * o[0] - s * o[1], m[1] + s * o[0] + c * o[1])
 
     def people(self) -> list[tuple[float, float]] | None:
         """Where the people walking about are (x, y, map frame), or None when nobody publishes them."""

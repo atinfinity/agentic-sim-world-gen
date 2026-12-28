@@ -206,6 +206,21 @@ agentic-sim-world-gen variants scene [-n COUNT] [--seed SEED] [--vary VARY] [--s
 - `--no-compose` — no scene.usda
 - `--json`
 
+## agentic-sim-world-gen moved-copies
+
+copies of a scene in which furniture moved after the map was made (<scene>/moved/NN/, the old nav/ and ros/ kept), for the ROS 2 command nav2_moved_eval; replaces an earlier <scene>/moved/
+
+```
+agentic-sim-world-gen moved-copies scene [--pieces PIECES] [--distance DISTANCE] [--seed SEED] [--no-compose] [--json]
+```
+
+- `scene` — scene directory (with nav/ and ros/)
+- `--pieces PIECES` — how many pieces moved, one copy each (default 0,2,4) (default: `0,2,4`)
+- `--distance DISTANCE` — how far each moved [m], min,max (default 0.5,1.5) (default: `0.5,1.5`)
+- `--seed SEED` — which pieces, and where to (default: `0`)
+- `--no-compose` — no scene.usda
+- `--json`
+
 ## agentic-sim-world-gen nav-map
 
 navigation map for a robot (Nav2 map.pgm + map.yaml, Gazebo world.sdf) and where it reaches

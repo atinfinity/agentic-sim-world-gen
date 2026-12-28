@@ -157,6 +157,26 @@ def test_true_pose_composes_start_and_odom(client):
     assert c.amcl_pose() == pytest.approx((3.0, 4.0))
 
 
+def test_localized_pose_composes_map_odom_and_odom(client):
+    from geometry_msgs.msg import TransformStamped
+    from tf2_msgs.msg import TFMessage
+
+    fake, c = client
+    assert c.localized_pose() is None
+    pub = fake.node.create_publisher(TFMessage, "/tf", 10)
+    wheel, m = TransformStamped(), TransformStamped()
+    wheel.header.frame_id, m.header.frame_id = "base_link", "map"
+    wheel.transform.translation.x = 9.0
+    m.transform.translation.x, m.transform.translation.y = 2.1, 1.0
+    m.transform.rotation.z = m.transform.rotation.w = 0.5**0.5
+    deadline = time.monotonic() + 8
+    while c.localized_pose() is None and time.monotonic() < deadline:
+        pub.publish(TFMessage(transforms=[m, wheel]))
+        time.sleep(0.05)
+    # map->odom (2.1, 1, 90 deg) + odom (1, 0) -> (2.1, 2): 0.1 m off the true (2, 2)
+    assert c.localized_pose() == pytest.approx((2.1, 2.0), abs=1e-6)
+
+
 def test_plan_ok_and_failed(client):
     fake, c = client
     r = c.plan(GOAL)

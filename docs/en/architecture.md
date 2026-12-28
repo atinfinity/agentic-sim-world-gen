@@ -234,6 +234,7 @@ A scene is "the directory that contains `scene.resolved.json`". The main files c
   nav/                  navigation map for robots (map.pgm, map.yaml, nav_map); goals.json, goals.png, places.json, robot.json, nav2/ (launch.py, run_goals.py, goals.yaml), keepout_mask and speed_mask (pgm, yaml; only with such areas); slam_truth (pgm, yaml) and slam_eval (json, png), the score of a SLAM map; world.sdf, a Gazebo world of the same things; map3d (pcd, bt, json), the 3D point cloud and OctoMap; `<name>.building.yaml` and rmf_map.png, the Open-RMF building map (`rmf-map`)
   moveit/               `<name>.scene`, the collision objects for MoveIt 2 (`moveit-scene`)
   variants/             scene variations (make_variants); each with its own nav/ if the scene has one, without the isaac=true map
+  moved/                copies in which furniture moved after the map was made (moved-copies; NN = how many; nav/ and ros/ as they were, moved.json has the moves and the blocked places)
   sdg/                  synthetic data
 ```
 

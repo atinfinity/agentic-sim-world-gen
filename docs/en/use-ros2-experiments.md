@@ -1,6 +1,6 @@
 # Driving experiments
 
-Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, and among walking people.
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, among walking people, and after furniture has moved.
 
 ## Try a LiDAR that is fooled by glass and mirrors
 
@@ -250,3 +250,61 @@ What to know when you read the numbers:
 
 For the people alone, start with `people:=N people_seed:=S`, or `bringup_start(people=N, people_seed=S)` of the
 [MCP server](use-ros2-tools.md#the-ros-2-side-mcp-server). Their positions are on `/people/poses`.
+
+## Nav2 with an old map after furniture has moved
+
+When furniture moves after the map was made, the map no longer fits. `moved-copies` makes copies of a scene in which only the
+furniture moved, and `nav2_moved_eval` drives in each of them with the old map and prints the localization error and the success
+rate in one table.
+
+1. Finish the scene up to colcon build as in [Robot and package](use-ros2-robot.md) (`compose`, `nav-map`, `add-robot`, `ros2-pkg`).
+2. Make the copies. Each number of `--pieces` gives one copy in `<scene>/moved/<number>/`; 0 is the unchanged layout to compare with.
+
+    ```bash
+    agentic-sim-world-gen moved-copies <scene> --pieces 0,2,4,8 --distance 0.5,1.5 --seed 0
+    ```
+
+3. In a terminal where the built package is sourced (nothing is built again for the copies):
+
+    ```bash
+    ros2 run agentic_sim_world_gen_ros nav2_moved_eval <scene> --isaac-python <venv>/bin/python --repeat 2
+    ```
+
+- `--distance` is how far each piece moves [m] (min,max), in any direction and without turning. The same `--seed` gives the same
+  layout; a larger number of pieces keeps the moves of the smaller one and adds more.
+- What moves is the furniture that stands on the floor and is on the map, with what stands on it, also when it is `fixed`. Arrays,
+  rugs and things on walls and ceilings stay.
+- Positions that add a layout issue (an overlap, a blocked door) or come near the robot's start are not used.
+- After another `nav-map` or `add-robot`, run `ros2-pkg`, colcon build and `moved-copies` again: copies with another map or robot
+  are refused. Each `moved-copies` replaces the whole `<scene>/moved/`.
+
+The result is `<scene>/nav2_eval/moved.json`, written anew by each run. `nav2_moved_eval` also takes `--pieces` (only these
+copies) and `--places`.
+
+![Three floor plans with 0, 4 and 12 of 14 pieces moved: the more pieces moved, the less the gray map fits](../images/ros2_moved.png)
+
+Gray: the old map, which Nav2 uses. Blue: furniture that did not move. Orange: furniture that moved. Green dots: the places to drive to.
+Green square: the start. Magenta cross: a place with furniture on it.
+
+Results with Isaac Sim 6.1.0, a TurtleBot3 Burger and a dining room of 4 tables and 10 chairs, two drives to each of 5 places. Each row is
+a separate run, and only one way of moving things (`--seed 0`) was tried:
+
+| moved | mean shift [m] | reached | blocked places | loc. error mean [m] | max [m] |
+|---|---|---|---|---|---|
+| 0 of 14 | - | 10/10 | 0 | 0.039 | 0.100 |
+| 2 of 14 | 0.96 | 9/10 | 0 | 0.048 | 0.133 |
+| 4 of 14 | 0.97 | 9/10 | 0 | 0.039 | 0.090 |
+| 8 of 14 | 0.90 | 8/8 | 1 | 0.069 | 0.213 |
+| 12 of 14 | 0.91 | 8/8 | 1 | 0.077 | 0.363 |
+
+- `blocked places` are places that moved furniture stands on or cuts off from the start. They are not driven to and do not count as
+  failures; the reason is printed below the table. Places that could not be reached before anything moved are driven to all the same.
+- `loc. error` is the distance between where Nav2 thinks the robot is and where it is, over the drives.
+- The two drives that did not arrive went to the same place, between a moved table and chair, and stopped 0.30 to 0.35 m short of it.
+
+What to know when you read the numbers:
+
+- **The simulator's `/odom` has no error.** On a real robot the wheels slip too, so its localization can be further off.
+- The furniture's old places are still on the map, so Nav2 keeps going around them.
+- In a copy, `check_topics` may say that `/scan` does not fit the map (`scan_map_mismatch`). Here that is right.
+- How much a new map (SLAM) would help is not measured.

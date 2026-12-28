@@ -354,6 +354,22 @@ def cmd_variants(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_moved_copies(a: argparse.Namespace) -> int:
+    lo, _, hi = a.distance.partition(",")
+    r = service.make_moved_copies(a.scene, [int(v) for v in a.pieces.split(",")], (float(lo), float(hi or lo)), a.seed,
+                                  not a.no_compose)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+    for c in r["copies"]:
+        print(f"{c['dir']}  {c['moved']} of {c['of']} pieces moved")
+        for m in c["moves"]:
+            print(f"    {m['id']}  {m['distance_m']:.2f} m")
+        for i, why in c["lost_places"].items():
+            print(f"  ! {i}: " + (f"{', '.join(why['blocked_by'])} on it" if "blocked_by" in why else "no way there from the start"))
+    return 0
+
+
 def cmd_measure_photo(a: argparse.Namespace) -> int:
     pairs = [[float(v) for v in p.split(",")] for p in a.pair or []]
     known = [{"pair": int(k.split(":")[0]), "m": float(k.split(":")[1]), "from": ":".join(k.split(":")[2:]) or None}
@@ -616,6 +632,17 @@ def build_parser() -> argparse.ArgumentParser:
     va.add_argument("--no-compose", action="store_true", help="no scene.usda")
     va.add_argument("--json", action="store_true")
     va.set_defaults(fn=cmd_variants)
+
+    mc = sub.add_parser("moved-copies", help="copies of a scene in which furniture moved after the map was made (<scene>/moved/NN/, "
+                        "the old nav/ and ros/ kept), for the ROS 2 command nav2_moved_eval; "
+                        "replaces an earlier <scene>/moved/")
+    mc.add_argument("scene", help="scene directory (with nav/ and ros/)")
+    mc.add_argument("--pieces", default="0,2,4", help="how many pieces moved, one copy each (default 0,2,4)")
+    mc.add_argument("--distance", default="0.5,1.5", help="how far each moved [m], min,max (default 0.5,1.5)")
+    mc.add_argument("--seed", type=int, default=0, help="which pieces, and where to")
+    mc.add_argument("--no-compose", action="store_true", help="no scene.usda")
+    mc.add_argument("--json", action="store_true")
+    mc.set_defaults(fn=cmd_moved_copies)
 
     nm = sub.add_parser("nav-map", help="navigation map for a robot (Nav2 map.pgm + map.yaml, Gazebo world.sdf) and where it reaches")
     nm.add_argument("scene", help="scene directory")

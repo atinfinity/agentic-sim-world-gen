@@ -197,6 +197,7 @@ Main tools (arguments for all 69 are in [.claude/skills/world-gen/tools.md](.cla
 | slam_eval | Scores a map made by SLAM against the true map: the scene cut at the height of the LiDAR ([ROS 2](docs/en/use-ros2-maps.md#make-a-slam-map-and-score-it)) |
 | make_building | Stacks finished scenes as floors and joins them with an elevator that a Nav2 robot can ride ([ROS 2](docs/en/use-ros2-facility.md#take-an-elevator-to-another-floor)) |
 | make_variants | Make variants of a finished scene (assets, layout, materials, sizes) |
+| `agentic-sim-world-gen moved-copies` (CLI) | Copies of a scene in which only the furniture moved and the map stayed, [to try Nav2 with an old map](docs/en/use-ros2-experiments.md#nav2-with-an-old-map-after-furniture-has-moved) |
 | generate_data | Synthetic data with Replicator (RGB, 2D boxes, segmentation, depth; COCO / KITTI too), randomizing camera, lighting and floor/wall colors (Ubuntu only) |
 | license_report | Tally the licenses of the assets used, attribution and warnings; write LICENSES.md |
 

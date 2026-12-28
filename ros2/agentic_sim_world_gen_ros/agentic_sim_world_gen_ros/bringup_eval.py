@@ -1,0 +1,84 @@
+"""One bringup, one nav2_eval, stop: what the commands that compare a scene at several levels repeat for each level
+(nav2_people_eval, nav2_moved_eval)."""
+
+from __future__ import annotations
+
+import json
+import math
+import signal
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from . import outputs, procs
+from .nav2_eval import EvalError, evaluate
+
+START_WAIT_S = 900.0  # wall seconds for Isaac Sim (minutes on its first run) and Nav2
+
+
+def nav2_client(scene: str) -> Any:
+    from .nav2_client import Nav2Client
+
+    return Nav2Client(scene)
+
+
+def check_free() -> None:
+    if procs.status()["state"] == "running":
+        raise EvalError("a bringup is running: stop it first (bringup_stop)")
+
+
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def wait_clock(client: Any, deadline: float, clock: Callable[[], float], sleep: Callable[[float], None]) -> None:
+    """Until the simulation runs. EvalError when the bringup ends or the deadline passes."""
+    while not client.clock_seen():
+        st = procs.status()
+        if st["state"] != "running":
+            raise EvalError(f"the bringup ended; log {st['log']}:\n{st['log_tail']}")
+        if clock() >= deadline:
+            raise EvalError(f"no /clock (waited {START_WAIT_S:.0f} s); log {st['log']}")
+        sleep(1.0)
+
+
+def run(pkg: dict[str, Any], scene: str, ids: list[str], isaac_python: str, what: str, args: dict[str, str] | None = None,
+        *, make_client: Callable[[str], Any] = nav2_client, wait: Callable[..., None] = wait_clock,
+        clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """Start the package pkg (outputs.ros2_package) on `scene`, drive to the places `ids` from the start pose each
+    time, and stop it. `what` names the level in the errors. Returns nav2_eval's result."""
+    d = str(outputs.resolve_scene(scene))
+    try:
+        procs.start(d, pkg["name"], {"sim": "true", "nav2": "true", "rviz": "false", "scene_dir": d, "seconds": "0",
+                                     "isaac_python": isaac_python, **(args or {})})
+        deadline = clock() + START_WAIT_S
+        with make_client(scene) as c:
+            wait(c, deadline, clock, sleep)
+            while True:
+                r = evaluate(scene, c, pkg_map=Path(pkg["path"]) / "maps" / "map.pgm", places=ids, reset_start=True,
+                             max_goals=len(ids), budget_s=math.inf, clock=clock, sleep=sleep)
+                if r["goals"] or r["nav2"] == "ok" or clock() >= deadline:
+                    break
+        if (st := procs.status())["state"] != "running":  # its last goals say nothing about Nav2
+            raise EvalError(f"the bringup ended during the drives with {what}; log {st['log']}:\n{st['log_tail']}")
+    finally:
+        procs.stop()
+    return r
+
+
+def columns(head: tuple[str, ...], body: list[tuple[str, ...]]) -> str:
+    w = [max(len(row[i]) for row in (head, *body)) for i in range(len(head))]
+    return "\n".join("  ".join(c.rjust(k) for c, k in zip(row, w)) for row in (head, *body))
+
+
+def reached(row: dict[str, Any]) -> str:
+    return f"{row['reached']}/{row['tried']}" + (f" ({len(row['not_run'])} not run)" if row["not_run"] else "")
+
+
+def stop_on_signals() -> None:
+    for s in (signal.SIGTERM, signal.SIGHUP):  # through the finally that stops the bringup
+        if signal.getsignal(s) != signal.SIG_IGN:  # nohup
+            signal.signal(s, lambda num, _: sys.exit(128 + num))

@@ -45,7 +45,7 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 `nav2_eval`は Nav2 が目的地を受け付けるまで待つ。`nav2: "not_ready"`が返ったら、もう一度呼ぶ。場所ごとに`status`(`reached`・`off_goal`・`stuck`・`timeout`・`nav_failed`・`plan_failed`)を返し、着かなかったときは止まった所の近くの物体を挙げる。
 その物体を動かし(`move_object`)、`compose_scene`(編集では`scene.usda`は書き直されず、ロボットのレイヤーはそれを取り込む)、`nav_map`と`ros2_package`をやり直し、`bringup_stop`と`bringup_start`で起動し直して、もう一度`nav2_eval`を呼ぶ。
 
-場所ごとの`freezes`は、着く前に 3 秒(シミュレーション時間)止まっていた回数。人が歩いているときは`people`に、人数とロボットとの最短のすき間が入る。
+場所ごとの`freezes`は、着く前に 3 秒(シミュレーション時間)止まっていた回数。`loc_error_mean_m`と`loc_error_max_m`は、走行中の自己位置の誤差の平均と最大 [m]。人が歩いているときは`people`に、人数とロボットとの最短のすき間が入る。
 
 `nav2_eval`の追加の引数:
 
