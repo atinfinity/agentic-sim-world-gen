@@ -81,7 +81,7 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 
     `ros-jazzy-nav2-simple-commander`が要る(`rosdep install`で入る)。
 
-`go_to_floor.py`は、扉の前へ走る → かごを呼ぶ → 乗る → 行き先の階を指示する → 着いたら地図を切り替える → 目的地へ走る、の順に動く。着いたら終了コードは 0。
+`go_to_floor.py`は、扉の前へ走る → かごを呼ぶ → 乗る → 行き先の階を指示する → 着いたら地図を切り替える → 目的地へ走る、の順に動く。着いたら終了コードは 0。何度も走らせて着いた回数と時間を調べるには[`nav2_floors_eval`](use-ros2-experiments.md#階をまたぐ走行をくり返して評価する)を使う。
 
 自分のプログラムから動かすときは次を使う。
 

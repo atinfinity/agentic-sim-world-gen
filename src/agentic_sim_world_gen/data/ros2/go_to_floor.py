@@ -6,12 +6,14 @@
 
 It drives to the door, calls the car, drives in, rides, loads the map of the floor it arrives at and drives on. The
 robot's pose in the map does not change on the way (the floors share x and y), so AMCL is not given a new one.
-Exit code: 0 arrived, 1 not (the reason is on the last line).
+Exit code: 0 arrived, 1 not (the reason is on the last line). --json FILE keeps the stages of the trip and their times
+(sim seconds) in FILE while it runs; nav2_floors_eval reads it. Ctrl-C cancels the goal it drives to.
 """
 
 import argparse
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -47,6 +49,76 @@ def target(building: dict, floor: str, place, pose) -> dict:
     return places[place]
 
 
+class Log:
+    """The stages of a trip, one after the other: {status, error, from, stages: [{stage, floor, start_s, time_s}]}, kept in
+    `path`. time_s is None in the stage it is in."""
+
+    def __init__(self, path=None, now=time.monotonic):
+        self.data = {"status": "running", "error": None, "from": None, "stages": []}
+        self._path, self._now, self._t = path, now, 0.0
+        self._write()
+
+    def _write(self) -> None:
+        if self._path:
+            Path(f"{self._path}.tmp").write_text(json.dumps(self.data, ensure_ascii=False, indent=1))
+            os.replace(f"{self._path}.tmp", self._path)
+
+    def _close(self) -> None:
+        if self.data["stages"]:
+            self.data["stages"][-1]["time_s"] = round(self._now() - self._t, 1)
+
+    def stage(self, name: str, floor: str) -> None:
+        self._close()
+        self._t = self._now()
+        self.data["stages"].append({"stage": name, "floor": floor, "start_s": round(self._t, 1), "time_s": None})
+        self._write()
+
+    def end(self, status: str, error=None) -> None:
+        self._close()
+        self.data.update(status=status, error=error)
+        self._write()
+
+
+def go(building: dict, floor: str, goal: dict, name: str, robot, log: Log) -> None:
+    """The trip to `goal` on `floor`. RuntimeError where it fails; the last stage of `log` is then the one that did.
+
+    robot: here() the floor it is on, in_car(eid), drive(goal, name, out) with out() called once it has left the car,
+    call(eid, floor), wait_open(eid, floor), wait_in_car(eid), clear() the costmaps, load_map(floor).
+    """
+    here = robot.here()
+    log.data["from"] = here
+    riding = None  # the car it is in
+
+    def drive(p: dict, to: str, stage: str, at: str) -> None:
+        if riding is None:
+            log.stage(stage, at)
+            robot.drive(p, to, None, None)
+        else:
+            log.stage("get_out", at)
+            robot.drive(p, to, riding, lambda: log.stage(stage, at))
+
+    for e, a, b in route(building, here, floor):
+        eid = e["id"]
+        if not robot.in_car(eid):
+            drive(building["floors"][a]["landings"][eid], f"elevator {eid} on {a}", "to_elevator", a)
+            log.stage("call", a)
+            robot.call(eid, a)
+            robot.wait_open(eid, a)
+            log.stage("get_in", a)
+            robot.clear()  # the shut door
+            robot.drive(e["car"], f"the car of {eid}", None, None)
+            robot.wait_in_car(eid)
+        log.stage("ride", b)
+        robot.call(eid, b)
+        robot.wait_open(eid, b)
+        log.stage("map", b)
+        robot.load_map(b)
+        riding = eid
+    if riding is None:  # a trip on one floor may start in a car
+        riding = next((e["id"] for e in building["elevators"] if robot.in_car(e["id"])), None)
+    drive(goal, name, "to_goal", floor)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("floor")
@@ -54,6 +126,7 @@ def main() -> int:
     what.add_argument("--place", help="a name in building.json (nav/places.json of that floor)")
     what.add_argument("--pose", type=float, nargs=3, metavar=("X", "Y", "YAW_DEG"))
     ap.add_argument("--timeout", type=float, default=120.0, help="seconds to wait for the elevator at each step")
+    ap.add_argument("--json", metavar="FILE", help="write the stages of the trip and their times to FILE")
     args = ap.parse_args()
 
     here = Path(__file__).absolute()  # not resolve(): colcon build --symlink-install links to the source
@@ -62,12 +135,14 @@ def main() -> int:
 
     import rclpy
     from geometry_msgs.msg import PoseStamped
+    from nav2_msgs.srv import LoadMap
     from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
     from rclpy.parameter import Parameter
+    from rclpy.signals import SignalHandlerOptions
     from std_msgs.msg import String
     from std_srvs.srv import Trigger
 
-    rclpy.init()
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)  # Ctrl-C is a KeyboardInterrupt: the goal can still be canceled
     nav = BasicNavigator()
     nav.set_parameters([Parameter("use_sim_time", value=True)])
     status: dict = {}
@@ -78,66 +153,91 @@ def main() -> int:
     def say(text: str) -> None:
         print(f"go_to_floor: {text}", flush=True)
 
-    def wait(eid: str, what: str, ok) -> dict:
-        """The elevator's status once ok(status)."""
-        end = time.monotonic() + args.timeout
-        while time.monotonic() < end:
-            rclpy.spin_once(nav, timeout_sec=0.2)
-            if eid in status and ok(status[eid]):
-                return status[eid]
-        raise RuntimeError(f"elevator {eid}: {what} did not happen in {args.timeout:.0f} s; status {status.get(eid)}")
+    class Robot:
+        def here(self) -> str:
+            return self._wait(building["elevators"][0]["id"], "a status", lambda s: s["robot_floor"])["robot_floor"]
 
-    def call(eid: str, floor: str) -> None:
-        cli = nav.create_client(Trigger, f"/elevators/{eid}/{floor}/call")
-        if not cli.wait_for_service(timeout_sec=10.0):
-            raise RuntimeError(f"no service /elevators/{eid}/{floor}/call")
-        fut = cli.call_async(Trigger.Request())
-        rclpy.spin_until_future_complete(nav, fut, timeout_sec=10.0)
-        if fut.result() is None or not fut.result().success:
-            raise RuntimeError(f"the call to {floor} was refused: {fut.result() and fut.result().message}")
-        status.pop(eid, None)  # wait for one from after the call
+        def in_car(self, eid: str) -> bool:
+            return bool(status.get(eid, {}).get("robot_in_car"))
 
-    def drive(p: dict, name: str) -> None:
-        say(f"driving to {name} ({p['x']:.2f}, {p['y']:.2f})")
-        for _ in range(TRIES):
-            goal = PoseStamped()
-            goal.header.frame_id, goal.header.stamp = "map", nav.get_clock().now().to_msg()
-            goal.pose.position.x, goal.pose.position.y = float(p["x"]), float(p["y"])
-            a = math.radians(p["yaw_deg"]) / 2
-            goal.pose.orientation.z, goal.pose.orientation.w = math.sin(a), math.cos(a)
-            if nav.goToPose(goal):
-                while not nav.isTaskComplete():
-                    pass
-                if nav.getResult() == TaskResult.SUCCEEDED:
-                    return
+        def _wait(self, eid: str, what: str, ok) -> dict:
+            """The elevator's status once ok(status)."""
+            end = time.monotonic() + args.timeout
+            while time.monotonic() < end:
+                rclpy.spin_once(nav, timeout_sec=0.2)
+                if eid in status and ok(status[eid]):
+                    return status[eid]
+            raise RuntimeError(f"elevator {eid}: {what} did not happen in {args.timeout:.0f} s; status {status.get(eid)}")
+
+        def wait_open(self, eid: str, floor: str) -> None:
+            self._wait(eid, f"the door on {floor} opening", lambda s: s["floor"] == floor and s["phase"] == "open")
+
+        def wait_in_car(self, eid: str) -> None:
+            self._wait(eid, "the robot being in the car", lambda s: s["robot_in_car"])
+
+        def _ask(self, kind, name: str, request):
+            cli = nav.create_client(kind, name)
+            if not cli.wait_for_service(timeout_sec=10.0):
+                raise RuntimeError(f"no service {name}")
+            fut = cli.call_async(request)
+            rclpy.spin_until_future_complete(nav, fut, timeout_sec=10.0)
+            if fut.result() is None:
+                raise RuntimeError(f"no answer from {name}")
+            return fut.result()
+
+        def call(self, eid: str, floor: str) -> None:
+            end = time.monotonic() + args.timeout
+            while not (res := self._ask(Trigger, f"/elevators/{eid}/{floor}/call", Trigger.Request())).success:
+                if time.monotonic() >= end:  # it says no while the car moves to another floor
+                    raise RuntimeError(f"the call to {floor} was refused: {res.message}")
+                time.sleep(1.0)
+            status.pop(eid, None)  # wait for one from after the call
+
+        def clear(self) -> None:
             nav.clearAllCostmaps()
-        raise RuntimeError(f"Nav2 did not reach {name} in {TRIES} tries")
 
+        def load_map(self, floor: str) -> None:
+            res = self._ask(LoadMap, "/map_server/load_map",
+                            LoadMap.Request(map_url=str(share / building["floors"][floor]["map"])))
+            if res.result != LoadMap.Response.RESULT_SUCCESS:
+                raise RuntimeError(f"the map server did not load the map of {floor} (result {res.result})")
+            for _ in range(10):  # the costmaps take the new map
+                rclpy.spin_once(nav, timeout_sec=0.1)
+            nav.clearAllCostmaps()
+
+        def drive(self, p: dict, name: str, car, out) -> None:
+            """car: the elevator it stands in, out() is called when it has left that."""
+            say(f"driving to {name} ({p['x']:.2f}, {p['y']:.2f})")
+            for _ in range(TRIES):
+                goal = PoseStamped()
+                goal.header.frame_id, goal.header.stamp = "map", nav.get_clock().now().to_msg()
+                goal.pose.position.x, goal.pose.position.y = float(p["x"]), float(p["y"])
+                a = math.radians(p["yaw_deg"]) / 2
+                goal.pose.orientation.z, goal.pose.orientation.w = math.sin(a), math.cos(a)
+                if nav.goToPose(goal):
+                    while not nav.isTaskComplete():
+                        if car and car in status and not self.in_car(car):
+                            car = out()  # None: once
+                    if nav.getResult() == TaskResult.SUCCEEDED:
+                        return
+                nav.clearAllCostmaps()
+            raise RuntimeError(f"Nav2 did not reach {name} in {TRIES} tries")
+
+    log = Log(args.json, lambda: nav.get_clock().now().nanoseconds / 1e9)
     try:
         goal = target(building, args.floor, args.place, args.pose)
         # not localizer="amcl" (the default): that publishes an initial pose of (0, 0, 0) over the launch file's
         nav.waitUntilNav2Active(localizer="map_server")
-        first = building["elevators"][0]["id"]
-        here = wait(first, "a status", lambda s: s["robot_floor"])["robot_floor"]
-        for e, a, b in route(building, here, args.floor):
-            eid = e["id"]
-            if not status.get(eid, {}).get("robot_in_car"):
-                drive(building["floors"][a]["landings"][eid], f"elevator {eid} on {a}")
-                call(eid, a)
-                wait(eid, f"the door on {a} opening", lambda s, a=a: s["floor"] == a and s["phase"] == "open")
-                nav.clearAllCostmaps()  # the shut door
-                drive(e["car"], f"the car of {eid}")
-                wait(eid, "the robot being in the car", lambda s: s["robot_in_car"])
-            say(f"riding from {a} to {b}")
-            call(eid, b)
-            wait(eid, f"the door on {b} opening", lambda s, b=b: s["floor"] == b and s["phase"] == "open")
-            nav.changeMap(str(share / building["floors"][b]["map"]))
-            for _ in range(10):  # the costmaps take the new map
-                rclpy.spin_once(nav, timeout_sec=0.1)
-            nav.clearAllCostmaps()
-        drive(goal, f"{args.place or 'the pose'} on {args.floor}")
+        go(building, args.floor, goal, f"{args.place or 'the pose'} on {args.floor}", Robot(), log)
+        log.end("arrived")
     except (ValueError, RuntimeError) as err:
+        log.end("failed", str(err))
         say(f"failed: {err}")
+        return 1
+    except KeyboardInterrupt:
+        log.end("failed", "interrupted")
+        nav.cancelTask()  # Nav2 would drive on without this program
+        say("interrupted")
         return 1
     finally:
         nav.destroy_node()
