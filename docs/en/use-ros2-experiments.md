@@ -251,6 +251,66 @@ What to know when you read the numbers:
 For the people alone, start with `people:=N people_seed:=S`, or `bringup_start(people=N, people_seed=S)` of the
 [MCP server](use-ros2-tools.md#the-ros-2-side-mcp-server). Their positions are on `/people/poses`.
 
+## Nav2 with worse sensors
+
+The simulator's `/scan` and `/odom` have no noise. `nav2_sensor_eval` loses LiDAR rays and makes the odometry drift step by step,
+drives to the places of one scene at each step, and prints one table: where does navigation break down?
+
+1. Finish the scene up to colcon build as in [Robot and package](use-ros2-robot.md) (`compose`, `nav-map`, `add-robot`, `ros2-pkg`).
+   A package made before this feature does not have it: run `ros2-pkg` and colcon build again.
+2. In a terminal where the built package is sourced:
+
+    ```bash
+    ros2 run agentic_sim_world_gen_ros nav2_sensor_eval <scene> --isaac-python <venv>/bin/python --scan-drop 0.5,0.9 --odom-drift 0.1,0.2,0.3 --seed 1 --repeat 2
+    ```
+
+It measures good sensors first, then each `--scan-drop` without drift, then each `--odom-drift` without lost rays. To measure only one of
+the two, give `0` for the other. The result is `<scene>/nav2_eval/sensors.json`; it is written after each step, so a run that breaks off
+keeps the rows before it. `--places` and `--repeat` are those of `nav2_people_eval`.
+
+- `--scan-drop P`: in every `/scan`, each ray is lost with probability P. It becomes `inf`, like a ray that hits nothing.
+- `--odom-drift D`: `/odom` and `/tf` count the way driven and the angle turned too long or too short by the share D, and the heading
+  turns by D rad for each meter driven. `--seed` and the number of resets decide which way. Nothing is added while the robot stands
+  still, and `/reset_pose` clears the drift.
+
+![Two floor plans with a drive to the same goal. Without drift the robot arrives; with odom_drift 0.3 it stops 0.97 m from the goal](../images/ros2_sensors.png)
+
+Blue: the way it really drove. Orange: the way according to `/odom`. Star: the goal. Square: the start. On the right Nav2 reported success
+0.97 m from the goal.
+
+Results with Isaac Sim 6.1.0, a TurtleBot3 Burger and `examples/small_restaurant.json`, drives to the four tables with `--seed` 1 and 2,
+nine runs added up:
+
+| scan_drop | odom_drift | reached | max AMCL error [m] | freezes |
+|---|---|---|---|---|
+| 0 | 0 | 34/36 | 0.18 | 2 |
+| 0.5 | 0 | 8/8 | 0.10 | 0 |
+| 0.9 | 0 | 7/8 | 0.14 | 1 |
+| 0.97 | 0 | 6/8 | 0.26 | 1 |
+| 0.99 | 0 | 6/8 | 0.39 | 1 |
+| 0 | 0.05 | 6/8 | 0.24 | 2 |
+| 0 | 0.1 | 7/8 | 0.18 | 1 |
+| 0 | 0.2 | 8/12 | 2.24 | 0 |
+| 0 | 0.3 | 2/9 | 4.55 | 0 |
+
+- `max AMCL error` is the largest distance between the last `/amcl_pose` and the robot's true place at the end of a drive. AMCL only
+  sends it after 0.25 m or 0.2 rad, so up to about 0.25 m can be that delay. `freezes` is how often the robot stood still for 3 s on the way.
+- Only `odom_drift` 0.3 clearly broke down. At 0.2, two of the 12 drives ended about 2 m from the goal. Nine of the 11 failures at 0.2 and
+  0.3 were `off_goal`: Nav2 reported success at the wrong place.
+- Lost rays alone did not break it, even at 0.99. The odometry was exact in those runs.
+- Two of the 36 drives with good sensors failed too. With eight drives per step, a difference of one or two means nothing.
+- One of the nine drives at 0.3 is from a run that ended early because the robot could not be put back at its start.
+
+What to know when you read the numbers:
+
+- **The steps are not those of a real sensor.** They are a scale to see where navigation breaks down.
+- Nav2's parameters are the generated ones, which expect exact odometry (`alpha1` to `alpha5` of AMCL are 0.05). They are not tuned for drift.
+- Lost rays and drift at the same time are not measured. The camera is not made worse: Nav2 does not use it here.
+- The same `--seed` does not give exactly the same result. Use more `--repeat` and seeds.
+
+For the worse sensors alone, start `bringup.launch.py` with `scan_drop:=P odom_drift:=D sensor_seed:=S` (`bringup_start` does not take them). The true pose, measured from the start, is then on
+`/ground_truth/odom`; `nav2_eval` and `check_topics` take the robot's true place from there.
+
 ## Nav2 with an old map after furniture has moved
 
 When furniture moves after the map was made, the map no longer fits. `moved-copies` makes copies of a scene in which only the
@@ -304,7 +364,7 @@ a separate run, and only one way of moving things (`--seed 0`) was tried:
 
 What to know when you read the numbers:
 
-- **The simulator's `/odom` has no error.** On a real robot the wheels slip too, so its localization can be further off.
+- **The simulator's `/odom` has no error** (unless you [add one](#nav2-with-worse-sensors)). On a real robot the wheels slip too, so its localization can be further off.
 - The furniture's old places are still on the map, so Nav2 keeps going around them.
 - In a copy, `check_topics` may say that `/scan` does not fit the map (`scan_map_mismatch`). Here that is right.
 - How much a new map (SLAM) would help is not measured.

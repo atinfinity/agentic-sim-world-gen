@@ -16,8 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import bringup_eval, outputs, procs
-from .bringup_eval import START_WAIT_S
+from . import bringup_eval, outputs
 from .nav2_eval import EVAL_DIR, EvalError, _pick_places, check_map_fresh
 from .outputs import OutputsError
 
@@ -26,16 +25,8 @@ FILE = "people.json"
 
 def wait_started(client: Any, n: int, deadline: float, clock: Callable[[], float], sleep: Callable[[float], None]) -> None:
     """Until the simulation runs, with its people. EvalError when the bringup ends or the deadline passes."""
-    while not (client.clock_seen() and (n == 0 or len(client.people() or ()) == n)):
-        st = procs.status()
-        if st["state"] != "running":
-            why = [ln for ln in procs.log_tail(st["log"], 100000).splitlines() if "ros_run: --people" in ln]
-            raise EvalError(f"the bringup ended with {n} people; log {st['log']}:\n" + ("\n".join(why) or st["log_tail"]))
-        if clock() >= deadline:
-            what = f"no {n} people on /people/poses: is the package from an older version? run ros2-pkg and colcon build again" \
-                if client.clock_seen() else "no /clock"
-            raise EvalError(f"{what} (waited {START_WAIT_S:.0f} s); log {st['log']}")
-        sleep(1.0)
+    bringup_eval.wait_clock(client, deadline, clock, sleep, f"{n} people", lambda: n == 0 or len(client.people() or ()) == n,
+                            f"no {n} people on /people/poses: is the package from an older version? run ros2-pkg and colcon build again")
 
 
 def summary(n: int, result: dict[str, Any]) -> dict[str, Any]:

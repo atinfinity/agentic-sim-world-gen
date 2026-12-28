@@ -130,7 +130,7 @@ uv run agentic-sim-world-gen slam-eval <scene> --map <path>/slam.yaml    # --isa
 
 - `slam:=true`の`map`の原点はロボットの出発点で、シーンの座標ではない。`places.json`の座標はそのままでは目的地にできない。立ち入り禁止と速度制限のマスクも起動しない。`nav2_eval`は AMCL の自己位置を待つので使えない。
 - slam_toolbox 2.8.5(Jazzy の apt)は、地図の +x・+y の端にある壁を落とすことがある。その壁は`missing_objects`に出る。
-- Isaac Sim の`/odom`には誤差が無い。点数は、実機で同じ設定を使ったときより良く出る。
+- Isaac Sim の`/odom`には誤差が無い(launch の`odom_drift`で足せる)。点数は、実機で同じ設定を使ったときより良く出る。
 
 ## 3D の地図を作る
 

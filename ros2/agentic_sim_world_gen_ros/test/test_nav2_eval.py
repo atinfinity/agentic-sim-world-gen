@@ -459,3 +459,27 @@ def test_reset_start_waits_until_tf_follows_amcl_before_clearing_and_planning(ro
 
     r = run(root, Late(), reset_start=True)
     assert r["rate"] == 1.0 and len(r["goals"]) == 3
+
+
+def test_reset_start_waits_until_the_robot_stands_still(root):
+    """Nav2 may report the end of a drive while the robot still turns; reset then, it turns on from the start pose."""
+    class Turning(ResetClient):
+        stop = 0.0
+        at_reset = ()
+
+        def go(self, *a):
+            res = super().go(*a)
+            self.stop = self.t + 1.0
+            return res
+
+        def true_pose(self):
+            x, y, yaw = super().true_pose()
+            return x, y, yaw - 45.0 * max(0.0, self.stop - self.t)
+
+        def request_reset(self):
+            self.at_reset += (self.t >= self.stop,)
+            return super().request_reset()
+
+    c = Turning()
+    r = run(root, c, reset_start=True)
+    assert len(r["goals"]) == 3 and c.at_reset == (True, True, True)

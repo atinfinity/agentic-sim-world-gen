@@ -30,6 +30,12 @@ when its spec says "actors": true. Each has a capsule collider of its own, so /s
   /people/poses               geometry_msgs/PoseArray in map, 10 Hz of sim time: where they are and look
 --people-seed picks the points: person k goes to the same ones whatever N is, but not at the same time in every run.
 The characters are downloaded (needs the internet).
+To see what navigation bears, the sensors can be made worse (made-up errors, not those of a real sensor):
+  --scan-drop P               every ray of /scan is lost with probability P in every scan: inf, as if it hit nothing
+  --odom-drift D              /odom and /tf measure every distance and every turn by the share D wrong, and veer D rad per
+                              metre driven (OdomDrift); /reset_pose starts it anew
+  --sensor-seed S             which rays, and which way the odometry is wrong
+  /ground_truth/odom          with either of them: what /odom says without --odom-drift
 Names, frames and rates come from robot.json next to the usd (the prims of base_link and base_scan are found by
 name below --prim, through robot.json "frame_prims" when the asset names them otherwise). The main loop renders at
 --render-hz and never runs faster than real time.
@@ -182,6 +188,41 @@ def odom_twist(prev: tuple[float, float, float], cur: tuple[float, float, float]
     return v, _wrap(cur[2] - prev[2]) / dt
 
 
+class OdomDrift:
+    """Odometry that drifts with the way driven, not with time (--odom-drift).
+
+    Distances are measured by the share `level` too long or too short, turns by the same share too big or too small, and
+    the heading veers `level` rad per metre driven to one side. The seed picks these three directions, others after every
+    reset, but the same ones for the k-th reset at every level."""
+
+    def __init__(self, level: float, seed: int) -> None:
+        self.level, self.seed, self.resets = level, seed, -1
+        self.reset()
+
+    def reset(self) -> None:
+        """The next pose is a new start: it is measured right."""
+        self.resets += 1
+        rng = random.Random(f"{self.seed}:{self.resets}")
+        self.errors = [rng.choice((-1, 1)) * self.level for _ in range(3)]
+        self.true: tuple[float, float, float] | None = None
+        self.pose = (0.0, 0.0, 0.0)
+
+    def step(self, true: tuple[float, float, float]) -> tuple[float, float, float]:
+        """The (x, y, yaw) that the odometry says when the robot has moved on to `true`."""
+        if self.true is None:
+            self.pose = true
+        else:
+            dx, dy, da = rel_pose(self.true, true, true[2])
+            distance, turn, veer = self.errors
+            extra = turn * da + veer * dx
+            x, y, a = self.pose
+            c, s = math.cos(a + extra / 2), math.sin(a + extra / 2)
+            k = 1 + distance
+            self.pose = (x + k * (c * dx - s * dy), y + k * (s * dx + c * dy), _wrap(a + da + extra))
+        self.true = true
+        return self.pose
+
+
 def every(physics_hz: float, hz: float) -> int:
     """Physics steps per output at `hz` (at least 1)."""
     return max(1, round(physics_hz / hz))
@@ -197,6 +238,11 @@ def clip_ranges(d, rmin: float, rmax: float) -> np.ndarray:
     """Distances outside [rmin, rmax] become inf."""
     d = np.asarray(d, float)
     return np.where((d >= rmin) & (d <= rmax), d, math.inf)
+
+
+def drop_rays(ranges: np.ndarray, share: float, rng: np.random.Generator) -> np.ndarray:
+    """Every range is lost (inf) with probability `share` (--scan-drop)."""
+    return np.where(rng.random(len(ranges)) < share, math.inf, ranges)
 
 
 OPTICS_ATTR = "agentic_sim_world_gen:scan"  # on a collider: "glass" or "mirror", used with --optics
@@ -601,7 +647,14 @@ def main() -> None:
                     "than this (0 = never); the first ones may compile shaders for minutes")
     ap.add_argument("--people", type=int, default=0, help="this many people walk about (the scene needs \"actors\": true)")
     ap.add_argument("--people-seed", type=int, default=0, help="where the people go")
+    ap.add_argument("--scan-drop", type=float, default=0.0, help="this share (0 to 1) of the rays of every /scan is lost")
+    ap.add_argument("--odom-drift", type=float, default=0.0,
+                    help="/odom and /tf are wrong by this share (0 to 1) of every distance and turn, and veer as many rad per metre")
+    ap.add_argument("--sensor-seed", type=int, default=0, help="which rays --scan-drop takes, which way --odom-drift goes")
     args = ap.parse_args()
+    for name, share in (("--scan-drop", args.scan_drop), ("--odom-drift", args.odom_drift)):
+        if not 0 <= share < 1:
+            ap.error(f"{name} takes a share from 0 to less than 1, not {share:g}")
     args.usd = os.path.abspath(args.usd)  # Kit does not find the sublayer ../scene.usda of a relative path
 
     stop = False
@@ -940,6 +993,12 @@ def main() -> None:
         pub_dinfo = node.create_publisher(CameraInfo, ctop["depth_camera_info"], 10)
         ck, cr, cpm = camera_info_mats(cw, chh, float(cam["hfov_deg"]))
     pub_people = node.create_publisher(PoseArray, "/people/poses", 10) if people else None
+    drift = OdomDrift(args.odom_drift, args.sensor_seed) if args.odom_drift else None
+    drop_rng = np.random.default_rng(args.sensor_seed) if args.scan_drop else None
+    pub_truth = node.create_publisher(Odometry, "/ground_truth/odom", 10) if drift or drop_rng else None
+    if pub_truth:
+        result["sensors"] = {"scan_drop": args.scan_drop, "odom_drift": args.odom_drift, "seed": args.sensor_seed}
+        print(f"ros_run: worse sensors: {result['sensors']}", flush=True)
     cmd = {"v": 0.0, "w": 0.0}
 
     def _on_cmd(m) -> None:
@@ -1054,6 +1113,8 @@ def main() -> None:
             apply_reset(art, reset["w0"], len(dof))
             cmd["v"] = cmd["w"] = 0.0
             st["prev"], st["targets"] = None, [0.0] * len(dof)  # apply_reset wrote zeros
+            if drift:
+                drift.reset()
         for e in lifts:
             s = e["state"]
             s.step(dt, e["door"], e["blocked"])
@@ -1083,6 +1144,14 @@ def main() -> None:
             st["p0"] = (pos[0], pos[1], yaw)
         if st["k"] % odom_every == 0:
             ox, oy, oa = rel_pose(st["p0"], pos, yaw)
+            if pub_truth:
+                g = Odometry()
+                g.header.stamp, g.header.frame_id, g.child_frame_id = to_time(t), "ground_truth", frames["base_link"]
+                g.pose.pose.position.x, g.pose.pose.position.y = ox, oy
+                g.pose.pose.orientation.z, g.pose.pose.orientation.w = math.sin(oa / 2), math.cos(oa / 2)
+                pub_truth.publish(g)
+            if drift:
+                ox, oy, oa = drift.step((ox, oy, oa))
             pv = st["prev"]
             v = w = 0.0
             if pv:
@@ -1123,6 +1192,8 @@ def main() -> None:
             m.angle_min, m.angle_max, m.angle_increment = 0.0, 2 * math.pi * (n - 1) / n, 2 * math.pi / n
             m.scan_time, m.range_min, m.range_max = 1.0 / float(lidar["hz"]), rmin, rmax
             rng = clip_ranges(dist, rmin, rmax)
+            if drop_rng:
+                rng = drop_rays(rng, args.scan_drop, drop_rng)
             m.ranges = rng.astype(np.float32).tolist()
             m.intensities = scan_intensities(rng, rmin, rmax, float(lidar["intensity"])).astype(np.float32).tolist()
             pub_scan.publish(m)

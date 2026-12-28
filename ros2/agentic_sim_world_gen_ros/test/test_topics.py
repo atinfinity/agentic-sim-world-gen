@@ -179,8 +179,9 @@ def test_another_message_type_on_the_topic(scene):
     assert [p["code"] for p in out["problems"]] == ["clock_type"]
 
 
-def _robot(stop, ranges):
-    """The messages ros_run.py sends, for a robot that stands on its start pose."""
+def _robot(stop, ranges, drift=0.0):
+    """The messages ros_run.py sends, for a robot that stands on its start pose. With drift [m], /odom and /tf are that
+    far off, and the true pose is on /ground_truth/odom."""
     ctx = Context()
     rclpy.init(context=ctx)
     node = rclpy.create_node("fake_isaac", context=ctx)
@@ -188,6 +189,7 @@ def _robot(stop, ranges):
     clock, scan = node.create_publisher(Clock, "/clock", 10), node.create_publisher(LaserScan, "/scan", 10)
     tf, odom = node.create_publisher(TFMessage, "/tf", 10), node.create_publisher(Odometry, "/odom", 10)
     static = node.create_publisher(TFMessage, "/tf_static", latched)
+    truth = node.create_publisher(Odometry, "/ground_truth/odom", 10) if drift else None
 
     def link(parent, child, stamp, x=0.0):
         m = TransformStamped()
@@ -200,7 +202,11 @@ def _robot(stop, ranges):
     while not stop.is_set():
         now = Time(seconds=1 + k * 0.05).to_msg()
         clock.publish(Clock(clock=now))
-        tf.publish(link("odom", "base_link", now))
+        tf.publish(link("odom", "base_link", now, drift))
+        if truth:
+            m = Odometry()
+            m.header.stamp, m.pose.pose.orientation.w = now, 1.0
+            truth.publish(m)
         odom.publish(Odometry())
         if k % 4 == 0:
             m = LaserScan(angle_increment=math.radians(1), range_min=0.16, range_max=8.0, ranges=ranges)
@@ -212,8 +218,8 @@ def _robot(stop, ranges):
     rclpy.shutdown(context=ctx)
 
 
-@pytest.mark.parametrize(("turn", "want"), [(0, []), (90, ["scan_map_mismatch"])])
-def test_scan_against_the_map(tmp_path, monkeypatch, turn, want):
+@pytest.mark.parametrize(("turn", "want", "drift"), [(0, [], 0.0), (90, ["scan_map_mismatch"], 0.0), (0, [], 1.5)])
+def test_scan_against_the_map(tmp_path, monkeypatch, turn, want, drift):
     shutil.copytree(FIXTURE, tmp_path / "s1")
     p = tmp_path / "s1" / "ros" / "robot.json"
     data = json.loads(p.read_text())
@@ -223,7 +229,7 @@ def test_scan_against_the_map(tmp_path, monkeypatch, turn, want):
     monkeypatch.setenv("ROS_DOMAIN_ID", "78")
     ranges = HOME[turn:] + HOME[:turn]
     stop = threading.Event()
-    t = threading.Thread(target=_robot, args=(stop, ranges))
+    t = threading.Thread(target=_robot, args=(stop, ranges, drift))
     t.start()
     try:
         out = topics.check("s1", timeout_s=8)

@@ -182,7 +182,7 @@ Limits:
   (it waits for the pose from AMCL).
 - slam_toolbox 2.8.5 (the Jazzy apt package) can lose the walls at the +x and +y ends of the map. They are then in
   `missing_objects`.
-- `/odom` of Isaac Sim has no error. Scores are better than with the same settings on a real robot.
+- `/odom` of Isaac Sim has no error (the launch argument `odom_drift` adds one). Scores are better than with the same settings on a real robot.
 
 ## Make a 3D map
 

@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 import re
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -65,6 +65,7 @@ class Seen:
     tf: dict[str, deque] = field(default_factory=dict)  # child: (stamp, parent, xyz, quat), oldest first
     tf_static: dict[str, tuple[str, Vec, Quat]] = field(default_factory=dict)  # child: (parent, xyz, quat)
     scans: list[dict[str, Any]] = field(default_factory=list)  # frame, stamp, angle_min, angle_increment, range_min, range_max, ranges
+    truth: deque = field(default_factory=lambda: deque(maxlen=300))  # /ground_truth/odom, like an entry of tf
     nodes: list[str] = field(default_factory=list)
     wall: float | None = None  # when this is judged, on the clock of `clock`
 
@@ -405,6 +406,9 @@ def diagnose(seen: Seen, robot: dict[str, Any], grid: Grid | None = None, stale_
         a = math.radians(float(start.get("yaw_deg", 0.0))) / 2
         origin = (float(start["x"]), float(start["y"]), 0.0), (math.cos(a), 0.0, 0.0, math.sin(a))  # odom starts at the robot
         chain = climb(seen, sensor, odom)[0]
+        if seen.truth and base in chain:  # /odom drifts on purpose: the place is not where it says
+            seen = replace(seen, tf={**seen.tf, base: seen.truth})
+            notes.append("the simulation makes its sensors worse (scan_drop, odom_drift): the robot's place is from /ground_truth/odom")
         poses = [(p, s) for s in seen.scans[-3:] if (at := _pose_at(seen, chain, s["stamp"])) and _finite(p := _join(origin, at))
                  and math.isfinite(s["angle_min"] + s["angle_increment"])]
         if not poses:

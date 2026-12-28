@@ -84,6 +84,19 @@ ros2 run agentic_sim_world_gen_ros nav2_people_eval <scene> --isaac-python <venv
 It starts and stops Isaac Sim and Nav2 once per number and writes `<scene>/nav2_eval/people.json`. People and the robot
 pass through each other: a goal can be reached although the smallest gap is 0 or less.
 
+## `nav2_sensor_eval`
+
+Runs `nav2_eval` on one scene while the sensors get worse step by step and prints the success rate of each level:
+
+```bash
+ros2 run agentic_sim_world_gen_ros nav2_sensor_eval <scene> --isaac-python <venv>/bin/python --scan-drop 0.5,0.9 --odom-drift 0.1,0.2,0.3 --seed 1
+```
+
+`--scan-drop` is the share of the `/scan` rays that are lost, `--odom-drift` the share by which `/odom` and `/tf` are wrong
+over the way driven and turned. One bringup per level, good sensors first; writes `<scene>/nav2_eval/sensors.json`. The
+levels are not those of a real sensor. While the sensors are worse, the simulation publishes the exact pose on
+`/ground_truth/odom`, and `nav2_eval` and `check_topics` take the robot's true place from there.
+
 ## `nav2_moved_eval`
 
 Runs `nav2_eval` with the old map after furniture has moved, and prints one table of localization error and success

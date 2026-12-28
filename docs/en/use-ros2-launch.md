@@ -22,6 +22,9 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `glass_seen_deg` | `0` | with `optics:=true`, rays within this angle [deg] of the normal still see the glass |
 | `people` | `0` | people walking about in the scene. Its spec needs `actors: true` (see [Nav2 among walking people](use-ros2-experiments.md#nav2-among-walking-people)) |
 | `people_seed` | `0` | where the people start and go |
+| `scan_drop` | `0` | share of the `/scan` rays that are lost, 0 to less than 1 (see [Nav2 with worse sensors](use-ros2-experiments.md#nav2-with-worse-sensors)) |
+| `odom_drift` | `0` | share by which `/odom` and `/tf` are wrong over the way driven and turned, 0 to less than 1 |
+| `sensor_seed` | `0` | which rays are lost and which way the odometry drifts |
 | `seconds` | `0` | how long Isaac Sim runs (0: until stopped). When Isaac Sim ends (time is up, or it fails), the whole launch ends |
 | `hang_seconds` | `300` | end when one update of Isaac Sim takes longer than this [s] (0: never) (see [When the physics stops](#when-the-physics-stops)) |
 

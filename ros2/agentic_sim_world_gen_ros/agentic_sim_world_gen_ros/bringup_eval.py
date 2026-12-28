@@ -1,5 +1,5 @@
 """One bringup, one nav2_eval, stop: what the commands that compare a scene at several levels repeat for each level
-(nav2_people_eval, nav2_moved_eval)."""
+(nav2_people_eval, nav2_moved_eval, nav2_sensor_eval)."""
 
 from __future__ import annotations
 
@@ -34,14 +34,17 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
-def wait_clock(client: Any, deadline: float, clock: Callable[[], float], sleep: Callable[[float], None]) -> None:
-    """Until the simulation runs. EvalError when the bringup ends or the deadline passes."""
-    while not client.clock_seen():
+def wait_clock(client: Any, deadline: float, clock: Callable[[], float], sleep: Callable[[float], None], what: str = "",
+               ready: Callable[[], bool] = lambda: True, missing: str = "") -> None:
+    """Until the simulation runs and ready() sees it do what the level asks; `missing` is the error when it never does,
+    `what` names the level. EvalError when the bringup ends or the deadline passes."""
+    while not (client.clock_seen() and ready()):
         st = procs.status()
         if st["state"] != "running":
-            raise EvalError(f"the bringup ended; log {st['log']}:\n{st['log_tail']}")
+            why = [ln for ln in procs.log_tail(st["log"], 100000).splitlines() if "ros_run: --" in ln]  # it refused the level
+            raise EvalError(f"the bringup ended{f' with {what}' if what else ''}; log {st['log']}:\n" + ("\n".join(why) or st["log_tail"]))
         if clock() >= deadline:
-            raise EvalError(f"no /clock (waited {START_WAIT_S:.0f} s); log {st['log']}")
+            raise EvalError(f"{missing if client.clock_seen() else 'no /clock'} (waited {START_WAIT_S:.0f} s); log {st['log']}")
         sleep(1.0)
 
 

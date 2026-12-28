@@ -22,6 +22,9 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `glass_seen_deg` | `0` | `optics:=true`のとき、法線からこの角度 [°] 以内で当たる光線にはガラスが見える |
 | `people` | `0` | シーンの中を歩き回る人の数。spec に`actors: true`が要る([人が歩く中で Nav2 を評価する](use-ros2-experiments.md#人が歩く中で-nav2-を評価する)) |
 | `people_seed` | `0` | 人の出発点と行き先を決める番号 |
+| `scan_drop` | `0` | `/scan`の光線のうち失わせる割合(0 以上 1 未満。[センサーを悪くしながら Nav2 を評価する](use-ros2-experiments.md#センサーを悪くしながら-nav2-を評価する)) |
+| `odom_drift` | `0` | `/odom`と`/tf`を、走った距離と回った角度のこの割合だけずらす(0 以上 1 未満) |
+| `sensor_seed` | `0` | どの光線を失うか、どちらへずれるかを決める番号 |
 | `seconds` | `0` | Isaac Sim を動かす秒数(0 は止めるまで)。Isaac Sim が終わると(時間切れでも、落ちても)launch ごと終わる |
 | `hang_seconds` | `300` | Isaac Sim の 1 回の更新がこの秒数を超えたら終わる(0 で見ない)。[物理が止まったとき](#物理が止まったとき)を参照 |
 

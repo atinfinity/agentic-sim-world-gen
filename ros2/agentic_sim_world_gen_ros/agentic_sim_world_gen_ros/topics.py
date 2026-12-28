@@ -12,6 +12,7 @@ from collections import deque
 from typing import Any
 
 from . import diagnose, outputs
+from .nav2_client import TRUTH_TOPIC
 from .outputs import OutputsError
 
 # Topics the robot subscribes to rather than publishes.
@@ -60,6 +61,12 @@ def record(seen: diagnose.Seen, name: str, msg: Any, wall: float) -> None:
                            **{k: getattr(msg, k) for k in ("angle_min", "angle_increment", "range_min", "range_max")}})
 
 
+def record_truth(seen: diagnose.Seen, msg: Any) -> None:
+    """Keep a message of /ground_truth/odom, the true odom -> base_link."""
+    p, q = msg.pose.pose.position, msg.pose.pose.orientation
+    seen.truth.append((_sec(msg.header.stamp), msg.header.frame_id, (p.x, p.y, p.z), (q.w, q.x, q.y, q.z)))
+
+
 def check(scene: str, timeout_s: float = 5.0, root: str | None = None) -> dict[str, Any]:
     names = robot_topics(scene, root)
     folder = outputs.resolve_scene(scene, root)
@@ -73,6 +80,7 @@ def check(scene: str, timeout_s: float = 5.0, root: str | None = None) -> dict[s
     timeout_s = max(0.5, min(float(timeout_s), 120.0))
     try:
         import rclpy
+        from nav_msgs.msg import Odometry
         from rclpy.context import Context
         from rclpy.executors import SingleThreadedExecutor
         from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy, qos_profile_sensor_data
@@ -94,6 +102,7 @@ def check(scene: str, timeout_s: float = 5.0, root: str | None = None) -> dict[s
         node = rclpy.create_node("agentic_sim_world_gen_ros_check", context=ctx, enable_rosout=False, start_parameter_services=False)
         ex = SingleThreadedExecutor(context=ctx)
         ex.add_node(node)
+        node.create_subscription(Odometry, TRUTH_TOPIC, lambda m: record_truth(seen, m), qos_profile_sensor_data)
         deadline = time.monotonic() + timeout_s
         while True:
             for n, row in rows.items():
