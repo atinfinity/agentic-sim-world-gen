@@ -55,7 +55,7 @@ RESOLVED = "scene.resolved.json"
 DEFAULT_CANDIDATES = 6
 
 
-DEFAULT_SOURCES = "simready-central,isaac,polyhaven"
+DEFAULT_SOURCES = "simready-central,isaac,polyhaven,archvis"
 
 
 log = logging.getLogger(__name__)
@@ -68,12 +68,13 @@ _provider: AssetProvider | None = None
 
 
 def get_provider() -> AssetProvider:
-    """Default: SimReady Central, then the Isaac Sim bundled-asset index, then Poly Haven's CC0 models (offline
-    indexes, skipped when missing). AGENTIC_SIM_WORLD_GEN_SOURCES selects/orders the sources (see source_names;
+    """Default: SimReady Central, then the Isaac Sim bundled-asset index, then Poly Haven's CC0 models and
+    NVIDIA's ArchVis assets (offline indexes, skipped when missing). AGENTIC_SIM_WORLD_GEN_SOURCES selects/orders the sources (see source_names;
     +local:/path/to/usd adds a folder to the defaults; local:<dir> = third-party USD folder, see agentic_sim_world_gen.assets.providers.local_folder;
     polyhaven = agentic_sim_world_gen.assets.providers.polyhaven, files fetched when composed)."""
     global _provider
     if _provider is None:
+        from agentic_sim_world_gen.assets.providers.archvis import ArchVisProvider
         from agentic_sim_world_gen.assets.providers.composite import CompositeProvider
         from agentic_sim_world_gen.assets.providers.isaac_index import IsaacIndexProvider
         from agentic_sim_world_gen.assets.providers.simready_central import SimReadyCentralProvider
@@ -82,7 +83,8 @@ def get_provider() -> AssetProvider:
         from agentic_sim_world_gen.assets.providers.local_folder import LocalFolderProvider
         from agentic_sim_world_gen.assets.providers.polyhaven import PolyHavenProvider
 
-        make = {"simready-central": SimReadyCentralProvider, "isaac": IsaacIndexProvider, "polyhaven": PolyHavenProvider}
+        make = {"simready-central": SimReadyCentralProvider, "isaac": IsaacIndexProvider, "polyhaven": PolyHavenProvider,
+                "archvis": ArchVisProvider}
         unknown = {n for n in names if n not in make and not n.startswith("local:")}
         if unknown:
             raise ValueError(f"unknown AGENTIC_SIM_WORLD_GEN_SOURCES {sorted(unknown)}; choose from {sorted(make)} or local:<dir>")
@@ -99,7 +101,7 @@ _SOURCES: dict[str, Any] = {}
 def source_names(value: str | None = None) -> list[str]:
     """AGENTIC_SIM_WORLD_GEN_SOURCES as a list. `default` stands for the default sources at that place, and an entry
     written `+name` adds to the defaults instead of replacing them: `+local:/data/usd` = that folder first, then
-    simready-central, isaac and polyhaven (a tie in the re-rank goes to the earlier source)."""
+    simready-central, isaac, polyhaven and archvis (a tie in the re-rank goes to the earlier source)."""
     raw = os.environ.get("AGENTIC_SIM_WORLD_GEN_SOURCES", DEFAULT_SOURCES) if value is None else value
     items = [n.strip() for n in raw.split(",") if n.strip()]
     default = DEFAULT_SOURCES.split(",")

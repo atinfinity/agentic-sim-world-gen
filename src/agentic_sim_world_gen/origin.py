@@ -3,6 +3,7 @@ release, and the path inside it. Used by the license report, LICENSES.md, the pr
 
 - SimReady Central: Hugging Face dataset; the URL already carries the commit (…/resolve/<sha>/<path>).
 - Isaac Sim bundled: release folder (Isaac/6.1/…); pinned to the release only, not to a file revision.
+- Omniverse ArchVis: files of NVIDIA's public bucket, without a version.
 - local folders: the asset's own version (asset.json "version", else the USD's assetInfo.version, e.g.
   example-assets 1.3.0), the git checkout it is in (remote, the last commit that changed the
   asset's folder, uncommitted changes) and the file's SHA-256; outside git only version + hash identify it.
@@ -42,6 +43,10 @@ def origin(uri: str, source: str | None = None, asset_id: str | None = None) -> 
         from agentic_sim_world_gen.assets import generic
 
         return generic.origin(uri)
+    if source == "archvis" or (asset_id or "").startswith("archvis:"):
+        return {"from": "NVIDIA Omniverse ArchVis assets", "url": uri, "version": None,
+                "path": (asset_id or uri).removeprefix("archvis:"), "pinned": False,
+                "note": "no version recorded: NVIDIA can update the file"}
     if (source or "").startswith("isaac") or (asset_id or "").startswith("isaac:"):
         ver = (source or "").removeprefix("isaac-").removeprefix("isaac") or None
         m = _ISAAC.match(uri)

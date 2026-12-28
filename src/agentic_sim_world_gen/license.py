@@ -23,6 +23,9 @@ KNOWN = {
     "Apache-2.0": ("Apache 2.0", True, ""),
     "NVIDIA-Isaac-Sim": ("NVIDIA Isaac Sim asset license", False,
                          "Isaac Sim bundled asset: use with Isaac Sim; check its license before redistributing"),
+    # the download page only says "free for you to use within your own projects"; no word on passing the files on
+    "NVIDIA-Omniverse-ArchVis": ("NVIDIA Omniverse ArchVis assets (free to use in your own projects)", False,
+                                 "NVIDIA ArchVis asset: use it in your own projects; check with NVIDIA before redistributing"),
     # MDL materials bundled with Isaac Sim (agentic_sim_world_gen.materials). vMaterials: the .mdl header grants use free of
     # charge solely with NVIDIA's MDL, keeping the copyright notice; Base: no separate license, ships with the
     # Isaac Sim / Omniverse assets

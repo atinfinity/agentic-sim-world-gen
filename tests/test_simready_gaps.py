@@ -27,7 +27,7 @@ SOURCES = {"isaac", "polyhaven", "generic"}
 @pytest.fixture(autouse=True)
 def shipped(tmp_path, monkeypatch):
     for v in ("AGENTIC_SIM_WORLD_GEN_ASSET_CARDS", "AGENTIC_SIM_WORLD_GEN_SOURCES", "AGENTIC_SIM_WORLD_GEN_SIMREADY_INDEX", "AGENTIC_SIM_WORLD_GEN_ISAAC_INDEX",
-              "AGENTIC_SIM_WORLD_GEN_POLYHAVEN_INDEX", "AGENTIC_SIM_WORLD_GEN_KIND_TABLE"):
+              "AGENTIC_SIM_WORLD_GEN_POLYHAVEN_INDEX", "AGENTIC_SIM_WORLD_GEN_ARCHVIS_INDEX", "AGENTIC_SIM_WORLD_GEN_KIND_TABLE"):
         monkeypatch.delenv(v, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))

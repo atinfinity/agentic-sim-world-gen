@@ -318,6 +318,7 @@ def find_hooks(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
     return scan(uri, cache_dir)["hooks"]
 
 
+ARCHVIS = "/Assets/ArchVis/"  # in the URL of an ArchVis asset (assets.providers.archvis)
 USD_SUFFIXES = (".usd", ".usda", ".usdc")
 STAMP_FILES = 200  # a big folder of many assets stops counting here; the asset file itself always counts
 
@@ -348,9 +349,9 @@ def scan(uri: str, cache_dir: str | Path) -> dict[str, Any]:
 
     none: dict[str, Any] = {"shelves": [], "hooks": [], "origin": None}
     path = uri.removeprefix("file://")
-    if path.startswith(("polyhaven:", "generic:")):  # a generic board / rug / curtain has no shelves either
-        # Poly Haven models get one static box collider: stock on their shelf boards would sit inside it
-        # and be pushed out, so they offer no shelves (fill reports shelf_fit, decor skips them)
+    if path.startswith(("polyhaven:", "generic:")) or ARCHVIS in path:  # a generic board / rug / curtain has no shelves either
+        # Poly Haven and ArchVis models get one static box collider: stock on their shelf boards would sit inside
+        # it and be pushed out, so they offer no shelves (fill reports shelf_fit, decor skips them)
         return none
     if path.startswith(("http://", "https://")):
         from agentic_sim_world_gen.assets.remote_layers import _Fetcher

@@ -59,7 +59,8 @@ Isaac Sim ships its own pxr, and mixing the two breaks it.
 | `OMNI_KIT_ACCEPT_EULA` | none | `YES` accepts the NVIDIA Omniverse EULA (required to run Isaac Sim non-interactively) |
 | `AGENTIC_SIM_WORLD_GEN_OUT` | `~/agentic_sim_world_gen_scenes` | Where scenes made through MCP (Claude Code) are saved |
 | `AGENTIC_SIM_WORLD_GEN_EXAMPLES` | `examples/` in the repository | Folder of SceneSpecs shown in the example gallery (`show_gallery`) |
-| `AGENTIC_SIM_WORLD_GEN_SOURCES` | `simready-central,isaac,polyhaven` | Asset sources. `+local:/data/usd` adds your own folder to the defaults (a list without `+` replaces them; `default` means the 3 defaults). `polyhaven` (CC0 models) is fetched only when used |
+| `AGENTIC_SIM_WORLD_GEN_SOURCES` | `simready-central,isaac,polyhaven,archvis` | Asset sources. `+local:/data/usd` adds your own folder to the defaults (a list without `+` replaces them; `default` means the 4 defaults). `polyhaven` (CC0 models) is fetched only when used. `archvis` (NVIDIA's ArchVis assets) is referenced on its public S3 URL |
+| `AGENTIC_SIM_WORLD_GEN_ARCHVIS_INDEX` | bundled index | Replacement for the ArchVis index (rebuild with `scripts/build_archvis_index.py`) |
 | `AGENTIC_SIM_WORLD_GEN_POLYHAVEN_INDEX` | bundled index | Replacement for the Poly Haven model index (rebuild with `scripts/build_polyhaven_models_index.py`) |
 | `AGENTIC_SIM_WORLD_GEN_MDL` | `1` | `0` stops using Isaac Sim's bundled MDL for floor, wall and ceiling materials (CC0 PBR or plain colors only). Use it with `isaac` removed from the sources when images must not show bundled assets |
 | `ISAAC_ASSETS_ROOT` | public S3 | Root of the Isaac Sim bundled assets if you keep them locally or on Nucleus (the parent of `Isaac/`) |
