@@ -87,6 +87,32 @@ def test_start_fails_fast_with_log_tail(env, tmp_path):
     assert procs.read_state() is None
 
 
+def test_ctrl_c_while_starting_leaves_a_state_to_stop(env, monkeypatch):
+    def interrupted(_):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(procs.time, "sleep", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            procs.start("/x", "w_pkg", {})
+    pid = procs.read_state()["pid"]
+    assert procs.stop()["state"] == "stopped" and not procs.is_alive(pid)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="posix only")
+def test_stop_kills_a_child_that_ignores_the_signals(env, monkeypatch):
+    """Isaac Sim while it starts: the launch ends on SIGINT, its child goes on through SIGTERM."""
+    (env / "bin" / "ros2").write_text(
+        '#!/bin/bash\n(trap "" INT TERM; exec sleep 600) &\necho $! > "$FAKE_ROS2_ARGV"\nexec -a "ros2 $*" sleep 600\n')
+    real = procs._stop_group
+    monkeypatch.setattr(procs, "_stop_group", lambda pgid: real(pgid, 0.5))
+    procs.start("/x", "w_pkg", {})
+    child = int((env / "argv").read_text())
+    res = procs.stop()
+    assert (res["state"], res["how"], res["stopped_leftovers"]) == ("stopped", "sigint", "sigkill")
+    assert procs._wait_gone(child, 2)
+
+
 def test_start_package_not_installed(env, monkeypatch):
     monkeypatch.setattr(procs, "package_installed", lambda name: False)
     with pytest.raises(OutputsError, match="colcon build"):

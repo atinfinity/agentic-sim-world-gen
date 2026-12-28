@@ -240,6 +240,7 @@ IFCの家具は、BIMの位置・向きのままアセットに置き換えら�
 specに`"actors": true`を書くと、`compose`の最後にナビメッシュ（床全体の`NavMeshVolume`、`excludeRigidBodies=0`、`agentMinRadius=0.15`）が入り、
 `"seat": {"spots": 1|2, "hips_z": 0.52}`を付けた物（椅子は1、ボックス席は2）に omni.anim.behavior の`Sit`エフェクターが付く。
 seatの物は`fixed`（動かない）になる。指定しなければ何も変わらない。
+人が歩き回る中で Nav2 を試すには、[人が歩く中で Nav2 を評価する](docs/use-ros2-experiments.md#人が歩く中で-nav2-を評価する)を見る。
 
 ### ライブモード
 

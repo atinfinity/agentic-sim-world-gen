@@ -20,6 +20,8 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `scene_dir` | パッケージを作ったときのシーンのパス | シーンのフォルダ |
 | `optics` | `false` | `true`で、`/scan`がガラスを通り抜け、鏡で反射する。`sim:=true`のときだけ効く([ガラスと鏡を LiDAR が見誤る場合を試す](use-ros2-experiments.md#ガラスと鏡を-lidar-が見誤る場合を試す)) |
 | `glass_seen_deg` | `0` | `optics:=true`のとき、法線からこの角度 [°] 以内で当たる光線にはガラスが見える |
+| `people` | `0` | シーンの中を歩き回る人の数。spec に`actors: true`が要る([人が歩く中で Nav2 を評価する](use-ros2-experiments.md#人が歩く中で-nav2-を評価する)) |
+| `people_seed` | `0` | 人の出発点と行き先を決める番号 |
 | `seconds` | `0` | Isaac Sim を動かす秒数(0 は止めるまで)。Isaac Sim が終わると(時間切れでも、落ちても)launch ごと終わる |
 | `hang_seconds` | `300` | Isaac Sim の 1 回の更新がこの秒数を超えたら終わる(0 で見ない)。[物理が止まったとき](#物理が止まったとき)を参照 |
 
@@ -78,6 +80,7 @@ flowchart LR
 | `/tf_static` | `base_link`→`base_scan` |
 | `/scan` | 5 Hz、360 本、0.16〜8.0 m(LDS-02 相当)。コリジョンへのレイキャスト |
 | `/cmd_vel` | 入力(Twist)。次の指令が来るまで最後の指令を続ける |
+| `/people/poses` | `people:=N`のとき、人の位置(PoseArray、`map`フレーム、10 Hz) |
 
 これは TurtleBot3 Burger の値。Nova Carter のスキャンは 10 Hz、0.05〜30 m、フレームは`front_2d_lidar`。URDF のロボットは spec の`lidar`の値になる。レイはロボットのヨーだけに従うので、本体が傾いても床をスキャンしない。
 

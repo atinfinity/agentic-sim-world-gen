@@ -31,6 +31,9 @@ class FakeClient:
     def true_pose(self):
         return self._true
 
+    def people(self):
+        return None
+
     def cancel(self):
         self.cancels += 1
 
@@ -432,3 +435,24 @@ def test_reset_ignores_stale_amcl_before_initialpose(root):
 
     r = run(root, Stale(), reset_start=True)
     assert r.get("localization") != "not_converged" and [g["status"] for g in r["goals"]] == ["reached"] * 3
+
+
+def test_reset_start_waits_until_tf_follows_amcl_before_clearing_and_planning(root):
+    """AMCL stamps map->odom 1 s ahead: for that long after /initialpose Nav2 still believes the pose of the jump."""
+    class Late(ResetClient):
+        since = None
+
+        def send_initial_pose(self):
+            super().send_initial_pose()
+            self.since = self.t
+
+        def clear_costmaps(self):
+            assert self.t - self.since > 1.0
+            return super().clear_costmaps()
+
+        def plan(self, goal):
+            assert self.t - self.since > 1.0
+            return super().plan(goal)
+
+    r = run(root, Late(), reset_start=True)
+    assert r["rate"] == 1.0 and len(r["goals"]) == 3

@@ -103,7 +103,7 @@ def test_launch_py(scene):
     declared = {n.args[0].value for n in ast.walk(tree)
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "DeclareLaunchArgument"}
     assert declared == {"sim", "nav2", "slam", "rviz", "isaac_python", "scene_dir", "seconds", "loopback",
-                        "optics", "glass_seen_deg", "hang_seconds"}
+                        "optics", "glass_seen_deg", "hang_seconds", "people", "people_seed"}
     assert str(scene) in src
 
 
@@ -163,7 +163,7 @@ def test_launch_shuts_down_without_isaac_python_or_when_isaac_exits(scene, monke
     (scene / "ros" / "robot.usda").write_text("#usda 1.0\n")
     ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
     ctx = {"sim": "true", "isaac_python": "", "scene_dir": str(scene), "seconds": "30", "optics": "false", "glass_seen_deg": "0",
-           "hang_seconds": "300"}
+           "hang_seconds": "300", "people": "0", "people_seed": "0"}
     log, stop = ns["_sim"](ctx)
     assert type(stop).__name__ == "Shutdown" and "isaac_python" in stop.kw["reason"]
     assert type(log).__name__ == "LogInfo" and log.kw["msg"] == stop.kw["reason"]
@@ -172,6 +172,9 @@ def test_launch_shuts_down_without_isaac_python_or_when_isaac_exits(scene, monke
     assert "--optics" not in isaac.kw["cmd"]
     seen = ns["_sim"]({**ctx, "isaac_python": "/v/bin/python", "optics": "true", "glass_seen_deg": "5"})[0]
     assert seen.kw["cmd"][-3:] == ["--optics", "--glass-seen-deg", "5"]
+    assert "--people" not in isaac.kw["cmd"]
+    seen = ns["_sim"]({**ctx, "isaac_python": "/v/bin/python", "people": "3", "people_seed": "7"})[0]
+    assert seen.kw["cmd"][-4:] == ["--people", "3", "--people-seed", "7"]
     assert seen.kw["cmd"][seen.kw["cmd"].index("--hang-seconds") + 1] == "300"
     assert type(handler).__name__ == "RegisterEventHandler"
     on_exit = handler.a[0]

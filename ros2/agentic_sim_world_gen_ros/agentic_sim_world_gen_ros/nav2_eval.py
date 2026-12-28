@@ -16,6 +16,7 @@ Client interface (all times are sim seconds):
   true_pose() -> (x, y, yaw_deg) | None   ground truth in the map frame (robot.json pose + /odom)
   amcl_pose() -> (x, y) | None            latest /amcl_pose, or None if none arrived yet
   now() -> float            sim time from /clock
+  people() -> [(x, y)] | None   the people walking about (ros_run.py --people), None without them
 Only used with reset_start (see _reset_start):
   request_reset() -> bool   publish /reset_pose; False if nobody subscribes (a package from an old ros_run)
   odom_pose() -> (x, y, yaw_deg) | None   latest /odom pose (the robot returns to its start at 0, 0, 0)
@@ -56,6 +57,13 @@ RESET_POS_M = 0.05
 RESET_YAW_DEG = 3.0
 RESET_SETTLE_S = 0.5  # sim seconds between the two odom reads that must agree
 RESET_SETTLE_M = 0.01
+# AMCL stamps map->odom 1 s ahead (transform_tolerance), so for that long after /initialpose TF still gives the pose it
+# made up at the jump: a plan then starts metres away from the robot
+TF_SETTLE_S = 1.5
+FREEZE_S = 3.0  # sim seconds within which the robot, on its way, neither moved nor turned: it froze
+FREEZE_M = 0.05
+FREEZE_DEG = 10.0
+PERSON_RADIUS_M = 0.15  # the capsule collider of a character
 NEAR_N = 2
 ROUTE_NEAR_M = 1.0
 STALE_MAP_MSG = "the map in the ROS 2 package differs from nav/map.pgm: rerun ros2-pkg and restart bringup"
@@ -160,8 +168,9 @@ def _reset_start(
     """Put the robot back on its start pose. Returns None on success, else "reset" or "localization" (the failed part).
 
     Order matters (the jump must not confuse Nav2): cancel the goal, request the reset and drop the held amcl_pose,
-    wait until /odom is back at the origin and still, send /initialpose (stamped after the jump), clear both costmaps
-    (the local one is in odom coordinates and keeps old obstacles), then wait for AMCL.
+    wait until /odom is back at the origin and still, send /initialpose (stamped after the jump), wait for AMCL and until
+    TF follows it (TF_SETTLE_S), then clear both costmaps (the local one is in odom coordinates and keeps old obstacles;
+    the global one may have been marked from the wrong pose).
     localize=False (first goal): Nav2 may still be starting, so a costmap clear failure is tolerated and the caller
     waits for AMCL itself.
     """
@@ -190,11 +199,38 @@ def _reset_start(
             return "reset"
         sleep(0.1)
     client.send_initial_pose()
-    if not client.clear_costmaps() and localize:
-        return "reset"
     if localize and not _wait_localized(client, sleep)[0]:
         return "localization"
+    t0, w0 = client.now(), clock()
+    while client.now() - t0 < TF_SETTLE_S and clock() - w0 < TF_SETTLE_S * 10:
+        sleep(0.1)
+    if not client.clear_costmaps() and localize:
+        return "reset"
     return None
+
+
+class DriveWatch:
+    """While the robot drives: how often it froze (FREEZE_S), and how near a person came to it."""
+
+    def __init__(self, robot_radius_m: float):
+        self.freezes = 0
+        self.min_gap_m: float | None = None
+        self._reach = robot_radius_m + PERSON_RADIUS_M
+        self._still: tuple[float, tuple[float, float, float]] | None = None  # since when, and the pose then
+        self._frozen = False
+
+    def update(self, now_s: float, pose: tuple[float, float, float] | None, people: list[tuple[float, float]] | None) -> None:
+        if pose is None:
+            return
+        for p in people or ():
+            gap = _dist(p, pose[:2]) - self._reach
+            self.min_gap_m = gap if self.min_gap_m is None else min(gap, self.min_gap_m)
+        if (self._still is None or _dist(pose[:2], self._still[1][:2]) > FREEZE_M
+                or abs((pose[2] - self._still[1][2] + 180.0) % 360.0 - 180.0) > FREEZE_DEG):
+            self._still, self._frozen = (now_s, pose), False
+        elif not self._frozen and now_s - self._still[0] >= FREEZE_S:
+            self._frozen = True
+            self.freezes += 1
 
 
 class _NotReady(Exception):
@@ -260,6 +296,7 @@ def _eval_one(
         st: dict[str, Any] = {}
 
         def on_feedback(remaining: float, now_s: float) -> bool:
+            st["watch"].update(now_s, client.true_pose(), client.people())
             if remaining <= 0.0:  # the first feedback, before a path, has 0: it would leave nothing to shrink
                 return st["stuck"]
             if remaining < st["best"] - STUCK_EPS_M:
@@ -271,7 +308,7 @@ def _eval_one(
         t_rej = None  # wall time of the first rejection (clock is only read when rejected)
         while True:
             t0 = client.now()
-            st.update(best=math.inf, t=t0, stuck=False)
+            st.update(best=math.inf, t=t0, stuck=False, watch=DriveWatch(info["robot_radius_m"] or info["robot_half_width_m"] or 0.0))
             res = client.go(goal, limit, on_feedback)
             if res.get("status") != "rejected":
                 break
@@ -285,6 +322,10 @@ def _eval_one(
         if end:
             stop = (end[0], end[1])
             row["dist_to_goal_m"] = round(_dist(stop, gxy), 3)
+        row["freezes"] = st["watch"].freezes
+        if (people := client.people()) is not None:
+            gap = st["watch"].min_gap_m
+            row["people"] = {"n": len(people), "min_gap_m": None if gap is None else round(gap, 2)}
         got = res.get("status")
         if st["stuck"]:
             row["status"] = "stuck"

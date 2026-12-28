@@ -37,7 +37,7 @@ Register it in your MCP client's config; replace `<repo>`, `<venv>` and `<scenes
 | Tool | What |
 |---|---|
 | `list_scenes`, `check_scene`, `nav_inputs` | find scenes, check their files and format versions, return the places, the robot and the map |
-| `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time. `sim=true` needs `isaac_python`, and `bringup_start` warns when `scene.usda` is older than the scene. Starting the running scene again returns `already_running` (with or without `isaac_python`). `bringup_stop`, and `bringup_start` after a launch that ended without `bringup_stop`, also stop what is left of that launch (Isaac Sim, Nav2, rviz2) |
+| `bringup_start`, `bringup_status`, `bringup_stop` | start the package's `bringup.launch.py` in the background, look at it, stop it. One at a time. `sim=true` needs `isaac_python`, `people=N` lets N people [walk about](use-ros2-experiments.md#nav2-among-walking-people), and `bringup_start` warns when `scene.usda` is older than the scene. Starting the running scene again returns `already_running` (with or without `isaac_python`). `bringup_stop`, and `bringup_start` after a launch that ended without `bringup_stop`, also stop what is left of that launch (Isaac Sim, Nav2, rviz2) |
 | `check_topics` | whether `/clock`, `/tf`, `/scan` and `/odom` (and the camera's topics, if the robot has one) have a publisher and a message arrived, and what is wrong with their contents (see [When a topic looks wrong](#when-a-topic-looks-wrong)) |
 | `nav2_eval` | send the scene's places to the running Nav2 as goals, one by one, and write `<scene>/nav2_eval/eval.json` |
 | `sdg_bag` | turn synthetic data (`agentic-sim-world-gen sdg`) into a rosbag2; needs no simulator and no launch (see [Synthetic data as a rosbag2](#synthetic-data-as-a-rosbag2)) |
@@ -47,6 +47,9 @@ The usual order is `bringup_start` (`sim=true`, `nav2=true`), `check_topics` unt
 reports a `status` (`reached`, `off_goal`, `stuck`, `timeout`, `nav_failed`, `plan_failed`) and, when the robot
 did not get there, the objects near where it stopped. Move them (`move_object`), run `compose_scene` (edits
 do not rewrite `scene.usda`, and the robot layer uses it), `nav_map` and `ros2_package` again, restart with `bringup_stop` and `bringup_start`, and run `nav2_eval` again.
+
+Each place also has `freezes`: how often the robot stood still for 3 s (simulation time) before it arrived. While people walk
+about, `people` holds their number and the smallest gap to the robot.
 
 More arguments of `nav2_eval`:
 

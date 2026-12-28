@@ -169,7 +169,7 @@ def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=()
     ns = vars(rr) | {
         "args": types.SimpleNamespace(seconds=60.0, out=str(out), render_hz=30, hang_seconds=hang_seconds),
         "result": {"frames": 0}, "cleanup": [lambda: end_part("cleanup")], "st": st,
-        "stop": False, "doors": [], "lifts": [], "cam": None, "node": None, "position": lambda: end_part("position"),
+        "stop": False, "doors": [], "lifts": [], "people": [], "cam": None, "node": None, "position": lambda: end_part("position"),
         "robot": {"drive": {"left_joint": "l", "right_joint": "r"}, "lidar": {}, "topics": {}},
         "tracked": types.SimpleNamespace(GetPath=lambda: "/World/Robot"),
         "Articulation": lambda path: types.SimpleNamespace(dof_names=joints()),
