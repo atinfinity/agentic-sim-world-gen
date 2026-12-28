@@ -13,6 +13,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 - `nav-map`のロボットの半径は、シーンの用途に`robot_radius`があればそれ、無ければ 0.3 m(`--radius`で指定できる)。
 - `add-robot`はロボットを`scene.usda`の上の別レイヤーに書く(シーン本体は変えない)。置く場所は`nav/places.json`の最初の出発点。`--place NAME`か`--pose=x,y,yaw_deg`で変えられる。もう一度実行すると上書きする。
 - 置く前に位置を調べる。ロボットが壁・物・段差の縁・閉じた自動ドアに重なる位置や部屋の外は、何も書かずに断り、じゃまになっているものの id と、置ける場所の名前(`nav/places.json`から最大 5 個)を返す。最初の出発点は入口のドアのすぐ内側(`nav-map`の半径が小さいほどドアに近い)なので、大きいロボットは断られることが多い(同梱の例 22 個のうち、Nova Carter は`nav-map --radius 0.3`の地図で半分以上、`--radius 0.66`の地図で 3 個)。そのときは返された名前を`--place`に渡す。物は箱として見るので、テーブルの下も断る。`--force`を付けると warning を出して置く(物理で押し出されることがある)。ロボットはその場所の床の高さに立つ(段差の上や歩道の上、敷居の上、`collider`が`box`のラグの上も)。
+- `--also=x,y,yaw_deg`で同じモデルのロボットをもう 1 台置く([2 台以上のロボットを同時に走らせる](use-ros2-experiments.md#2-台以上のロボットを同時に走らせる))。
 - `--camera`で RGB-D カメラを足す(トピックは[こちら](use-ros2-launch.md#トピック))。
 - `--model nova_carter`で、TurtleBot3 Burger の代わりに Isaac Sim の Nova Carter を置く。半径は 0.66 m(`base_link`から後ろの角まで)だが、置けるかの確認と Nav2 は、円でなく本体の四角(`footprint`、前 0.14 m・後ろ 0.607 m・左右 0.25 m)を使う。`nav-map`の半径が幅の半分(0.25 m)より小さいと warning が出る。`--radius 0.66`にすると、実際は通れる 0.9 m の開口も届かないと出る。Nav2 で確かめたのは、0.9 m の開口がある 2 部屋の往復だけ。家具の多い部屋は確かめていない。
 - `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。
@@ -26,6 +27,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 | `launch/loopback_pose.py` | `loopback:=true`のとき、出発姿勢を渡す小さいノード(launch が起動する) |
 | `maps/map.pgm`、`maps/map.yaml` | `nav/`の地図 |
 | `params/nav2_params.yaml` | nav2_bringup(Jazzy)のパラメータに、ロボットの半径(あれば`footprint`)・フレーム・scan のトピック・初期位置を入れたもの。`default_server_timeout`は 20 ms でなく 200 ms(CPU が混んで返事が遅れても、目的地が失敗しないように) |
+| `params/nav2_params_robot2.yaml` | 2 台目の Nav2 のパラメータ(`--also`のときだけ。3 台目からも同様) |
 | `params/fastdds.xml` | `loopback:=true`のときだけ使う Fast DDS の設定 |
 | `rviz/world.rviz` | 地図・TF・LaserScan・オドメトリ・Nav2 の経路・いまの目的地 |
 | `isaac/ros_run.py` | Isaac Sim 側(`scripts/isaac/ros_run.py`のコピー) |

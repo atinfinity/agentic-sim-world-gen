@@ -148,7 +148,7 @@ def nav2_params(robot: dict[str, Any], filters: list[str] | tuple[str, ...] = ()
     """params/nav2_params.yaml: the Jazzy parameters with the robot's radius (or its footprint, if robot.json has one), frames,
     scan topic, start pose and maximum speed (max_speed).
     `filters` (mask_filters) adds the costmap filters to the costmaps (see FILTERS' layer); none leaves the template
-    as is."""
+    as is. For a robot of robot.json's "others" (other_robot), the topics that the template has at the root are under its name."""
     p, fr = robot["pose"], robot["frames"]
     radius = float(robot["radius"])
     lidar = robot.get("lidar") or {}
@@ -170,7 +170,17 @@ def nav2_params(robot: dict[str, Any], filters: list[str] | tuple[str, ...] = ()
             if text.count(line) != 1:
                 raise ValueError(f"nav2_params: the {costmap} costmap's plugins line is not in the template once")
             text = text.replace(line, plugins + add)
+    if ns := robot.get("name"):
+        for topic, n in (("/odom", 1), ("/local_costmap/published_footprint", 1), (SPEED_LIMIT_TOPIC, int("speed" in filters))):
+            text, got = re.subn(rf'(: "?){topic}("?)$', rf"\1/{ns}{topic}\2", text, flags=re.MULTILINE)
+            if got != n:
+                raise ValueError(f"nav2_params: {topic} is in the template {got} times ({n})")
     return text
+
+
+def other_robot(robot: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
+    """An entry of robot.json's "others" as a robot.json of its own: the first robot's, with its name, pose and topics."""
+    return {**{k: v for k, v in robot.items() if k not in ("others", "camera")}, **other}
 
 
 # The map pane of world.rviz (1400 x 900 window minus the Displays panel and toolbars), in pixels.
@@ -445,7 +455,7 @@ def _localization(context):
                  parameters=[{"use_sim_time": True}])]
 
 
-def generate_launch_description():
+@OTHERS_DEF@def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("sim", default_value="true", description="start Isaac Sim (ros_run.py)"),
         DeclareLaunchArgument("nav2", default_value="true", description="Nav2 + AMCL; false: static map->odom"),
@@ -477,7 +487,7 @@ def generate_launch_description():
         OpaqueFunction(function=_localization),
         Node(package="rviz2", executable="rviz2", name="rviz2", arguments=["-d", str(SHARE / "rviz" / "world.rviz")],
              parameters=[{"use_sim_time": True}], output="screen", condition=IfCondition(LaunchConfiguration("rviz"))),
-@FILTERS@    ])
+@OTHERS@@FILTERS@    ])
 '''
 
 _FASTDDS = """<?xml version="1.0" encoding="UTF-8"?>
@@ -584,6 +594,27 @@ def _filter_nodes(filters: list[str] | tuple[str, ...]) -> str:
     return _FILTERS_IF + "".join("    " + ln for ln in out.splitlines(keepends=True)) + "        ]),\n"
 
 
+# Nav2 of robot.json's "others": nav2_bringup under the robot's name, its tf too (the frame names are the same).
+_OTHERS = '''OTHER_ROBOTS = @NAMES@  # each with its topics, tf and Nav2 under /<name>
+
+
+def _other_robots(context):
+    """Nav2 with AMCL for each further robot. Isaac Sim (ros_run.py) moves them all."""
+    if not _on(context, "nav2"):
+        return []
+    if _on(context, "loopback") or _on(context, "slam"):
+        return [LogInfo(msg=f"loopback:=true and slam:=true are for the first robot only: no Nav2 for {', '.join(OTHER_ROBOTS)}")]
+    return [GroupAction([IncludeLaunchDescription(  # a group: the arguments stay in it
+        PythonLaunchDescriptionSource(PathJoinSubstitution(
+            [FindPackageShare("nav2_bringup"), "launch", "bringup_launch.py"])),
+        launch_arguments={"namespace": name, "use_namespace": "true", "map": str(SHARE / "maps" / "map.yaml"),
+                          "params_file": str(SHARE / "params" / f"nav2_params_{name}.yaml"), "slam": "False",
+                          "use_sim_time": "true", "autostart": "true"}.items())]) for name in OTHER_ROBOTS]
+
+
+'''
+
+
 def launch_py(name: str, robot: dict[str, Any], scene_dir: str | Path, filters: list[str] | tuple[str, ...] = ()) -> str:
     p = robot["pose"]
     start = (float(p["x"]), float(p["y"]), 0.0, math.radians(float(p["yaw_deg"])))
@@ -592,7 +623,11 @@ def launch_py(name: str, robot: dict[str, Any], scene_dir: str | Path, filters: 
               "SCAN_TOPIC": robot["topics"]["scan"], "ODOM_TOPIC": robot["topics"].get("odom", "/odom"),
               "CMD_VEL_TOPIC": robot["topics"].get("cmd_vel", "/cmd_vel"),
               "START": repr(tuple(round(v, 4) for v in start)), "FILTERS": _filter_nodes(filters)}
-    return _fill(_LAUNCH, tokens, "bringup.launch.py")
+    others = [o["name"] for o in robot.get("others", [])]
+    tokens |= {"OTHERS_DEF": _fill(_OTHERS, {"NAMES": repr(others)}, "other robots") if others else "",
+               "OTHERS": "        OpaqueFunction(function=_other_robots),\n" if others else ""}
+    text = _fill(_LAUNCH, tokens, "bringup.launch.py")
+    return text.replace("    ExecuteProcess,\n    Include", "    ExecuteProcess,\n    GroupAction,\n    Include", 1) if others else text
 
 
 def render(name: str, robot: dict[str, Any], scene_dir: str | Path, map_dir: str | Path, made_from: str | None,
@@ -619,6 +654,8 @@ def render(name: str, robot: dict[str, Any], scene_dir: str | Path, map_dir: str
         "rviz/world.rviz": rviz_config(robot, map_dir),
         "agentic_sim_world_gen.json": json.dumps(info, ensure_ascii=False, indent=1),
     }
+    for o in robot.get("others", []):
+        text[f"params/nav2_params_{o['name']}.yaml"] = nav2_params(other_robot(robot, o), filters)
     files = {k: v.encode("utf-8") for k, v in text.items()}
     files["maps/map.pgm"] = (map_dir / "map.pgm").read_bytes()
     files["maps/map.yaml"] = (map_dir / "map.yaml").read_bytes()

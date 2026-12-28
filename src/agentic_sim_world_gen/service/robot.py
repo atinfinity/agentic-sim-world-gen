@@ -9,7 +9,7 @@ import math
 import os
 import re
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,7 @@ from agentic_sim_world_gen import service as core
 ROS_DIR = "ros"
 FORMAT_VERSION = 1
 MAX_FITS = 5  # places named in the error when the robot does not fit where it was to be put
+ROBOT_GAP = 0.05  # [m] at least this much between two robots at the start
 FLOOR_CLEARANCE = 0.01  # [m] above the ground when the scene definition is not there to say how high it is
 
 
@@ -265,7 +266,8 @@ def _in_base(lens: tuple[list[float], list[list[float]]], base: tuple[float, flo
 def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: str | None = None,
               pose: tuple[float, float, float] | None = None, camera: bool = False,
               force: bool = False, urdf: str | Path | None = None,
-              robot_spec: dict[str, Any] | str | Path | None = None) -> dict[str, Any]:
+              robot_spec: dict[str, Any] | str | Path | None = None,
+              others: Sequence[Sequence[float]] = ()) -> dict[str, Any]:
     """Put `model` into the scene as a separate layer (ros/robot.usda, ros/robot.json). The pose is `pose`
     (x, y, yaw_deg), else the nav/places.json place `place`, else the first place of kind "start" (run nav_map first).
     It stands on the ground there (raised floors, sidewalks; a URDF with its drive wheels on it); a pose where it
@@ -274,7 +276,10 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
     `urdf` puts the user's URDF there instead of `model` (which is then ignored; the model is the URDF's robot name):
     Isaac Sim converts it once (cached in AGENTIC_SIM_WORLD_GEN_CACHE/urdf/), the result is copied to ros/urdf/<name>/ and
     robot.usda refers to it by a relative path. `robot_spec` (a dict or a JSON file) gives what the URDF cannot: a
-    partial ROBOTS row (radius, footprint, height, lidar, camera_mount, drive ...; "packages" {name: folder} for package://)."""
+    partial ROBOTS row (radius, footprint, height, lidar, camera_mount, drive ...; "packages" {name: folder} for package://).
+    `others`: (x, y, yaw_deg) of further robots of the same model, named robot2, robot3, ...: checked like the first one's
+    pose and against the robots before them, and written as "others" of robot.json. Their topics are the first one's under
+    their name (/robot2/scan); the camera is the first robot's only."""
     from agentic_sim_world_gen.usd import robot as _robot  # needs pxr; imported here so the CLI starts without it
 
     if pose is not None and place is not None:
@@ -343,6 +348,27 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
                         "blocked_by": chk["blocked_by"], "fits_at": fits, "warnings": [*warnings, *_map_small(nav, model, spec)]}
             warnings.append(f"put at ({x:.2f}, {y:.2f}) although it overlaps {what} (force); it may be pushed away "
                             "or get stuck when the physics starts")
+    mates: list[dict[str, Any]] = []  # robot.json's "others"
+    taken = [(x, y)]
+    for k, p in enumerate(others, 2):
+        if len(p) != 3 or not all(math.isfinite(float(v)) for v in p):
+            return {"ok": False, "error": f"the pose of robot{k} must be three finite numbers x, y, yaw_deg, got {tuple(p)}"}
+        ox, oy, oyaw = (float(v) for v in p)
+        oz, hits = round(FLOOR_CLEARANCE + lift, 4), []
+        if scene is not None:
+            chk = check(ox, oy, oyaw)
+            oz, hits = round(chk["z"] + lift, 4), list(chk["blocked_by"])
+        hits += [f"robot{i}" for i, at in enumerate(taken, 1) if math.dist(at, (ox, oy)) < 2 * float(spec["radius"]) + ROBOT_GAP]
+        if hits:
+            what = f"robot{k} at ({ox:.2f}, {oy:.2f}) {{}} {', '.join(hits)}"
+            if not force:
+                return {"ok": False, "error": what.format("would overlap") + "; give another pose, or force=true to put it there anyway",
+                        "blocked_by": hits, "warnings": warnings}
+            warnings.append(what.format("overlaps") + " (force); it may be pushed away or get stuck when the physics starts")
+        taken.append((ox, oy))
+        name = f"robot{k}"
+        mates.append({"name": name, "prim": f"{_robot.ROBOT_PRIM}{k}", "pose": {"x": ox, "y": oy, "z": oz, "yaw_deg": oyaw},
+                      "topics": {n: t if n == "clock" else f"/{name}{t}" for n, t in spec["topics"].items()}})
     out = d / ROS_DIR / "robot.usda"
     cached = None
     if prep:  # convert (or find) the URDF's USD and check it before anything is written into the scene
@@ -376,8 +402,10 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
     else:
         ref = _robot.asset_ref(spec)
     try:
-        _robot.write_layer(usd, out, spec, ref, *_root_pose(prep["uspec"].base_in_root if prep else None, x, y, yaw), z,
-                           camera=camera)
+        base = prep["uspec"].base_in_root if prep else None
+        roots = [(m["prim"], m["pose"]["z"], _root_pose(base, m["pose"]["x"], m["pose"]["y"], m["pose"]["yaw_deg"])) for m in mates]
+        _robot.write_layer(usd, out, spec, ref, *_root_pose(base, x, y, yaw), z, camera=camera,
+                           others=[(path, rx, ry, oz, ryaw) for path, oz, (rx, ry, ryaw) in roots])
         if prep:
             old = atomic.temp_for(dest)
             had = dest.exists()
@@ -405,6 +433,8 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         info["max_speed"] = spec["max_speed"]
     if spec.get("frame_prims"):  # frames whose prim in the asset has another name (ros_run.py)
         info["frame_prims"] = spec["frame_prims"]
+    if mates:
+        info["others"] = mates
     if camera:  # the camera's topics also go into "topics", the list the ROS 2 side checks
         cam = _robot.CAMERA
         lens = _in_base(found["lens"], prep["uspec"].base_in_root, lift) if prep else _robot.camera_lens_pose(spec)
@@ -414,6 +444,7 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
                           "topics": cam["topics"], "frames": cam["frames"]}
     (d / ROS_DIR / "robot.json").write_text(json.dumps(info, ensure_ascii=False, indent=1))
     return {"ok": True, "summary": f"{model} at ({x:.2f}, {y:.2f}), yaw {yaw:.0f} deg"
-            + (f" ({row['name']})" if row else "") + (", with a camera" if camera else ""),
+            + (f" ({row['name']})" if row else "") + (", with a camera" if camera else "")
+            + "".join(f"; {m['name']} at ({m['pose']['x']:.2f}, {m['pose']['y']:.2f}), yaw {m['pose']['yaw_deg']:.0f} deg" for m in mates),
             "files": {"usd": str(out), "json": str(d / ROS_DIR / "robot.json")}, **info, "warnings": warnings,
             **({"urdf_cached": cached} if prep else {})}

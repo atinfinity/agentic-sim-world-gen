@@ -258,6 +258,7 @@ Lighting is morning / sun (midday) / overcast / dusk (evening) / street_night, a
 Put `"actors": true` in the spec and `compose` ends by adding a navmesh (a `NavMeshVolume` over the whole floor, `excludeRigidBodies=0`, `agentMinRadius=0.15`).
 Objects with `"seat": {"spots": 1|2, "hips_z": 0.52}` (1 for a chair, 2 for a booth) get an `omni.anim.behavior` `Sit` effector.
 Seat objects become `fixed` (they do not move). If you specify nothing, nothing changes.
+To drive several robots at the same time, see [Several robots at once](docs/en/use-ros2-experiments.md#several-robots-at-once).
 To test Nav2 while people walk about, see [Nav2 among walking people](docs/en/use-ros2-experiments.md#nav2-among-walking-people).
 To search for scenes in which Nav2 fails and keep them as tests, see [Find a small scene in which Nav2 fails](docs/en/use-ros2-experiments.md#find-a-small-scene-in-which-nav2-fails-and-keep-it-as-a-test).
 

@@ -255,7 +255,7 @@ def _pose_arg(text: str) -> tuple[float, float, float]:
 
 def cmd_add_robot(a: argparse.Namespace) -> int:
     r = service.add_robot(a.scene, a.model, a.place, a.pose, camera=a.camera, force=a.force,
-                          urdf=a.urdf, robot_spec=a.robot_spec)
+                          urdf=a.urdf, robot_spec=a.robot_spec, others=a.also)
     if a.json:
         print(json.dumps(r, ensure_ascii=False, indent=2))
     else:
@@ -729,6 +729,9 @@ def build_parser() -> argparse.ArgumentParser:
     arg.add_argument("--place", help="name in nav/places.json (default: the first start)")
     arg.add_argument("--pose", type=_pose_arg, metavar="X,Y,YAW_DEG",
                      help="x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative")
+    ar.add_argument("--also", type=_pose_arg, metavar="X,Y,YAW_DEG", action="append", default=[],
+                    help="another robot of the same model starts here (robot2, robot3, ... in this order); its topics and its Nav2 "
+                         "are under /robot2 (repeatable; --also=-1,2,0 when x is negative)")
     ar.add_argument("--camera", action="store_true",
                     help="add an RGB-D camera (640x480, 5 Hz, /camera/image_raw, /camera/depth/image_raw)")
     ar.add_argument("--force", action="store_true", help="put it there even if it overlaps a wall, an object or a door")

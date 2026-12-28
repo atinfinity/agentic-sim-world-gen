@@ -2,6 +2,7 @@
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -39,3 +40,33 @@ def test_apply_reset(rr):
 
 def test_bare_import(rr):
     assert callable(rr.apply_reset) and callable(rr.main)
+
+
+def _bot(start, at, req):
+    return SimpleNamespace(p0=(*start, 0.0), pos=(*at, 0.0), reset={"req": req, "w0": None})
+
+
+def test_one_robot_goes_back_at_once(rr):
+    b = _bot((0, 0), (1, 0), False)
+    assert rr.resets_now([b], 1.0, 0.2) == []
+    b.reset["req"] = True
+    assert rr.resets_now([b], 1.0, 0.2) == [b]
+
+
+def test_robots_that_changed_places_go_back_together(rr):
+    """One asks a few steps before the other, which still stands on its start pose."""
+    a, b = _bot((0, 0), (5, 0), True), _bot((5, 0), (0.1, 0), False)
+    assert rr.resets_now([a, b], 1.0, 0.2) == []
+    b.reset["req"] = True
+    assert rr.resets_now([a, b], 1.1, 0.2) == [a, b]
+
+
+def test_a_taken_start_pose_is_waited_for_not_for_ever(rr):
+    a, b = _bot((0, 0), (5, 0), True), _bot((5, 0), (0.1, 0), False)
+    assert rr.resets_now([a, b], 1.0, 0.2) == []
+    assert rr.resets_now([a, b], 1.0 + rr.RESET_WAIT_S, 0.2) == [a]
+
+
+def test_a_free_start_pose_is_not_waited_for(rr):
+    a, b = _bot((0, 0), (5, 0), True), _bot((5, 0), (3, 0), False)
+    assert rr.resets_now([a, b], 1.0, 0.2) == [a]

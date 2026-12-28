@@ -60,6 +60,9 @@ def make_building(path: str | Path, name: str | None = None, maintainer: str | N
                 raise ValueError("pose.z and radius must be finite")
         except (ValueError, KeyError, TypeError) as e:
             return {"ok": False, "error": f"cannot use {rf} ({e!r}); run add_robot on floor {b.start} again"}
+        if robot.get("others"):
+            return {"ok": False, "error": f"{rf} has {1 + len(robot['others'])} robots, a building takes one: run add_robot "
+                                          f"on floor {b.start} again without others"}
         if bad := _pkg.bad_max_speed(robot):
             return {"ok": False, "error": f"floor {b.start}: {bad}"}
         if not rf.with_name("robot.usda").exists():

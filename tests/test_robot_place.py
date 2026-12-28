@@ -102,3 +102,11 @@ def test_example_starts_pass(tmp_path, name):
     assert starts, name
     for p in starts:
         assert check_place(s, R, p["x"], p["y"])["blocked_by"] == [], (name, p)
+
+
+def test_another_robot_in_a_wall(tmp_path):
+    """checked like the first one, and nothing is written."""
+    d = make(tmp_path, [], openings=DOOR)
+    (d / "scene.usda").write_text("#usda 1.0\n")
+    r = service.add_robot(d, pose=(2.0, 2.0, 0.0), others=[(0.0, 2.0, 0.0)])
+    assert not r["ok"] and r["error"].startswith("robot2") and r["blocked_by"], r

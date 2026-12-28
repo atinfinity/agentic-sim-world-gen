@@ -1444,16 +1444,18 @@ def slam_eval(scene_dir: str, map_yaml: str | None = None, scan_height: float | 
 def add_robot(scene_dir: str, model: str = "turtlebot3_burger", place: str | None = None,
               pose: tuple[float, float, float] | None = None, camera: bool = False,
               force: bool = False, urdf: str | None = None,
-              robot_spec: dict[str, Any] | str | None = None) -> dict[str, Any]:
+              robot_spec: dict[str, Any] | str | None = None,
+              others: list[list[float]] | None = None) -> dict[str, Any]:
     """Add a robot layer (ros/robot.usda, robot.json) for Isaac Sim + ROS 2; needs nav_map.
 
     Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun. A start in a wall,
-    object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D camera topics.
-    model: built-in turtlebot3_burger or nova_carter (Nova Carter: Nav2 checked in one scene only); ignored with urdf.
-    urdf: path of your own URDF (Isaac Sim converts it once; model = its robot name). robot_spec: what the URDF
-    cannot give (radius, footprint, height, max_speed, lidar, camera_mount ...), a dict or a JSON file path."""
+    object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D topics.
+    others: poses of more robots, named robot2, ... (/robot2/scan ...).
+    model: turtlebot3_burger or nova_carter (Nav2 checked in one scene only); ignored with urdf.
+    urdf: your own URDF (Isaac Sim converts it once). robot_spec: what the URDF cannot give (radius, footprint,
+    height, max_speed, lidar, camera_mount ...), a dict or a JSON file path."""
     return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose, camera=camera, force=force,
-                                                              urdf=urdf, robot_spec=robot_spec))
+                                                              urdf=urdf, robot_spec=robot_spec, others=others or ()))
 
 
 @mcp.tool()

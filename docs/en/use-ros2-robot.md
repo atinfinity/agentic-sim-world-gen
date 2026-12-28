@@ -23,6 +23,8 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
   robot there anyway, with a warning (physics may push it out).
   The robot stands on the floor of that place (a raised floor, a sidewalk, a doorway's sill or a rug with
   `collider` = `box` included).
+- `--also=x,y,yaw_deg` puts another robot of the same model there (see
+  [Several robots at once](use-ros2-experiments.md#several-robots-at-once)).
 - `--camera` adds an RGB-D camera (see its [topics](use-ros2-launch.md#topics)).
 - `--model nova_carter` puts Isaac Sim's Nova Carter there instead of the TurtleBot3 Burger. Its radius
   is 0.66 m (from `base_link` to the rear corners), but the check of the start and Nav2 use the body's rectangle
@@ -45,6 +47,7 @@ The package:
 | `launch/loopback_pose.py` | a small node that gives the start pose with `loopback:=true` (the launch starts it) |
 | `maps/map.pgm`, `maps/map.yaml` | the map from `nav/` |
 | `params/nav2_params.yaml` | Nav2 parameters of nav2_bringup (Jazzy) with the robot's radius (or its `footprint`), frames, scan topic and start pose. `default_server_timeout` is 200 ms instead of 20, so that a goal does not fail when a busy CPU answers late |
+| `params/nav2_params_robot2.yaml` | Nav2 parameters of the second robot (only with `--also`; the same for a third and so on) |
 | `params/fastdds.xml` | Fast DDS profile, used only with `loopback:=true` |
 | `rviz/world.rviz` | map, TF, LaserScan, odometry, the Nav2 plan and the current goal |
 | `isaac/ros_run.py` | the Isaac Sim side (a copy of `scripts/isaac/ros_run.py`) |
