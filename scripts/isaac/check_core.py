@@ -3,7 +3,7 @@
 
 run() opens the USD (reloading layers already in memory, so a re-composed scene is read again),
 waits for asset loading, records which objects resolved, runs physics for `steps` frames and judges:
-unstable (moved >= move_tol), sunk (bbox below the floor after the settle), no_collider (robots pass
+unstable (moved >= move_tol), sunk (below the floor after the settle), no_collider (robots pass
 through it), static (collider but no rigid body). `step` is an async callable that advances Kit by one
 frame: app.update() in the headless script, next_update_async() in a running app.
 """
@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 Step = Callable[[], Awaitable[None]]
+SUNK = -0.01  # m: what is seen of an object ends this far below the floor
 
 
 async def frames(step: Step, n: int) -> None:
@@ -284,6 +285,25 @@ def blown_up(objects: dict, since: int) -> list[str]:
     return out
 
 
+def lowest_point(prim, cache) -> float:
+    """The lowest z of what is seen of prim, by the points of its meshes. The box of a tilted object is too big: a round
+    bean bag that rolled 16 degrees on its bottom had a box corner 0.13 m below the floor it lay on."""
+    import numpy as np
+    from pxr import Usd, UsdGeom
+
+    low = math.inf
+    for p in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
+        rng = cache.ComputeWorldBound(p).ComputeAlignedRange() if p.IsA(UsdGeom.Gprim) else None
+        if rng is None or rng.IsEmpty() or rng.GetMin()[2] >= low:
+            continue  # not seen (a guide, hidden), or its box is above a point already found
+        z = rng.GetMin()[2]
+        if p.IsA(UsdGeom.Mesh) and (pts := UsdGeom.Mesh(p).GetPointsAttr().Get()):
+            m = np.array(UsdGeom.Xformable(p).ComputeLocalToWorldTransform(Usd.TimeCode.Default()))
+            z = float((np.asarray(pts, dtype=float) @ m[:3, 2]).min() + m[3, 2])
+        low = min(low, z)
+    return low if math.isfinite(low) else cache.ComputeWorldBound(prim).ComputeAlignedRange().GetMin()[2]
+
+
 def judge(stage, objects: dict, rigid: dict, start: dict, end: dict, move_tol: float) -> dict:
     """Fill displacement / stability / sinking into `objects` and return the summary lists."""
     from pxr import Usd, UsdGeom
@@ -308,10 +328,11 @@ def judge(stage, objects: dict, rigid: dict, start: dict, end: dict, move_tol: f
         o = objects[_name(obj)]
         rng = cache.ComputeWorldBound(obj).ComputeAlignedRange()
         if not rng.IsEmpty() and o["rigid_bodies"] and math.isfinite(rng.GetMin()[2]):
-            o["settled_min_z"] = round(rng.GetMin()[2], 3)
+            low = rng.GetMin()[2]
+            o["settled_min_z"] = round(lowest_point(obj, cache) if low < SUNK else low, 3)
     return {
         "unstable": sorted(n for n, o in objects.items() if o.get("stable") is False),
-        "sunk": sorted(n for n, o in objects.items() if o.get("settled_min_z", 0) < -0.01),
+        "sunk": sorted(n for n, o in objects.items() if o.get("settled_min_z", 0) < SUNK),
         "no_collider": sorted(n for n, o in objects.items() if o["resolved"] and not o["colliders"]),
         "static": sorted(n for n, o in objects.items() if o["resolved"] and o["colliders"] and not o["rigid_bodies"]),
     }
