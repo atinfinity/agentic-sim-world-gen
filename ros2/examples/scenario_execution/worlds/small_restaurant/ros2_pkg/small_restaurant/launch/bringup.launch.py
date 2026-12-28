@@ -74,6 +74,9 @@ def _sim(context):
     if LaunchConfiguration("people").perform(context) != "0":
         cmd += ["--people", LaunchConfiguration("people").perform(context),
                 "--people-seed", LaunchConfiguration("people_seed").perform(context)]
+    worse = [(o, LaunchConfiguration(a).perform(context)) for o, a in (("--scan-drop", "scan_drop"), ("--odom-drift", "odom_drift"))]
+    if any(v != "0" for _, v in worse):
+        cmd += [s for o, v in worse for s in (o, v)] + ["--sensor-seed", LaunchConfiguration("sensor_seed").perform(context)]
     isaac = ExecuteProcess(cmd=cmd, env=env, output="screen", name="isaac_sim")
     # Isaac ended (seconds:= ran out, or it failed): end the launch too, Nav2 and rviz2 have nothing to drive
     return [isaac, RegisterEventHandler(OnProcessExit(target_action=isaac,
@@ -191,6 +194,12 @@ def generate_launch_description():
         DeclareLaunchArgument("people", default_value="0",
                               description="this many people walk about in Isaac Sim (the scene's spec needs actors: true)"),
         DeclareLaunchArgument("people_seed", default_value="0", description="where the people go"),
+        DeclareLaunchArgument("scan_drop", default_value="0",
+                              description="this share (0 to 1) of the rays of every /scan is lost (ros_run.py --scan-drop)"),
+        DeclareLaunchArgument("odom_drift", default_value="0",
+                              description="/odom and /tf are wrong by this share (0 to 1) of the way driven and turned; the true "
+                                          "pose is on /ground_truth/odom (ros_run.py --odom-drift)"),
+        DeclareLaunchArgument("sensor_seed", default_value="0", description="which rays are lost, which way /odom drifts"),
         OpaqueFunction(function=_sim),
         OpaqueFunction(function=_localization),
         Node(package="rviz2", executable="rviz2", name="rviz2", arguments=["-d", str(SHARE / "rviz" / "world.rviz")],

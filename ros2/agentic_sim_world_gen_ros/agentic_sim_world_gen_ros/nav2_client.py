@@ -4,8 +4,10 @@ Uses a private rclpy Context and a node spun in a background thread, so it does 
 rclpy state of the server process. Calls are blocking. A goal is a dict {x, y, yaw_deg} in the map frame.
 
 Ground truth pose = the robot's start pose (ros/robot.json) composed with /odom, assuming the simulator's
-odom is the true pose relative to the start. /amcl_pose is what Nav2 believes; the two may differ. AMCL sends it
-only now and then on the way: localized_pose() is what Nav2 believes at any moment (its map->odom on /tf + /odom).
+odom is the true pose relative to the start. When its sensors are made worse (ros_run.py --odom-drift, --scan-drop;)
+the simulator publishes the true one on /ground_truth/odom, which is then used instead. /amcl_pose is what Nav2
+believes; the two may differ. AMCL sends it only now and then on the way: localized_pose() is what Nav2 believes at any
+moment (its map->odom on /tf + /odom).
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from . import outputs
 from .outputs import OutputsError
 
 PEOPLE_TOPIC = "/people/poses"  # of ros_run.py --people
+TRUTH_TOPIC = "/ground_truth/odom"  # of ros_run.py --scan-drop and --odom-drift
 
 _STATUS = {4: "succeeded", 5: "canceled", 6: "aborted"}  # action_msgs/GoalStatus
 
@@ -60,6 +63,7 @@ class Nav2Client:
         self._server_timeout_s = server_timeout_s
         self._lock = threading.Lock()
         self._odom: tuple[float, float, float] | None = None
+        self._truth: tuple[float, float, float] | None = None
         self._amcl: tuple[float, float] | None = None
         self._map_odom: tuple[float, float, float] | None = None
         self._clock: float | None = None
@@ -101,6 +105,7 @@ class Nav2Client:
         # amcl_pose is published transient-local, reliable
         amcl_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
         self._node.create_subscription(Odometry, self._odom_topic, self._on_odom, qos_profile_sensor_data)
+        self._node.create_subscription(Odometry, TRUTH_TOPIC, self._on_truth, qos_profile_sensor_data)
         self._node.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_amcl, amcl_qos)
         self._node.create_subscription(TFMessage, "/tf", self._on_tf, qos_profile_sensor_data)
         self._node.create_subscription(Clock, self._clock_topic, self._on_clock, qos_profile_sensor_data)
@@ -150,6 +155,11 @@ class Nav2Client:
         with self._lock:
             self._odom = (p.position.x, p.position.y, _yaw_of(p.orientation))
 
+    def _on_truth(self, msg: Any) -> None:
+        p = msg.pose.pose
+        with self._lock:
+            self._truth = (p.position.x, p.position.y, _yaw_of(p.orientation))
+
     def _on_amcl(self, msg: Any) -> None:
         p = msg.pose.pose
         with self._lock:
@@ -172,9 +182,10 @@ class Nav2Client:
 
     # -- poses and time --------------------------------------------------------------------------------------
     def true_pose(self) -> tuple[float, float, float] | None:
-        """Ground truth (x, y, yaw_deg) in the map frame: start pose (robot.json) composed with /odom."""
+        """Ground truth (x, y, yaw_deg) in the map frame: start pose (robot.json) composed with /ground_truth/odom if
+        the simulator publishes it, else with /odom."""
         with self._lock:
-            o = self._odom
+            o = self._truth or self._odom
         if o is None:
             return None
         c, s = math.cos(self._yaw0), math.sin(self._yaw0)
@@ -182,9 +193,10 @@ class Nav2Client:
         return (self._x0 + c * o[0] - s * o[1], self._y0 + s * o[0] + c * o[1], math.degrees(yaw))
 
     def odom_pose(self) -> tuple[float, float, float] | None:
-        """Raw /odom (x, y, yaw_deg), or None before the first message. At the start pose it is (0, 0, 0)."""
+        """/odom (x, y, yaw_deg), or None before the first message. At the start pose it is (0, 0, 0). When /odom drifts,
+        /ground_truth/odom while that is farther from the start: after a reset both are back there."""
         with self._lock:
-            o = self._odom
+            o = max((p for p in (self._odom, self._truth) if p), key=lambda p: math.hypot(*p[:2]), default=None)
         return None if o is None else (o[0], o[1], math.degrees(o[2]))
 
     def amcl_pose(self) -> tuple[float, float] | None:
@@ -192,9 +204,15 @@ class Nav2Client:
         with self._lock:
             return self._amcl
 
+    def sensors_worse(self) -> bool:
+        """/ground_truth/odom has arrived: the simulator makes its sensors worse."""
+        with self._lock:
+            return self._truth is not None
+
     def localized_pose(self) -> tuple[float, float] | None:
-        """Where Nav2 has the robot now (x, y, map frame): the latest map->odom composed with /odom, the same /odom as
-        true_pose(), so the two differ by the localization alone. None before both have arrived."""
+        """Where Nav2 has the robot now (x, y, map frame): the latest map->odom composed with /odom. Without
+        /ground_truth/odom true_pose() has the same /odom, so the two differ by the localization alone. None before both
+        have arrived."""
         with self._lock:
             o, m = self._odom, self._map_odom
         if o is None or m is None:

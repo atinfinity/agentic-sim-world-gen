@@ -25,7 +25,8 @@ BAG_DIR = "bag"
 PID_FILE = "bag.pid"
 STORAGE = "mcap"
 # no /scan here: it comes from the scene's robot.json (topics.scan)
-TOPICS = ("/clock", "/tf", "/tf_static", "/odom", "/cmd_vel", "/plan", "/amcl_pose", "/speed_limit", "/map")
+TOPICS = ("/clock", "/tf", "/tf_static", "/odom", "/cmd_vel", "/plan", "/amcl_pose", "/speed_limit", "/map",
+          "/ground_truth/odom")
 SIGINT_WAIT_S = 15.0
 TERM_WAIT_S = 5.0
 START_WAIT_S = 3.0  # ros2cli imports for a while: a failure after that shows only in the log tail

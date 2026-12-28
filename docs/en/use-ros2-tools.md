@@ -59,7 +59,7 @@ More arguments of `nav2_eval`:
   layouts. Only the start pose is possible. When the robot cannot be put back the result has `reset: "failed"`, when AMCL
   does not settle `localization: "not_converged"`, and the places left are in `not_run`.
 - `record=true` records the run to `<scene>/nav2_eval/bag/` with rosbag2 (MCAP), replacing the last one: `/clock`, `/tf`,
-  `/tf_static`, `/odom`, `/cmd_vel`, `/plan`, `/amcl_pose`, `/speed_limit`, `/map` and the scan, not the camera. Play it with
+  `/tf_static`, `/odom`, `/cmd_vel`, `/plan`, `/amcl_pose`, `/speed_limit`, `/map`, `/ground_truth/odom` (when it is published) and the scan, not the camera. Play it with
   `ros2 bag play <scene>/nav2_eval/bag`.
 - `record_camera=true` records the camera's topics too (color, depth and their camera_info; the robot must be made with
   `add-robot --camera`). It records without `record` as well. 17.5 seconds at 640×480 and 5 Hz made 184 MiB, so use it for
@@ -116,7 +116,7 @@ what did not go away, and up to 2 seconds more when `/clock` has only just gone 
 | `scan_stale`, `scan_blocked`, `scan_empty` | `/scan` is old or ahead of `/clock`; more than half of it is at `range_min`; or all of it is inf although the map has something nearby |
 | `scan_map_mismatch` | more than half of the hits of `/scan` (and more than 25% of all rays) are where `nav/map.yaml` has nothing: the walls are not where the map has them, or the robot is inside a wall |
 
-- `robot` is the robot's true place on the map, from the start pose and `/odom`, not the estimate of AMCL or SLAM:
+- `robot` is the robot's true place on the map, from the start pose and `/odom` (or `/ground_truth/odom`, when it is published), not the estimate of AMCL or SLAM:
   the map's value there (`map`), the share of hits the map does not explain (`scan_off_map`) and the share of rays that hit
   something (`scan_hit`).
 - Rays that pass through something on the map are not a problem (under a table, through an open door). Neither are extra

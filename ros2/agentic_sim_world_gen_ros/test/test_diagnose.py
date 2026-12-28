@@ -343,6 +343,16 @@ def test_robot_that_drove():
     assert codes(seen(ranges)) == ["scan_map_mismatch"]
 
 
+def test_odometry_that_drifts_on_purpose():
+    """/odom says 1 m ahead while the robot has not moved: the place is the one of /ground_truth/odom."""
+    s = seen(moved=((1.0, 0.0, 0.0), 50.0))
+    assert codes(s) == ["scan_map_mismatch"]
+    s.truth.extend(seen().tf["base_link"])
+    out = dg.diagnose(s, ROBOT, GRID)
+    assert out["problems"] == [] and off_map(out) < 0.05 and out["robot"]["x"] == 2.005
+    assert any("/ground_truth/odom" in n for n in out["notes"])
+
+
 def test_robot_in_a_wall():
     robot = {**ROBOT, "pose": {**START, "x": 1.5, "y": 2.9}}  # inside the shelf, where the map is occupied
     p = dg.diagnose(seen(cast(*SENSOR)), robot, GRID)["problems"]

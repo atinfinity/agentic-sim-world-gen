@@ -50,7 +50,7 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 `nav2_eval`の追加の引数:
 
 - `reset_start=true`: 目的地ごとに、ロボットを出発点(`robot.json`の pose)へ戻してから走らせる。既定は、前の目的地で止まった所から次へ向かう。そのままだと、ある場所の結果が前の場所の終わり方に左右されるので、置き場所を比べるときはこちらを使う。戻すのは出発点だけ。戻せなかったときは`reset: "failed"`、AMCL が落ち着かないときは`localization: "not_converged"`を返し、残りの場所は`not_run`に入る。
-- `record=true`: 評価の間のトピック(`/clock`・`/tf`・`/tf_static`・`/odom`・`/cmd_vel`・`/plan`・`/amcl_pose`・`/speed_limit`・`/map`と scan)を、rosbag2(MCAP)で`<scene>/nav2_eval/bag/`に記録する(前の記録は置き換える)。カメラは記録しない。`ros2 bag play <scene>/nav2_eval/bag`で再生する。
+- `record=true`: 評価の間のトピック(`/clock`・`/tf`・`/tf_static`・`/odom`・`/cmd_vel`・`/plan`・`/amcl_pose`・`/speed_limit`・`/map`・出ていれば`/ground_truth/odom`と scan)を、rosbag2(MCAP)で`<scene>/nav2_eval/bag/`に記録する(前の記録は置き換える)。カメラは記録しない。`ros2 bag play <scene>/nav2_eval/bag`で再生する。
 - `record_camera=true`: カメラのトピック(カラー・深度・それぞれの camera_info)も記録する(`add-robot --camera`で作ったロボットが要る)。`record`を付けなくても記録する。640×480・5 Hz で 17.5 秒が 184 MiB だったので、短い走行に使う。
 
 `reset_start`は Isaac Sim で動かしているときに使える(`ros_run.py`が`/reset_pose`を受ける。`loopback:=true`では使えない)。この機能より前に作ったパッケージは、`ros2-pkg`を実行し直す。
@@ -95,7 +95,7 @@ MCP クライアントの設定に登録する。`<repo>`・`<venv>`・`<scenes 
 | `scan_stale`、`scan_blocked`、`scan_empty` | `/scan`が古いか`/clock`より先・半分より多くが`range_min`・地図では近くに物があるのに全部 inf |
 | `scan_map_mismatch` | `/scan`の当たりの半分より多く(かつ全部の光線の 25% 超)が、`nav/map.yaml`で何も無い所にある(壁が地図と違う場所にある、ロボットが壁の中にいる) |
 
-- `robot`は地図の中の実際の位置で、出発点と`/odom`から求める(AMCL や SLAM の推定ではない)。その場所の地図の値(`map`)、地図で説明できない当たりの割合(`scan_off_map`)、当たった光線の割合(`scan_hit`)が入る。
+- `robot`は地図の中の実際の位置で、出発点と`/odom`(`/ground_truth/odom`が出ていればそれ)から求める(AMCL や SLAM の推定ではない)。その場所の地図の値(`map`)、地図で説明できない当たりの割合(`scan_off_map`)、当たった光線の割合(`scan_hit`)が入る。
 - 地図にある物を光線が通り抜けるのは問題にしない(机の下、開いたドア)。当たりが増えるのも、半分までは問題にしない(閉じたドア、人、鏡)。`optics:=true`では、ガラス越しの建物で`scan_map_mismatch`が出ることがある。
 - そのため、0.5 m くらいまでのずれや 20° くらいまでの向きのずれは見逃すことがある。正方形に近い部屋では 90° 回っていても見逃す。`scan_off_map`が 0.2 を超えたら疑う(`scan_hit`が小さいときを除く)。しきい値は小さな部屋の地図 1 枚で決めた。
 - 調べなかったことと理由は`notes`に入る(建物で`nav/map.yaml`が無い、当たりが 20 本より少ない、など)。

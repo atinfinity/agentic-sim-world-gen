@@ -274,3 +274,17 @@ def test_clear_costmaps_true_then_false_without_service(client):
         fake.node.destroy_service(s)
     c._server_timeout_s = 0.5
     assert c.clear_costmaps() is False
+
+
+def test_true_pose_from_ground_truth_when_there_is_one(client):
+    """/odom drifts on purpose: the robot has not left its start."""
+    fake, c = client
+    assert not c.sensors_worse()
+    pub = fake.node.create_publisher(Odometry, "/ground_truth/odom", qos_profile_sensor_data)
+    m = Odometry()
+    m.pose.pose.orientation.w = 1.0
+    deadline = time.monotonic() + 10
+    while not c.sensors_worse() and time.monotonic() < deadline:
+        pub.publish(m)
+        time.sleep(0.05)
+    assert c.true_pose()[:2] == pytest.approx((2.0, 1.0), abs=1e-6)

@@ -13,14 +13,14 @@ Client interface (all times are sim seconds):
       when it returns True the client cancels the goal and returns "canceled".
       The end position is NOT returned: this module calls true_pose() after go() returns.
   cancel() -> None          cancel any running goal (called as a safety net after a failed go)
-  true_pose() -> (x, y, yaw_deg) | None   ground truth in the map frame (robot.json pose + /odom)
+  true_pose() -> (x, y, yaw_deg) | None   ground truth in the map frame (robot.json pose + /ground_truth/odom, else /odom)
   amcl_pose() -> (x, y) | None            latest /amcl_pose, or None if none arrived yet
   localized_pose() -> (x, y) | None       where Nav2 has the robot now (map->odom + /odom), also between /amcl_pose
   now() -> float            sim time from /clock
   people() -> [(x, y)] | None   the people walking about (ros_run.py --people), None without them
 Only used with reset_start (see _reset_start):
   request_reset() -> bool   publish /reset_pose; False if nobody subscribes (a package from an old ros_run)
-  odom_pose() -> (x, y, yaw_deg) | None   latest /odom pose (the robot returns to its start at 0, 0, 0)
+  odom_pose() -> (x, y, yaw_deg) | None   latest /odom pose (the robot returns to its start at 0, 0, 0; so must the true one)
   send_initial_pose() -> None   publish /initialpose at the robot.json pose, stamped with the latest /clock
   clear_costmaps() -> bool  clear the global and local costmaps; False if a service is missing
 """
@@ -58,6 +58,10 @@ RESET_POS_M = 0.05
 RESET_YAW_DEG = 3.0
 RESET_SETTLE_S = 0.5  # sim seconds between the two odom reads that must agree
 RESET_SETTLE_M = 0.01
+# Nav2 reports the end of a drive while the robot may still turn. Reset then, it turned 3.3 deg on its start pose
+STILL_WAIT_S = 3.0  # sim seconds at most to wait for it to stand still
+STILL_S = 0.3
+STILL_DEG = 1.0
 # AMCL stamps map->odom 1 s ahead (transform_tolerance), so for that long after /initialpose TF still gives the pose it
 # made up at the jump: a plan then starts metres away from the robot
 TF_SETTLE_S = 1.5
@@ -163,19 +167,35 @@ def _wait_ready(
         sleep(READY_POLL_S)
 
 
+def _wait_still(client: Any, clock: Callable[[], float], sleep: Callable[[float], None]) -> None:
+    """Until the robot stands still, or STILL_WAIT_S."""
+    t0, w0 = client.now(), clock()
+    prev, since = client.true_pose(), t0
+    while client.now() - t0 < STILL_WAIT_S and clock() - w0 < STILL_WAIT_S * 3:
+        sleep(0.1)
+        p, now = client.true_pose(), client.now()
+        if p is None or prev is None or now - since < STILL_S:
+            prev = prev or p
+            continue
+        if _dist(p[:2], prev[:2]) <= RESET_SETTLE_M and abs((p[2] - prev[2] + 180.0) % 360.0 - 180.0) <= STILL_DEG:
+            return
+        prev, since = p, now
+
+
 def _reset_start(
     client: Any, clock: Callable[[], float], sleep: Callable[[float], None], localize: bool = True
 ) -> str | None:
     """Put the robot back on its start pose. Returns None on success, else "reset" or "localization" (the failed part).
 
-    Order matters (the jump must not confuse Nav2): cancel the goal, request the reset and drop the held amcl_pose,
-    wait until /odom is back at the origin and still, send /initialpose (stamped after the jump), wait for AMCL and until
+    Order matters (the jump must not confuse Nav2): cancel the goal, wait until the robot stands still, request the
+    reset and drop the held amcl_pose, wait until /odom is back at the origin and still, send /initialpose (stamped after the jump), wait for AMCL and until
     TF follows it (TF_SETTLE_S), then clear both costmaps (the local one is in odom coordinates and keeps old obstacles;
     the global one may have been marked from the wrong pose).
     localize=False (first goal): Nav2 may still be starting, so a costmap clear failure is tolerated and the caller
     waits for AMCL itself.
     """
     client.cancel()
+    _wait_still(client, clock, sleep)
     if not client.request_reset():
         return "reset"
     t0, w0 = client.now(), clock()
@@ -346,11 +366,11 @@ def _eval_one(
                 row["status"] = "off_goal"
         else:
             row["status"] = "nav_failed"
+        amcl_end = client.amcl_pose()
+        if amcl_end is not None and end is not None:
+            row["amcl_error_end_m"] = round(_dist(amcl_end, end[:2]), 3)
         if row["status"] != "reached":
-            amcl_end = client.amcl_pose()
-            if amcl_end is not None and end is not None:
-                row["amcl_error_end_m"] = round(_dist(amcl_end, end[:2]), 3)
-                suspect = row["amcl_error_end_m"] > AMCL_MAX_ERR_M
+            suspect = row.get("amcl_error_end_m", 0.0) > AMCL_MAX_ERR_M
             row["error_code"] = res.get("error_code")
             row["error_msg"] = res.get("error_msg")
             client.cancel()
