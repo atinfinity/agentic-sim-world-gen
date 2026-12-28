@@ -16,6 +16,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 - `--also=x,y,yaw_deg`で同じモデルのロボットをもう 1 台置く([2 台以上のロボットを同時に走らせる](use-ros2-experiments.md#2-台以上のロボットを同時に走らせる))。
 - `--camera`で RGB-D カメラを足す(トピックは[こちら](use-ros2-launch.md#トピック))。
 - `--model nova_carter`で、TurtleBot3 Burger の代わりに Isaac Sim の Nova Carter を置く。半径は 0.66 m(`base_link`から後ろの角まで)だが、置けるかの確認と Nav2 は、円でなく本体の四角(`footprint`、前 0.14 m・後ろ 0.607 m・左右 0.25 m)を使う。`nav-map`の半径が幅の半分(0.25 m)より小さいと warning が出る。`--radius 0.66`にすると、実際は通れる 0.9 m の開口も届かないと出る。Nav2 で確かめたのは、0.9 m の開口がある 2 部屋の往復だけ。家具の多い部屋は確かめていない。
+- `--model ridgeback_franka`で、腕の付いた台車を置く([腕のあるロボット](#腕のあるロボット))。
 - `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。
 
 パッケージの中身:
@@ -82,6 +83,38 @@ URDF は Isaac Sim 6.1 が変換するので、初回は Isaac Sim の Python(`I
 車輪の下端がルートリンクより低い URDF(`base_link`が車軸の高さにあるなど)は、その分だけ高く置くので、車輪は床の上から始まる。見るのは駆動輪だけで、駆動輪より低いキャスターは床に入って始まる。
 
 指令より小さくしか旋回しないときは、`wheel_separation`に車輪の外側の縁の間隔を書く。幅のある円柱は、関節の位置ではなく外側の縁で床に接する。
+
+## 腕のあるロボット
+
+`--model ridgeback_franka`は、台車 Clearpath Ridgeback に Franka の 7 軸の腕と 2 本指のハンドを載せたロボット。
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene> --radius 0.4
+uv run agentic-sim-world-gen add-robot <scene> --model ridgeback_franka
+uv run agentic-sim-world-gen ros2-pkg <scene>
+```
+
+![台車が横へ動き、腕を伸ばして指を閉じ、横へ振ってから、最初の姿勢へ戻る](images/ros2_arm.gif)
+
+`/cmd_vel`で横へ動かし、`/joint_command`で腕と指を動かしたあと、`/reset_pose`で最初の姿勢へ戻した様子。
+
+- 腕は`/joint_command`(`sensor_msgs/JointState`)で動かす。`name`に書いた関節だけが`position`(rad、指は m)へ動く。関節は`panda_joint1`〜`panda_joint7`と、指の`panda_finger_joint1`・`panda_finger_joint2`。
+
+    ```bash
+    ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
+      "{name: [panda_joint2, panda_joint4, panda_joint6], position: [0.6, -1.9, 2.5]}"
+    ```
+
+- 指は 1 本だけ書けば両方が同じだけ動く(0.04 が開、0 が閉)。関節の限界を超える値は限界で止まる。知らない名前は 1 度だけ警告して無視する。`velocity`と`effort`は使わない。
+- 今の角度は`/joint_states`(60 Hz)に出る。TF に出るのは腕の土台`panda_link0`まで。その先のリンクが要るときは、`robot_state_publisher`に`/joint_states`を渡す。
+- `/reset_pose`で、台車と一緒に腕も最初の姿勢(たたんで、指を開いた姿勢)へ戻る。`/joint_command`を出し続けるノードがあるとすぐまた動くので、先に止める。
+- 台車は車輪ではなく、床との間の 3 つの関節(x・y・向き)で滑る。`/cmd_vel`は`linear.y`(横)も効く。高さは置いたときのままなので、平らな床だけで使う。段差・スロープ・ラグには使えず、エレベーターのある建物(`building`)では断られる。
+- 半径 0.62 m、高さ 1.35 m(腕をたたんだとき)。置けるかの確認と Nav2 は、台車の四角(`footprint`、前後 0.466 m・左右 0.397 m)を使う。幅が約 0.8 m あるので、家具の多い部屋では行けない所が多い。
+- Nav2 は横に動けることを使わず、差動 2 輪と同じように走らせる。腕の姿勢も知らない。四角に収まるのは腕をたたんだ姿勢だけなので、走る前にたたむ。
+- 腕を伸ばしたまま 0.5 m/s へ加速すると、横にも最大 0.06 m/s 動いた。
+- アセットは、腕の土台と台車の当たり判定が 10 mm 重なっている。そのままだと指令が無くても走り出すことがあるので、`add-robot`がこの 2 つの間の接触だけを外す。
+
+Isaac Sim 6.1 で、幅 1.2 m の開口でつながった 2 部屋(9 × 4.5 m)を Nav2 で走らせ、隣の部屋・机の前・棚の前の 3 か所に着いた(各 1 回)。2 台以上と、MoveIt 2 からの指令は確かめていない。
 
 ## ロボットの動きの限界
 

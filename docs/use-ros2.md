@@ -2,7 +2,7 @@
 
 プレビュー(試験的)
 
-できあがったシーンにロボット(TurtleBot3 Burger・Nova Carter・自分の URDF)を置き、ROS 2 Jazzy のパッケージ(launch・地図・Nav2 のパラメータ・rviz の設定)を書き出して、Isaac Sim の中で Nav2 で走らせる。
+できあがったシーンにロボット(TurtleBot3 Burger・Nova Carter・腕付きの Ridgeback Franka・自分の URDF)を置き、ROS 2 Jazzy のパッケージ(launch・地図・Nav2 のパラメータ・rviz の設定)を書き出して、Isaac Sim の中で Nav2 で走らせる。
 ROS 2 側の MCP サーバーが、そのパッケージの起動、トピックの確認、シーンの場所を目的地にした Nav2 の評価を行う。Nav2 だけを[シミュレーター無しで](use-ros2-launch.md#シミュレーター無しで-nav2-を動かす)動かすこともできる。
 
 必要なもの:

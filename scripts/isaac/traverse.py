@@ -248,6 +248,8 @@ def main() -> int:
         import ros_run
 
         robot = ros_run.load_robot(a.robot_usd)
+        if ros_run.slides(robot):
+            raise ValueError(f"{robot.get('model')} slides over the floor on base joints: it has no wheels that could cross anything")
         if a.turn:
             a.speeds = [TURN]
         if a.reps < 1 or min(a.speeds) <= 0:

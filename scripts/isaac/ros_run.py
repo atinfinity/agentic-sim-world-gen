@@ -1,6 +1,6 @@
 """Open a robot layer (robot.usda from `agentic-sim-world-gen add_robot`) in Isaac Sim 6.1 (headless), play it and keep stepping,
 with the ROS 2 side done by one rclpy node in this process. On exit (time up, SIGINT or SIGTERM) print one JSON:
-the robot's first and last position (of its articulation root), frames, elapsed seconds, simulated seconds, RTF.
+the robot's first and last position (of its articulation root; base_link of a robot that slides), frames, elapsed seconds, simulated seconds, RTF.
 
 How it works: the asset's OmniGraphs and RTX LiDAR below --prim are deactivated at start (their prims are
 listed in the log; OmniGraphs elsewhere, e.g. the doors, keep running). The physics-step callbacks do the rest:
@@ -10,7 +10,13 @@ listed in the log; OmniGraphs elsewhere, e.g. the doors, keep running). The phys
   /scan                       robot.json "lidar": PhysX raycasts (collision shapes only, the robot itself is skipped).
                               --optics: rays pass through glass and bounce off mirrors
   /cmd_vel                    -> wheel velocity targets (differential drive from robot.json "drive"); a zero
-                              already set is not written again, so the idle robot can sleep and does not creep
+                              already set is not written again, so the idle robot can sleep and does not creep.
+                              A robot whose "drive" has x_joint, y_joint and yaw_joint slides over the floor on them
+                              (Ridgeback): linear.y works too, and its height stays the one it was placed at
+With robot.json "arm" the arm and its gripper are driven like a real one's, e.g. by MoveIt through ros2_control:
+  /joint_states               sensor_msgs/JointState, every physics step: the arm's joints and the fingers
+  /joint_command              sensor_msgs/JointState -> position targets of the joints it names (JointDrives); others stay
+  /tf_static                  also base_link -> the arm's base link (the other links: robot_state_publisher)
 With robot.json "camera" (add-robot --camera) the main loop also publishes, after each render, at camera.hz
 of sim time (Replicator annotators rgb and distance_to_image_plane on a render product of camera.prim):
   /camera/image_raw (rgb8), /camera/depth/image_raw (32FC1, m), /camera/camera_info, /camera/depth/camera_info
@@ -89,7 +95,11 @@ import numpy as np
 TOPIC_KEYS = ("clock", "tf", "tf_static", "scan", "odom", "cmd_vel")
 FRAME_KEYS = ("odom", "base_link", "base_scan")
 DRIVE_KEYS = ("left_joint", "right_joint", "wheel_radius", "wheel_separation")
+SLIDE_KEYS = ("x_joint", "y_joint", "yaw_joint")  # the drive of a robot that slides over the floor
+ARM_KEYS = ("base", "joints", "home", "fingers", "open", "grip_force")
 LIDAR_KEYS = ("rays", "range_min", "range_max", "hz", "intensity")
+SLIDE_DAMPING = (1e5, 1e5, 1e6)  # [N s/m, N s/m, N m s/rad] of the base joints: 100 N push such a robot 1 mm/s
+FINGER_GAINS = (1e4, 200.0)  # stiffness [N/m], damping [N s/m]; "grip_force" [N] of robot.json is the limit
 SOLVER_ITERATIONS = 64  # position iterations of the robot; the PhysX default is 32
 
 
@@ -100,7 +110,10 @@ def load_robot(usd_path: str | Path) -> dict:
         raise ValueError(f"{path} not found: run add-robot again")
     robot = json.loads(path.read_text())
     missing = []
-    for section, keys in (("topics", TOPIC_KEYS), ("frames", FRAME_KEYS), ("drive", DRIVE_KEYS), ("lidar", LIDAR_KEYS)):
+    sections = [("topics", TOPIC_KEYS), ("frames", FRAME_KEYS), ("drive", SLIDE_KEYS if slides(robot) else DRIVE_KEYS), ("lidar", LIDAR_KEYS)]
+    if "arm" in robot:
+        sections += [("arm", ARM_KEYS), ("topics", ("joint_states", "joint_command"))]
+    for section, keys in sections:
         got = robot.get(section)
         if not isinstance(got, dict):
             missing.append(section)
@@ -111,6 +124,12 @@ def load_robot(usd_path: str | Path) -> dict:
     if missing:
         raise ValueError(f"{path} lacks {', '.join(missing)}: run add-robot again")
     return robot
+
+
+def slides(robot: dict) -> bool:
+    """True for a robot on three base joints (x, y, yaw) instead of wheels (robot.json "drive")."""
+    drive = robot.get("drive")
+    return isinstance(drive, dict) and "x_joint" in drive
 
 
 def frame_prim_name(robot: dict, key: str) -> str:
@@ -138,7 +157,8 @@ def missing_prim(stage, robot: dict, paths: list[str]) -> str | None:
     for path in paths:
         if not (prim := stage.GetPrimAtPath(path)):
             return f"prim {path} not found"
-        for name in (frame_prim_name(robot, "base_link"), frame_prim_name(robot, "base_scan")):
+        arm = [robot["arm"]["base"]] if robot.get("arm") else []
+        for name in (frame_prim_name(robot, "base_link"), frame_prim_name(robot, "base_scan"), *arm):
             if frame_prim(stage, prim, name) is None:
                 return f"prim {name} not found below {path}"
     return None
@@ -147,6 +167,54 @@ def missing_prim(stage, robot: dict, paths: list[str]) -> str | None:
 def wheel_targets(v: float, w: float, radius: float, sep: float) -> tuple[float, float]:
     """(left, right) wheel angular velocity [rad/s] for forward speed v [m/s] and yaw rate w [rad/s]."""
     return (v - w * sep / 2) / radius, (v + w * sep / 2) / radius
+
+
+def slide_targets(v: float, vy: float, w: float, heading: float) -> tuple[float, float, float]:
+    """Velocities of the base joints (x, y [m/s], yaw [rad/s]) for a /cmd_vel in base_link. The x and y joints lie in
+    the frame the robot was placed in, `heading` [rad] is what the yaw joint has turned since."""
+    c, s = math.cos(heading), math.sin(heading)
+    return c * v - s * vy, s * v + c * vy, w
+
+
+class JointDrives:
+    """Position targets of an arm and its gripper from /joint_command.
+
+    `names`: the arm's joints, then the fingers; `limits`: their (lower, upper); `home`: where they start.
+    The two fingers are one drive in the real hand: a command for one of them is meant for both, and while they close,
+    their target is never more than SQUEEZE below where they are on average. So what is between them stays in the middle,
+    and they press on it with a bounded force instead of pushing it to one side."""
+
+    SQUEEZE = 0.005  # [m]
+
+    def __init__(self, names: list[str], fingers: list[str], limits, home: list[float]) -> None:
+        self.names, self.limits = list(names), [(float(a), float(b)) for a, b in limits]
+        self.fingers = [self.names.index(f) for f in fingers]
+        self.home, self.goal = list(home), list(home)
+
+    def reset(self) -> None:
+        self.goal = list(self.home)
+
+    def command(self, names, positions) -> list[str]:
+        """Take the positions of a JointState; the names it has that are not here (their values are not used)."""
+        unknown = []
+        for name, p in zip(names, positions):
+            if name not in self.names:
+                unknown.append(name)
+            elif math.isfinite(p):
+                k = self.names.index(name)
+                lo, hi = self.limits[k]
+                for i in self.fingers if k in self.fingers else [k]:
+                    self.goal[i] = min(hi, max(lo, float(p)))
+        return unknown
+
+    def targets(self, now) -> list[float]:
+        """What to write in this step; `now`: the positions of the joints."""
+        out = list(self.goal)
+        if self.fingers:
+            mean = sum(float(now[i]) for i in self.fingers) / len(self.fingers)
+            for i in self.fingers:
+                out[i] = max(self.goal[i], mean - self.SQUEEZE, 0.0)
+        return out
 
 
 def _wrap(a: float) -> float:
@@ -171,6 +239,14 @@ def apply_reset(art, w0, n_dof: int) -> None:
     art.set_velocities([[0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0]])
     art.set_dof_velocities([[0.0] * n_dof])
     art.set_dof_velocity_targets([[0.0] * n_dof])
+
+
+def apply_joint_reset(art, start: list[float]) -> None:
+    """The same for a robot that slides: its root is fixed to the world, so its joints go back to `start`."""
+    art.set_dof_positions([start])
+    art.set_dof_velocities([[0.0] * len(start)])
+    art.set_dof_position_targets([start])
+    art.set_dof_velocity_targets([[0.0] * len(start)])
 
 
 RESET_WAIT_S = 0.5  # of sim time
@@ -235,11 +311,11 @@ def is_self_hit(body: str, root_path: str) -> bool:
     return body == root_path or body.startswith(root_path.rstrip("/") + "/")
 
 
-def odom_twist(prev: tuple[float, float, float], cur: tuple[float, float, float], dt: float) -> tuple[float, float]:
-    """(v, w): forward speed [m/s] and yaw rate [rad/s] from two odom poses (x, y, yaw) dt seconds apart."""
+def odom_twist(prev: tuple[float, float, float], cur: tuple[float, float, float], dt: float) -> tuple[float, float, float]:
+    """(v, vy, w): speed forward and to the left [m/s] and yaw rate [rad/s] from two odom poses (x, y, yaw) dt seconds apart."""
     dx, dy = cur[0] - prev[0], cur[1] - prev[1]
-    v = (math.cos(cur[2]) * dx + math.sin(cur[2]) * dy) / dt
-    return v, _wrap(cur[2] - prev[2]) / dt
+    c, s = math.cos(cur[2]), math.sin(cur[2])
+    return (c * dx + s * dy) / dt, (c * dy - s * dx) / dt, _wrap(cur[2] - prev[2]) / dt
 
 
 class OdomDrift:
@@ -1184,7 +1260,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         from rclpy.qos import DurabilityPolicy, QoSProfile
         from rclpy.signals import SignalHandlerOptions
         from rosgraph_msgs.msg import Clock
-        from sensor_msgs.msg import CameraInfo, Image, LaserScan
+        from sensor_msgs.msg import CameraInfo, Image, JointState, LaserScan
         from std_msgs.msg import Empty, Float32, String
         from std_srvs.srv import SetBool, Trigger
         from tf2_msgs.msg import TFMessage
@@ -1227,7 +1303,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     me = bots[0]
 
     def position(b=me) -> list[float | None]:  # None: not finite (a robot that blew up), which JSON does not have
-        m = UsdGeom.XformCache(Usd.TimeCode.Default()).GetLocalToWorldTransform(b.tracked)
+        m = UsdGeom.XformCache(Usd.TimeCode.Default()).GetLocalToWorldTransform(b.body)
         return [round(v, 4) if math.isfinite(v) else None for v in m.ExtractTranslation()]
 
     frames = robot["frames"]
@@ -1236,6 +1312,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     if cam and not (cam_prim and cam_prim.IsValid()):
         finish(1, f"camera prim {cam['prim']} not found in {args.usd}: run add-robot --camera again")
     base_name, scan_name = frame_prim_name(robot, "base_link"), frame_prim_name(robot, "base_scan")
+    sliding, arm = slides(robot), robot.get("arm")
     xc = UsdGeom.XformCache()
 
     def find(b) -> None:
@@ -1259,12 +1336,19 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         b.scan_off = np.array(rel.ExtractTranslation(), float)  # base_scan in base_link
         qr = rel.ExtractRotationQuat()
         b.scan_q = (qr.GetReal(), *qr.GetImaginary())  # w, x, y, z
+        # The root of a robot that slides is fixed to the world: base_link is the body that moves.
+        b.body = b.base_prim if sliding else b.tracked
         # PhysX gives the pose of the articulation's root, which may be another link (base_footprint -> base_link)
-        b.base_off, b.base_q = pose_in(xc.GetLocalToWorldTransform(b.base_prim), xc.GetLocalToWorldTransform(b.tracked))
+        b.base_off, b.base_q = pose_in(xc.GetLocalToWorldTransform(b.base_prim), xc.GetLocalToWorldTransform(b.body))
+        b.arm_at = None
+        if arm:
+            if (link := frame_prim(stage, prim, arm["base"])) is None:
+                finish(1, f"prim {arm['base']} not found below {b.path}")
+            b.arm_at = pose_in(xc.GetLocalToWorldTransform(link), xc.GetLocalToWorldTransform(b.base_prim))
 
     for b in bots:
         find(b)
-    run["robots"] = {b.path: str(b.tracked.GetPath()) for b in bots}
+    run["robots"] = {b.path: str(b.body.GetPath()) for b in bots}
     result["tracked"] = run["robots"][me.path]
     result["base_in_tracked"] = [round(float(v), 5) for v in (*me.base_off, *me.base_q)]
     if cam:
@@ -1426,13 +1510,14 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     app.update()
     hang.beat()
 
-    from isaacsim.core.experimental.prims import Articulation
+    from isaacsim.core.experimental.prims import Articulation, RigidPrim
     from isaacsim.core.simulation_manager import SimulationEvent, SimulationManager
     from omni.physx import get_physx_scene_query_interface, get_physx_simulation_interface
     from pxr import PhysicsSchemaTools, UsdUtils
 
     drive, lidar, topics = robot["drive"], robot["lidar"], robot["topics"]
-    radius, sep = float(drive["wheel_radius"]), float(drive["wheel_separation"])
+    drive_joints = [drive[k] for k in (SLIDE_KEYS if sliding else DRIVE_KEYS[:2])]
+    arm_joints = [*arm["joints"], *arm["fingers"]] if arm else []
     physx, stage_id = get_physx_simulation_interface(), UsdUtils.StageCache.Get().GetId(stage).ToLongInt()
 
     def join(b) -> None:
@@ -1442,20 +1527,35 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             dof, why = list(b.art.dof_names), None
         except Exception as e:
             dof, why = [], f"cannot read the robot's joints: {e}"
-        if drive["left_joint"] not in dof or drive["right_joint"] not in dof:
-            why = why or f"joints {drive['left_joint']} / {drive['right_joint']} not in {dof}"
+        if absent := [j for j in (*drive_joints, *arm_joints) if j not in dof]:
+            why = why or f"joints {' / '.join(absent)} not in {dof}"
             app.update()  # the timeline may show a stop one update late
             if timeline.is_stopped():
                 finish(3, f"the physics stopped in the first update (timeline stopped); see the log for a PhysX error. {why}")
             finish(1, why)
-        b.n_dof, b.iL, b.iR = len(dof), dof.index(drive["left_joint"]), dof.index(drive["right_joint"])
+        b.n_dof, b.i_drive, b.i_arm = len(dof), [dof.index(j) for j in drive_joints], [dof.index(j) for j in arm_joints]
+        b.moves = RigidPrim(str(b.body.GetPath())) if sliding else b.art  # whose pose is the robot's
+        b.start, b.arm = [0.0] * b.n_dof, None
+        if sliding:  # by speed alone, held by the damping: the asset's position drives would pull it back to the start
+            b.art.set_dof_gains([[0.0] * 3], [list(SLIDE_DAMPING)], dof_indices=b.i_drive)
+        if arm:
+            lo, hi = (a.numpy()[0].astype(float) for a in b.art.get_dof_limits(dof_indices=b.i_arm))
+            b.arm = JointDrives(arm_joints, arm["fingers"], list(zip(lo, hi)), [*arm["home"], *[arm["open"]] * len(arm["fingers"])])
+            for i, p in zip(b.i_arm, b.arm.home):
+                b.start[i] = p
+            grip = b.i_arm[len(arm["joints"]):]
+            b.art.set_dof_gains([[FINGER_GAINS[0]] * len(grip)], [[FINGER_GAINS[1]] * len(grip)], dof_indices=grip)
+            b.art.set_dof_max_efforts([[float(arm["grip_force"])] * len(grip)], dof_indices=grip)
+        if sliding:
+            apply_joint_reset(b.art, b.start)
+        b.arm_targets = None
         bodies = [PhysicsSchemaTools.sdfPathToInt(p.GetPath()) for p in Usd.PrimRange(b.prim) if p.HasAPI(UsdPhysics.RigidBodyAPI)]
 
         def wake() -> None:
             for body in bodies:
                 physx.wake_up(stage_id, body)
 
-        b.wake, b.cmd, b.reset = wake, {"v": 0.0, "w": 0.0}, {"req": False, "w0": None}  # reset: applied in on_pre
+        b.wake, b.cmd, b.reset = wake, {"v": 0.0, "vy": 0.0, "w": 0.0}, {"req": False, "w0": None}  # reset: applied in on_pre
         b.p0 = b.prev = b.targets = b.pos = None
         b.scan_s, b.nscan, b.tilt = 0.0, 0, 0.0
 
@@ -1494,13 +1594,24 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         b.pub_truth = node.create_publisher(Odometry, f"{b.ns}/ground_truth/odom", 10) if b.drift or b.drop_rng else None
 
         def _on_cmd(m) -> None:
-            b.cmd["v"], b.cmd["w"] = m.linear.x, m.angular.z
+            b.cmd["v"], b.cmd["vy"], b.cmd["w"] = m.linear.x, m.linear.y, m.angular.z
 
         def _on_reset(_m) -> None:
             b.reset["req"] = True
 
         node.create_subscription(Twist, top["cmd_vel"], _on_cmd, 10)
         node.create_subscription(Empty, top.get("reset_pose", f"{b.ns}/reset_pose"), _on_reset, 10)
+        if b.arm:
+            told: set[str] = set()
+
+            def _on_joints(m) -> None:
+                unknown = set(b.arm.command(m.name, m.position)) - told
+                if unknown:  # once: a controller sends this message all the time
+                    told.update(unknown)
+                    print(f"ros_run: {top['joint_command']}: no such joints: {', '.join(sorted(unknown))}", file=sys.stderr, flush=True)
+
+            b.pub_joints = node.create_publisher(JointState, top["joint_states"], 10)
+            node.create_subscription(JointState, top["joint_command"], _on_joints, 10)
 
     for k, b in enumerate(bots):
         connect(b, args.sensor_seed + k)
@@ -1546,6 +1657,8 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     n, rmin, rmax = int(lidar["rays"]), float(lidar["range_min"]), float(lidar["range_max"])
     for b in bots:
         statics = [_static(frames["base_link"], frames["base_scan"], b.scan_off, b.scan_q)]
+        if b.arm:
+            statics.append(_static(frames["base_link"], arm["base"], *b.arm_at))
         if cam and b is me:  # one message: /tf_static keeps only the last one (depth 1)
             statics += [_static(frames["base_link"], cfr["link"], cam_off, cam_q),
                         _static(cfr["link"], cfr["optical"], (0.0, 0.0, 0.0), OPTICAL_Q)]
@@ -1585,15 +1698,21 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     def on_pre(dt, _ctx) -> None:
         if stop:
             return
-        for b in bots:
+        for _ in range(len(bots) * (6 if arm else 1)):  # an arm's controllers send some 100 commands a second
             rclpy.spin_once(node, timeout_sec=0)  # one callback each time
         for b in bots:
             if b.reset["w0"] is None:
                 b.reset["w0"] = tuple(a.numpy().copy() for a in b.art.get_world_poses())
         for b in resets_now(bots, st["t"], 2 * robot.get("radius", 0.0)):
             b.reset = {"req": False, "w0": b.reset["w0"]}
-            apply_reset(b.art, b.reset["w0"], b.n_dof)
-            b.cmd["v"] = b.cmd["w"] = 0.0
+            if sliding:
+                apply_joint_reset(b.art, b.start)
+            else:
+                apply_reset(b.art, b.reset["w0"], b.n_dof)
+            if b.arm:
+                b.arm.reset()
+                b.arm_targets = None
+            b.cmd["v"] = b.cmd["vy"] = b.cmd["w"] = 0.0
             b.prev, b.targets = None, [0.0] * b.n_dof  # apply_reset wrote zeros
             if b.drift:
                 b.drift.reset()
@@ -1608,12 +1727,25 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
                         b.wake()
         for b in bots:
             tg = [0.0] * b.n_dof
-            tg[b.iL], tg[b.iR] = wheel_targets(b.cmd["v"], b.cmd["w"], radius, sep)
+            if sliding or b.arm:
+                at = b.art.get_dof_positions().numpy()[0].astype(float)
+            if sliding:
+                speeds = slide_targets(b.cmd["v"], b.cmd["vy"], b.cmd["w"], at[b.i_drive[2]])
+            else:
+                speeds = wheel_targets(b.cmd["v"], b.cmd["w"], float(drive["wheel_radius"]), float(drive["wheel_separation"]))
+            for i, s in zip(b.i_drive, speeds):
+                tg[i] = s
             b.targets = write_targets(b.art, tg, b.targets, b.wake)
+            if b.arm:
+                want = b.arm.targets(at[b.i_arm])
+                if b.arm_targets is None or max(abs(x - y) for x, y in zip(want, b.arm_targets)) > 1e-6:
+                    b.wake()
+                    b.art.set_dof_position_targets([want], dof_indices=b.i_arm)
+                    b.arm_targets = want
 
     def sense(b, t: float) -> None:
         """Robot b's /odom, /tf and /scan after a physics step."""
-        pos, q = (a.numpy()[0].astype(float) for a in b.art.get_world_poses())  # q: w, x, y, z
+        pos, q = (a.numpy()[0].astype(float) for a in b.moves.get_world_poses())  # q: w, x, y, z
         pos, q = link_pose(pos, q, b.base_off, b.base_q)  # of base_link
         b.pos = pos
         yaw = yaw_of(q)
@@ -1631,15 +1763,17 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             if b.drift:
                 ox, oy, oa = b.drift.step((ox, oy, oa))
             pv = b.prev
-            v = w = 0.0
+            v = vy = w = 0.0
             if pv:
-                v, w = odom_twist(pv[:3], (ox, oy, oa), t - pv[3])
+                v, vy, w = odom_twist(pv[:3], (ox, oy, oa), t - pv[3])
             b.prev = (ox, oy, oa, t)
             o = Odometry()
             o.header.stamp, o.header.frame_id, o.child_frame_id = to_time(t), frames["odom"], frames["base_link"]
             o.pose.pose.position.x, o.pose.pose.position.y = ox, oy
             o.pose.pose.orientation.z, o.pose.pose.orientation.w = math.sin(oa / 2), math.cos(oa / 2)
             o.twist.twist.linear.x, o.twist.twist.angular.z = v, w
+            if sliding:  # wheel odometry does not see a slip to the side
+                o.twist.twist.linear.y = vy
             b.pub_odom.publish(o)
             tf = TransformStamped()
             tf.header, tf.child_frame_id = o.header, frames["base_link"]
@@ -1690,6 +1824,12 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         pub_clock.publish(Clock(clock=to_time(st["t"])))
         for b in bots:
             sense(b, st["t"])
+            if b.arm:
+                j = JointState()
+                j.header.stamp, j.name = to_time(st["t"]), arm_joints
+                j.position = b.art.get_dof_positions().numpy()[0][b.i_arm].astype(float).tolist()
+                j.velocity = b.art.get_dof_velocities().numpy()[0][b.i_arm].astype(float).tolist()
+                b.pub_joints.publish(j)
 
     def doorway_blocked(e: dict) -> bool:
         """Something other than the elevator is between the room and the car on the car's floor."""

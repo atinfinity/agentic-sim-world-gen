@@ -624,3 +624,16 @@ def test_nova_carter_nav2_params(tmp_path):
     for c in ("local_costmap", "global_costmap"):
         prm = p[c][c]["ros__parameters"]
         assert prm["robot_radius"] == 0.66 and prm["inflation_layer"]["inflation_radius"] == 1.0
+
+
+def test_ridgeback_franka_nav2_params(tmp_path):
+    """its body as a polygon, and an inflation that leaves doorways open."""
+    from agentic_sim_world_gen.usd.robot import ROBOTS
+
+    spec = ROBOTS["ridgeback_franka"]
+    d = make(tmp_path, robot={**ROBOT, "model": "ridgeback_franka", **{k: spec[k] for k in ("radius", "footprint", "frames", "topics")}})
+    assert service.ros2_package(d)["ok"]
+    p = yaml.safe_load((d / "ros2_pkg" / "cafe" / "params" / "nav2_params.yaml").read_text())
+    for c in ("local_costmap", "global_costmap"):
+        prm = p[c][c]["ros__parameters"]
+        assert json.loads(prm["footprint"]) == spec["footprint"] and prm["inflation_layer"]["inflation_radius"] == 1.0

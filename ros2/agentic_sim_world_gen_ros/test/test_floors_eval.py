@@ -253,3 +253,11 @@ def test_the_program_is_run_stopped_and_read(tmp_path):
     p.write_text("import sys; sys.exit('unrecognized arguments: --json')")
     with pytest.raises(EvalError, match="(?s)made again.*unrecognized"):
         floors_eval.run_go_to_floor("bld", "F2", "room", lambda: False, [sys.executable, str(p)])
+
+
+def test_the_start_is_no_place_to_go_to():
+    b = {"start": "F1", "floors": {f: {"places": {"start": [0, 0, 0], "start_2": [1, 0, 0], "room": [2, 0, 0]}} for f in ("F1", "F2")}}
+    assert floors_eval.goals_of(b, None) == [("F2", "room"), ("F1", "room")]
+    del b["floors"]["F2"]["places"]["room"]
+    with pytest.raises(floors_eval.EvalError, match="floor F2 has no place"):
+        floors_eval.goals_of(b, None)

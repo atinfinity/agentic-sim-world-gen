@@ -89,6 +89,35 @@ ROBOTS: dict[str, dict[str, Any]] = {
         # at the height of the front Hawk (0.35); the housing ends at the body's front face (x 0.14)
         "camera_mount": {"parent": "chassis_link", "xyz": [0.125, 0.0, 0.35], "parent_z": 0.0},
     },
+    # Clearpath Ridgeback with a Franka arm. Values read from the 6.1 asset. It has no turning wheels: three joints
+    # (x, y, yaw) between the world and base_link carry it over the floor at the height it was placed at.
+    "ridgeback_franka": {
+        "asset": "/Isaac/Robots/Clearpath/RidgebackFranka/ridgeback_franka.usd",
+        "variants": {},
+        "radius": 0.62,  # [m] the circle about base_link through the corners of the body
+        "footprint": [[0.466, 0.397], [0.466, -0.397], [-0.466, -0.397], [-0.466, 0.397]],  # the body; the arm at "home" is inside
+        "height": 1.35,  # [m] the arm at "home"; the body alone 0.29
+        "topics": {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/scan", "odom": "/odom",
+                   "cmd_vel": "/cmd_vel", "joint_states": "/joint_states", "joint_command": "/joint_command"},
+        "frames": {"odom": "odom", "base_link": "base_link", "base_scan": "front_laser"},
+        "drive": {"x_joint": "dummy_base_prismatic_x_joint", "y_joint": "dummy_base_prismatic_y_joint",
+                  "yaw_joint": "dummy_base_revolute_z_joint"},
+        # /scan from the front laser at (0.393, 0, 0.233): range and rate of a Hokuyo UST-10LX (0.06-10 m), but all around
+        # (the robot itself is skipped), where the real robot needs its second laser for the back
+        "lidar": {"rays": 360, "range_min": 0.06, "range_max": 10.0, "hz": 10, "intensity": 200.0, "z": 0.243},
+        # home [rad]: the hand points down over the body, so that the arm sticks out nowhere while the robot drives.
+        # open [m]: each finger; grip_force [N]: the most a finger presses (Franka Hand: 70 N continuous)
+        "arm": {"base": "panda_link0", "joints": [f"panda_joint{i}" for i in range(1, 8)],
+                "home": [0.0, -0.8, 0.0, -1.2, 0.0, 0.4, 0.785], "fingers": ["panda_finger_joint1", "panda_finger_joint2"],
+                "open": 0.04, "grip_force": 40.0},
+        "frictionless": [],
+        # Rigid bodies fixed to each other whose colliders overlap in the asset: the foot of the arm is 10 mm in the body. PhysX
+        # pushed them apart all the time, and in some scenes that drove the robot off at 15 m/s without a command.
+        "no_collision": [("base_link", "panda_link0")],
+        "odom_hz": 30,
+        # on the front edge of the body, which the housing does not pass
+        "camera_mount": {"parent": "base_link", "xyz": [0.45, 0.0, 0.31], "parent_z": 0.01},
+    },
 }
 
 CAMERA_NAME = "agentic_sim_world_gen_camera"
@@ -144,6 +173,13 @@ def _frictionless(stage: Usd.Stage, rels: list[str]) -> None:
                                                      "physics")
 
 
+def _no_collision(stage: Usd.Stage, pairs: list[tuple[str, str]]) -> None:
+    """No contacts between the two rigid bodies of each pair (relative to ROBOT_PRIM). All others still collide."""
+    for a, b in pairs:
+        api = UsdPhysics.FilteredPairsAPI.Apply(stage.OverridePrim(f"{ROBOT_PRIM}/{a}"))
+        api.CreateFilteredPairsRel().AddTarget(f"{ROBOT_PRIM}/{b}")
+
+
 def _ball_casters(stage: Usd.Stage, casters: dict[str, dict[str, Any]]) -> None:
     """A ball collider in each caster link (relative to ROBOT_PRIM) instead of the asset's own collider `replaces`."""
     for rel, c in casters.items():
@@ -195,7 +231,7 @@ def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], re
                 yaw_deg: float, z: float = 0.01, camera: bool = False,
                 others: Sequence[tuple[str, float, float, float, float]] = ()) -> Path:
     """Write `out` (a .usda) over scene_usd with the robot `spec` (a ROBOTS row: variants, frictionless,
-    camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
+    no_collision, camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
     yaw_deg about +Z, with the camera of CAMERA when `camera`. `others` (prim path, x, y, z, yaw_deg) are copies of it.
     scene_usd is only read. Overwrites out."""
     scene_usd, out = Path(scene_usd), Path(out)
@@ -217,6 +253,7 @@ def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], re
     xf.AddRotateZOp().Set(float(yaw_deg))
     _ball_casters(stage, spec.get("ball_casters", {}))
     _frictionless(stage, spec.get("frictionless", []))
+    _no_collision(stage, spec.get("no_collision", []))
     if camera:
         _camera(stage, spec)
     layer.Save()

@@ -80,7 +80,7 @@ def goals_of(building: dict[str, Any], goals: str | None) -> list[tuple[str, str
     if goals is None:
         place = {}
         for f, d in floors.items():
-            names = [p for p in d["places"] if not p.startswith("start_")]
+            names = [p for p in d["places"] if p != "start" and not p.startswith("start_")]
             if not names:
                 raise EvalError(f"floor {f} has no place to go to: run nav-map on it, then agentic-sim-world-gen building again")
             place[f] = next((p for p in names if p.startswith("dock_")), names[0])

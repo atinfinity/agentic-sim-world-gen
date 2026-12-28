@@ -36,7 +36,7 @@ def scene(tmp_path, monkeypatch):
     shutil.copytree(FIXTURE, tmp_path / "s1")
     p = tmp_path / "s1" / "ros" / "robot.json"
     data = json.loads(p.read_text())
-    data["topics"] = {"clock": "/asw_test/clock", "cmd_vel": "/cmd_vel"}
+    data["topics"] = {"clock": "/asw_test/clock", "cmd_vel": "/cmd_vel", "joint_command": "/joint_command"}
     p.write_text(json.dumps(data))
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_OUT", str(tmp_path))
     monkeypatch.setenv("ROS_DOMAIN_ID", "77")
@@ -68,7 +68,7 @@ def test_received_when_published(scene):
         stop.set()
         t.join()
     assert out["ok"] is True
-    assert [r["name"] for r in out["topics"]] == ["clock"]  # cmd_vel is subscribed by the robot: skipped
+    assert [r["name"] for r in out["topics"]] == ["clock"]  # the robot subscribes to the others: skipped
     row = out["topics"][0]
     assert row["received"] is True and row["publishers"] >= 1 and row["type"] == "rosgraph_msgs/msg/Clock"
 
