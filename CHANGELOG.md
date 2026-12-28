@@ -7,6 +7,27 @@ written by [release-please](https://github.com/googleapis/release-please) from t
 [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) titles of the merged pull requests;
 0.2.0 and 0.1.0 follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.4.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+
+### Added
+
+* **assets:** search NVIDIA's USDCraft-10K and USDCraft-Daily-10K ([#212](https://github.com/atinfinity/agentic-sim-world-gen/issues/212)) ([f978222](https://github.com/atinfinity/agentic-sim-world-gen/commit/f9782220a8c2d8019f99316c3a8516b399930204))
+* **ros2:** control a scene with the standard simulation_interfaces services ([#223](https://github.com/atinfinity/agentic-sim-world-gen/issues/223)) ([7b19bcb](https://github.com/atinfinity/agentic-sim-world-gen/commit/7b19bcb30f0f2e828aaa8ef49d33700ea2b81547))
+* **ros2:** drive several robots in one scene at the same time ([#221](https://github.com/atinfinity/agentic-sim-world-gen/issues/221)) ([77923b7](https://github.com/atinfinity/agentic-sim-world-gen/commit/77923b710267b22027e80bee2cc196d39b12fb27))
+* **ros2:** evaluate Nav2 among walking people ([#215](https://github.com/atinfinity/agentic-sim-world-gen/issues/215)) ([58d70c7](https://github.com/atinfinity/agentic-sim-world-gen/commit/58d70c73dc2c4e1ebfe5ba2572182eb3a282fce2))
+* **ros2:** evaluate Nav2 while /scan and /odom get worse ([#217](https://github.com/atinfinity/agentic-sim-world-gen/issues/217)) ([7d8b1b0](https://github.com/atinfinity/agentic-sim-world-gen/commit/7d8b1b0687c7e9e337b4bbedb0739c79e7640d21))
+* **ros2:** evaluate Nav2 with an old map after furniture has moved ([#216](https://github.com/atinfinity/agentic-sim-world-gen/issues/216)) ([dc376e0](https://github.com/atinfinity/agentic-sim-world-gen/commit/dc376e041fdcbdccda05816f5336eb212efc7a0e))
+* **ros2:** find small scenes in which Nav2 fails and keep them as tests ([#220](https://github.com/atinfinity/agentic-sim-world-gen/issues/220)) ([8c4ed06](https://github.com/atinfinity/agentic-sim-world-gen/commit/8c4ed061ef0e7d2f8accd01c6993437c19ddfa4c))
+* **ros2:** open automatic doors for a robot within 3 m, so that Nav2 can drive through ([#222](https://github.com/atinfinity/agentic-sim-world-gen/issues/222)) ([c940d70](https://github.com/atinfinity/agentic-sim-world-gen/commit/c940d7079fe23ed51d0d2d4200f5685b374c1a00))
+* score agents that follow instructions in words ([#219](https://github.com/atinfinity/agentic-sim-world-gen/issues/219)) ([80470e0](https://github.com/atinfinity/agentic-sim-world-gen/commit/80470e0ccadc4cc3f51512e2a30c4c9eddca6c55))
+* **sdg:** label what stands behind the glass of windows and automatic doors ([#218](https://github.com/atinfinity/agentic-sim-world-gen/issues/218)) ([1c13e08](https://github.com/atinfinity/agentic-sim-world-gen/commit/1c13e08535434c78e2d0d0681503d72a16babe35))
+
+
+### Documentation
+
+* split the ROS 2 guide into pages, with pictures and videos ([#214](https://github.com/atinfinity/agentic-sim-world-gen/issues/214)) ([8397b83](https://github.com/atinfinity/agentic-sim-world-gen/commit/8397b838b31e79bd38a27e298f5bd0eb42081ca9))
+
 ## [0.3.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 
