@@ -48,7 +48,8 @@ reports a `status` (`reached`, `off_goal`, `stuck`, `timeout`, `nav_failed`, `pl
 did not get there, the objects near where it stopped. Move them (`move_object`), run `compose_scene` (edits
 do not rewrite `scene.usda`, and the robot layer uses it), `nav_map` and `ros2_package` again, restart with `bringup_stop` and `bringup_start`, and run `nav2_eval` again.
 
-Each place also has `freezes`: how often the robot stood still for 3 s (simulation time) before it arrived. While people walk
+Each place also has `freezes`: how often the robot stood still for 3 s (simulation time) before it arrived,
+and `loc_error_mean_m` and `loc_error_max_m`: the mean and largest localization error during the drive [m]. While people walk
 about, `people` holds their number and the smallest gap to the robot.
 
 More arguments of `nav2_eval`:
