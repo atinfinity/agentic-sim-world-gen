@@ -73,7 +73,7 @@ reach (dark green).
 
 - The coordinates are those of the Nav2 map (meters, `cartesian_meters`), so RMF and the robot need no transform between them.
 - With the doors in the map, RMF waits in front of a door until a door adapter says it is open. The simulated doors also
-  open by their sensor, so use `--no-doors` if you have no adapter. Elevators need an adapter too. Neither adapter is part
+  open when a robot comes near, so use `--no-doors` if you have no adapter. Elevators need an adapter too. Neither adapter is part
   of this project.
 - A lane through a door begins where the robot is still clear of the door. If a lane goes through a door without room for
   that, you get a warning.

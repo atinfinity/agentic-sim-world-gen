@@ -16,9 +16,11 @@ of sim time (Replicator annotators rgb and distance_to_image_plane on a render p
   /camera/image_raw (rgb8), /camera/depth/image_raw (32FC1, m), /camera/camera_info, /camera/depth/camera_info
   frame camera_optical_frame; /tf_static gets base_link -> camera_link -> camera_optical_frame. The annotators
   return the scene as it was RENDER_LAG main-loop updates ago, and the stamp is the sim time of that update.
-For every automatic door of the scene (style auto_sliding), <id> being its prim name (entry-1 -> entry_1):
-  /doors/<id>/open            std_srvs/SetBool: true holds it open, false holds it shut, whatever its sensor sees
-  /doors/<id>/auto            std_srvs/Trigger: back to the sensor
+Every automatic door of the scene (style auto_sliding) opens by itself: when its sensor touches something, and when a
+robot is within --door-range of the doorway. The sensor reaches 1 m by default, but Nav2 marks what the LiDAR sees within
+2.5 m: it would take the shut door for a wall and give up before the sensor opens it. <id> is its prim name (entry-1 -> entry_1):
+  /doors/<id>/open            std_srvs/SetBool: true holds it open, false holds it shut, whatever is near
+  /doors/<id>/auto            std_srvs/Trigger: opens by itself again
   /doors/<id>/position        std_msgs/Float32, 10 Hz of sim time: 0 shut .. 1 open, of the panel that is open less
 In a building (agentic-sim-world-gen building) a door's <id> starts with its floor (F1_entry_1), and for every elevator:
   /elevators/<id>/<floor>/call std_srvs/Trigger: the car goes there and opens its door (which stays open until the next
@@ -515,6 +517,7 @@ class HangWatch:
 
 
 DOOR_HZ = 10.0
+DOOR_RANGE = 3.0  # [m] more than Nav2's obstacle_max_range (2.5), so that the door is open before Nav2 marks it
 
 
 def door_constants(mode: str, travel: float) -> tuple[float, float]:
@@ -526,6 +529,18 @@ def door_constants(mode: str, travel: float) -> tuple[float, float]:
 def door_position(moved, travel: float) -> float:
     """0 shut .. 1 open from the distance [m] each panel is from its shut position."""
     return min(max(min(moved) / travel, 0.0), 1.0)
+
+
+def near_door(robot, ends, bottom: float, reach: float) -> bool:
+    """The robot at (x, y, z) is within reach [m] of the doorway, whose panels' centers are the ends when shut
+    (a quarter of the width from its middle). A robot on another floor, far above or below the doorway's bottom [m],
+    does not count."""
+    if not -1.0 <= robot[2] - bottom < 2.0:
+        return False
+    a, b = ([e[i] - (o[i] - e[i]) / 2 for i in (0, 1)] for e, o in (ends, ends[::-1]))  # the doorway's two sides
+    ab = [b[i] - a[i] for i in (0, 1)]
+    k = min(max(sum((robot[i] - a[i]) * ab[i] for i in (0, 1)) / sum(v * v for v in ab), 0.0), 1.0)
+    return math.dist(robot[:2], [a[i] + k * ab[i] for i in (0, 1)]) <= reach
 
 
 def door_id(path: str) -> str:
@@ -665,6 +680,8 @@ def main() -> None:
                     f'colliders with {OPTICS_ATTR} = "glass" or "mirror" (automatic glass doors have it)')
     ap.add_argument("--glass-seen-deg", type=float, default=0.0,
                     help="with --optics: glass is still seen within this angle [deg] of its normal (0 = never)")
+    ap.add_argument("--door-range", type=float, default=DOOR_RANGE, help="an automatic door also opens while a robot is within "
+                    "this distance [m] of the doorway (0 = only for its sensor)")
     ap.add_argument("--hang-seconds", type=float, default=300, help="exit with code 3 when one app.update() takes longer "
                     "than this (0 = never); the first ones may compile shaders for minutes")
     ap.add_argument("--people", type=int, default=0, help="this many people walk about (the scene needs \"actors\": true)")
@@ -894,7 +911,8 @@ def main() -> None:
         if d and d["style"] != "elevator":
             panels = [stage.GetPrimAtPath(f"{p.GetPath()}/Panel_{s}") for s in "LR"]
             consts = [stage.GetPrimAtPath(f"{p.GetPath()}/Sensor/{n}").GetAttribute("inputs:value") for n in ("open", "shut")]
-            doors.append({"id": door_id(str(p.GetPath())), "travel": float(d["travel"]), "panels": panels, "consts": consts, "req": None})
+            doors.append({"id": door_id(str(p.GetPath())), "travel": float(d["travel"]), "panels": panels, "consts": consts,
+                          "req": None, "mode": "auto", "set": "auto"})
 
         if e := p.GetCustomDataByKey("agentic_sim_world_gen:elevator"):  # JSON text from agentic_sim_world_gen building
             e = json.loads(e)
@@ -953,8 +971,10 @@ def main() -> None:
         print(f"ros_run: {len(out)} people, seed {args.people_seed}, {len(points)} points", flush=True)
         return out
 
+    boxes = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_])
     for d in doors:
         d["shut"] = panel_positions(d)
+        d["bottom"] = min(boxes.ComputeWorldBound(q).ComputeAlignedRange().GetMin()[2] for q in d["panels"])
     result["doors"] = [d["id"] for d in doors]
     for e in lifts:
         for f in e["floors"]:
@@ -1325,9 +1345,15 @@ def main() -> None:
             rclpy.spin_once(node, timeout_sec=0)
         for d in doors:
             if d["req"]:
-                for a, v in zip(d["consts"], door_constants(d["req"], d["travel"])):
+                d["mode"], d["req"] = d["req"], None
+            want = d["mode"]
+            if want == "auto" and args.door_range > 0 and any(
+                    b.pos is not None and near_door(b.pos, d["shut"], d["bottom"], args.door_range) for b in bots):
+                want = "open"
+            if want != d["set"]:
+                for a, v in zip(d["consts"], door_constants(want, d["travel"])):
                     a.Set(v)
-                d["req"] = None
+                d["set"] = want
         if lifts and not stop:
             update_lifts()
         app.update()

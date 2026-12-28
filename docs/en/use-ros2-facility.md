@@ -4,14 +4,26 @@ Part of [Use with ROS 2](use-ros2.md). Move automatic doors and elevators from R
 
 ## Automatic doors
 
-For every automatic door of the scene (an opening with `style: "auto_sliding"`), Isaac Sim offers these. `<id>` is the door's
+An automatic door (an opening with `style: "auto_sliding"`) **opens by itself when a robot comes within about 3 m, and shuts
+when it has left**. Nothing has to be called from ROS 2.
+
+- The door opens when a person or an object is within its sensor (`sensor` of the opening, 1.0 m on both sides by default),
+  and when a robot is within `door_range` (3 m by default) of the doorway. `door_range` is a launch argument and looks at robots
+  only. The door also stays open for a robot that is near but does not go through.
+- `door_range` is there because Nav2 cannot get through with the sensor alone. Nav2 marks obstacles within 2.5 m
+  (`obstacle_max_range`), so it takes the shut door for a wall and stops for want of a path before the robot reaches the sensor.
+  If you change `obstacle_max_range`, keep `door_range` above it.
+- `door_range:=0` leaves the door to its sensor alone.
+- Furniture within the sensor's reach keeps the door open.
+
+To open and shut the doors from ROS 2, Isaac Sim offers these for every automatic door. `<id>` is the door's
 prim name: the opening's id with symbols replaced by `_` (`entry-1` becomes `entry_1`). Give the
 opening an ASCII id that starts with a letter: other ids get a name that starts with `_`, and `ros2 service list` hides those.
 
 | Name | Type | What |
 |---|---|---|
-| `/doors/<id>/open` | service, `std_srvs/srv/SetBool` | `true` holds the door open, `false` holds it shut, whatever is in front of its sensor |
-| `/doors/<id>/auto` | service, `std_srvs/srv/Trigger` | back to opening by the sensor, as at the start |
+| `/doors/<id>/open` | service, `std_srvs/srv/SetBool` | `true` holds the door open, `false` holds it shut, whatever is near |
+| `/doors/<id>/auto` | service, `std_srvs/srv/Trigger` | back to opening when something comes near, as at the start |
 | `/doors/<id>/position` | topic, `std_msgs/msg/Float32` | 10 Hz in simulation time: 0 is shut, 1 is fully open. Of the two panels, the one that is open less |
 
 ![A TurtleBot3 drives to an automatic door that shuts in front of it, waits there and drives through when it opens](../images/ros2_door.gif)

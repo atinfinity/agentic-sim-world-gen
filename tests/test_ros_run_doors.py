@@ -33,6 +33,17 @@ def test_door_position_is_of_the_panel_that_opened_less(rr):
     assert rr.door_position([0.81, 0.82], 0.8) == 1.0
 
 
+def test_a_robot_near_the_doorway(rr):
+    ends = [(4.0, 1.25, 1.0), (4.0, 1.85, 1.0)]  # a 1.2 m doorway from y 0.95 to 2.15
+    assert rr.near_door((1.01, 1.0, 0.0), ends, 0.02, 3.0)
+    assert not rr.near_door((0.99, 1.0, 0.0), ends, 0.02, 3.0)
+    assert rr.near_door((4.0, 5.1, 0.0), ends, 0.02, 3.0)  # from the doorway's side, not its middle
+    assert not rr.near_door((4.0, 5.2, 0.0), ends, 0.02, 3.0)
+    assert not rr.near_door((3.5, 1.5, 3.0), ends, 0.02, 3.0)  # on the floor above
+    assert not rr.near_door((3.5, 1.5, -3.0), ends, 0.02, 3.0)  # and below
+    assert rr.near_door((3.5, 1.5, 0.0), [(x, y, 2.5) for x, y, _ in ends], 0.02, 3.0)  # a 5 m door
+
+
 def test_the_scene_has_what_the_bridge_reads(rr):
     """ros_run.py finds a door by its customData and writes the two constants of its sensor graph."""
     spec = SceneSpec.model_validate({"name": "d", "room": {"width": 5, "depth": 4, "height": 2.6, "openings": [

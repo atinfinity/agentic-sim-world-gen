@@ -95,5 +95,5 @@ ros2 run scenario_execution_ros scenario_execution_ros door_closes.osc -o out --
 - If the door stays shut, Nav2 gives up and the run fails with `Goal aborted` (exit code 1; about 20 s after the door began to shut in one run). Try it with a longer `shut_for`. In a parameter file write whole seconds without the unit (`shut_for: 60`).
 - `shut_for` and `timeout` are wall time. When Isaac Sim runs slower than real time, the door is shut for less simulation time. Running scenario_execution with `use_sim_time` does not work here: it needs `/clock` before the scenario starts, but this scenario starts Isaac Sim itself.
 - When the launch cannot start (`isaac_python` missing, a wrong package name), the run fails only at the time limit of 600 s. It is that long because the first start of Isaac Sim takes minutes. If the terminal shows an error, stop with Ctrl-C.
-- The door is held open at the start because its sensor would keep it shut until the robot is near.
+- The door is held open at the start because it would otherwise stay shut until the robot is about 3 m away.
 - The door's name is in `/doors/door/` (the `id` in `two_rooms_door.json`). For another world, change the names of the service and the topic, `start_door`, `zone_east_room` and the distances.

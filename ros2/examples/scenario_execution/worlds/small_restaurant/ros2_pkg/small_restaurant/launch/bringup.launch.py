@@ -71,6 +71,8 @@ def _sim(context):
            "--hang-seconds", LaunchConfiguration("hang_seconds").perform(context)]
     if _on(context, "optics"):
         cmd += ["--optics", "--glass-seen-deg", LaunchConfiguration("glass_seen_deg").perform(context)]
+    if LaunchConfiguration("door_range").perform(context) != "3":
+        cmd += ["--door-range", LaunchConfiguration("door_range").perform(context)]
     if LaunchConfiguration("people").perform(context) != "0":
         cmd += ["--people", LaunchConfiguration("people").perform(context),
                 "--people-seed", LaunchConfiguration("people_seed").perform(context)]
@@ -191,6 +193,9 @@ def generate_launch_description():
                               description="/scan passes through glass and is reflected by mirrors (ros_run.py --optics)"),
         DeclareLaunchArgument("glass_seen_deg", default_value="0",
                               description="with optics:=true, glass is still seen within this angle of its normal [deg]"),
+        DeclareLaunchArgument("door_range", default_value="3",
+                              description="automatic doors open while a robot is this near [m]; keep it above Nav2's "
+                                          "obstacle_max_range (0: only when the door's own sensor sees something)"),
         DeclareLaunchArgument("people", default_value="0",
                               description="this many people walk about in Isaac Sim (the scene's spec needs actors: true)"),
         DeclareLaunchArgument("people_seed", default_value="0", description="where the people go"),

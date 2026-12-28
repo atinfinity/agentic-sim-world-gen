@@ -20,6 +20,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `scene_dir` | パッケージを作ったときのシーンのパス | シーンのフォルダ |
 | `optics` | `false` | `true`で、`/scan`がガラスを通り抜け、鏡で反射する。`sim:=true`のときだけ効く([ガラスと鏡を LiDAR が見誤る場合を試す](use-ros2-experiments.md#ガラスと鏡を-lidar-が見誤る場合を試す)) |
 | `glass_seen_deg` | `0` | `optics:=true`のとき、法線からこの角度 [°] 以内で当たる光線にはガラスが見える |
+| `door_range` | `3` | 自動ドアが、この距離 [m] 以内のロボットに反応して開く。0 ならドアのセンサーだけ([自動ドア](use-ros2-facility.md#自動ドア)) |
 | `people` | `0` | シーンの中を歩き回る人の数。spec に`actors: true`が要る([人が歩く中で Nav2 を評価する](use-ros2-experiments.md#人が歩く中で-nav2-を評価する)) |
 | `people_seed` | `0` | 人の出発点と行き先を決める番号 |
 | `scan_drop` | `0` | `/scan`の光線のうち失わせる割合(0 以上 1 未満。[センサーを悪くしながら Nav2 を評価する](use-ros2-experiments.md#センサーを悪くしながら-nav2-を評価する)) |
