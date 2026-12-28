@@ -21,6 +21,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdSemantics, Vt
 
 from agentic_sim_world_gen import atomic
 from agentic_sim_world_gen.assets.record import wants_box_collider
+from agentic_sim_world_gen.assets.shelves import ARCHVIS
 from agentic_sim_world_gen.layout.array import instances, unit_size
 from agentic_sim_world_gen.layout.frame import front_local_deg, norm_deg
 from agentic_sim_world_gen.layout.room import RoomGeometry
@@ -589,6 +590,11 @@ def _note_seat(seats: list[dict], o, a, path: str, inst, scene: ResolvedScene) -
                   "facing_deg": round(norm_deg(inst.yaw_deg + front_local_deg(a, o)), 3)})
 
 
+def _render_only(uri: str | None) -> bool:
+    """No file, or one known to have no bodies and colliders: nothing to scan, so it is not fetched for that."""
+    return not uri or uri.startswith(("polyhaven:", "generic:")) or ARCHVIS in uri
+
+
 def _stock_sdf(uri: str | None) -> list[dict]:
     """SDF colliders of a stocked product (Fill), to be made bounding boxes. Products on a shelf hold nothing, so a
     box loses nothing, and SDF boxes slid 2-27 cm on a bakery table and 3 cm on a steel table in Isaac Sim 6.1
@@ -596,7 +602,7 @@ def _stock_sdf(uri: str | None) -> list[dict]:
     the boxes but left rounded cupcakes rolling 3-9 cm off a tray. Also fewer SDF colliders for the GPU solver.
     Split with _stock_merge: a body whose colliders are all SDF gets a box per prim here; a body with two or more
     colliders, some not SDF (convex hulls), becomes one box on its visual mesh there."""
-    if not uri or uri.startswith(("polyhaven:", "generic:")):
+    if _render_only(uri):
         return []
     from agentic_sim_world_gen.usd import reset_parts
 
@@ -607,7 +613,7 @@ def _stock_merge(uri: str | None) -> list[dict]:
     """Bodies of a stocked product (Fill) whose several colliders, not all SDF, become one box (a Cube under the
     body): a product of many convex hulls kept unstable on a shelf, while the one box measured stable. Same
     exclusions as _stock_sdf."""
-    if not uri or uri.startswith(("polyhaven:", "generic:")):
+    if _render_only(uri):
         return []
     from agentic_sim_world_gen.usd import reset_parts
 
@@ -619,7 +625,7 @@ def _stock_one_body(uri: str | None) -> list[dict]:
     shelf: a soap's liquid and cap are fixed to the bottle but not to each other, and as boxes they overlap; a food
     box's lid lies loose with 1.5 g latches on it. The parts flew across the shop, and PhysX's invalid transforms
     spread to products that stand still when alone (hundred_yen_shop: 422 unstable, 2 with one body each)."""
-    if not uri or uri.startswith(("polyhaven:", "generic:")):
+    if _render_only(uri):
         return []
     from agentic_sim_world_gen.usd import reset_parts
 
@@ -632,7 +638,7 @@ def _stock_com(stage: Usd.Stage, path: str, uri: str | None) -> None:
     otherwise, which put the centre of a laid-down ramen box on its end face and stood the back row up.
     Laid-flat stock only: upright chocolate bars of the same make stood with PhysX's own centre and fell off the
     top shelf with this one (57 of 104 in konbini); why is not known."""
-    if not uri or uri.startswith(("polyhaven:", "generic:")):
+    if _render_only(uri):
         return
     from agentic_sim_world_gen.usd import reset_parts
 

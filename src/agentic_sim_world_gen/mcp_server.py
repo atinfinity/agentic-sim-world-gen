@@ -41,7 +41,7 @@ from agentic_sim_world_gen.scene.walls import Baseboard, Wainscot
 
 INSTRUCTIONS = """\
 Build Isaac Sim worlds (USD) from furniture/props chosen from SimReady Central, the Isaac Sim
-bundled assets (source isaac-6.1) and the user's own USD folders (source local:<folder>, if configured).
+bundled assets (source isaac-6.1), Poly Haven, Omniverse ArchVis and the user's own USD folders (source local:<folder>, if configured).
 
 Conventions: Z-up, meters. Room interior spans x in [0, width], y in [0, depth]; floor top z = 0.
 position = footprint center (x, y). yaw_deg rotates about +Z (counter-clockwise seen from above).
@@ -248,7 +248,7 @@ def search_assets(
     max_size: Size | None = None,
     alt_queries: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Search the asset sources (SimReady Central, Isaac Sim bundled assets, local USD folders). query/alt_queries must be English. Returns name, caption,
+    """Search SimReady Central, Isaac Sim, Poly Haven, ArchVis and local USD folders. query/alt_queries must be English. Returns name, caption,
     size_m (w, d, h), license, thumbnail_url and match (re-rank score)."""
     return service.search_assets(query, limit, min_size, max_size, alt_queries)
 

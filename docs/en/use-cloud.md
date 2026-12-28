@@ -50,7 +50,7 @@ flowchart TD
 | (3) | Your browser → Hugging Face / S3 | Candidate thumbnails (the browser fetches URL thumbnails directly; `local:` ones are copied to the scene's `.preview/` and served over (2)) |
 | (4) | claude → Anthropic API | The conversation with Claude (needs a Claude Code login) |
 | (5) | claude ↔ agentic-sim-world-gen-mcp | MCP. Following the workspace's `.mcp.json`, claude starts the repository's `.venv/bin/agentic-sim-world-gen-mcp` and talks to it over stdio. Screenshots and thumbnails reach Claude as images here |
-| (6) | agentic-sim-world-gen-mcp (no traffic) | Asset search. SimReady Central, the bundled Isaac Sim assets, Poly Haven models and CC0 PBR materials (ambientCG, Poly Haven) are searched in the indexes shipped in the repository, so nothing goes over the network (Poly Haven models and PBR materials are fetched over HTTPS only when used) |
+| (6) | agentic-sim-world-gen-mcp (no traffic) | Asset search. SimReady Central, the bundled Isaac Sim assets, Poly Haven models, ArchVis assets and CC0 PBR materials (ambientCG, Poly Haven) are searched in the indexes shipped in the repository, so nothing goes over the network (Poly Haven models and PBR materials are fetched over HTTPS only when used) |
 | (7) | agentic-sim-world-gen-mcp → Isaac Sim | Runs a script with `ISAACSIM_PYTHON` (or python.sh under `ISAACSIM_PATH`) and has it write results into the scene folder. The live-mode address 127.0.0.1:8226 is not used on an instance with no display |
 | (8) | Isaac Sim → Hugging Face / S3 | The USD and textures of the assets the scene references (the first download takes a while) |
 

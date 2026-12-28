@@ -554,6 +554,10 @@ pass no limits; keep the two in step (tests/test_sizes.py checks every row below
   fetched (1k USD, a few MB each) only when the scene is composed. They have no physics of their own: they get a
   static box collider, and nothing is stocked on their shelves. Poly Haven has no rugs (compose builds one), floor
   lamps, remotes, mugs or fridges either.
+- NVIDIA's Omniverse ArchVis assets (`source: archvis`) add home furniture and decor (sofas, lamps, clocks, pictures,
+  cookware, planters), office seating and warehouse racks. Render models like Poly Haven's: a static box collider,
+  nothing stocked on their shelves. License `NVIDIA-Omniverse-ArchVis` = free in the user's own projects; flag it in
+  the report if the world will be redistributed.
 - The user's own USD folders appear as `source: local:<folder>` when added to AGENTIC_SIM_WORLD_GEN_SOURCES (`+local:<dir>` = the
   defaults plus that folder; a plain list replaces the defaults). status `sources` shows what is searched and the
   `left_out` defaults. Never search a left-out source from Python outside the agentic-sim-world-gen tools: tell the user.

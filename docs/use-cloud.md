@@ -49,7 +49,7 @@ flowchart TD
 | ③ | 手元のブラウザ → Hugging Face / S3 | 候補のサムネイル（URLのものはブラウザが直接取る。`local:`のものはシーンの`.preview/`にコピーして ② で配る） |
 | ④ | claude → Anthropic API | Claudeとの対話（Claude Codeのログインが要る） |
 | ⑤ | claude ↔ agentic-sim-world-gen-mcp | MCP。作業フォルダの`.mcp.json`に従いclaudeがリポジトリの`.venv/bin/agentic-sim-world-gen-mcp`を起動し、標準入出力でやり取りする。スクショやサムネイルもここで画像としてClaudeに渡る |
-| ⑥ | agentic-sim-world-gen-mcp（通信なし） | アセットの検索。SimReady Central・Isaac同梱アセット・Poly Havenのモデル・CC0のPBR素材（ambientCG・Poly Haven）は、リポジトリ同梱の索引で探すので通信しない（Poly HavenのモデルとPBR素材は、使うときだけHTTPSで取得する） |
+| ⑥ | agentic-sim-world-gen-mcp（通信なし） | アセットの検索。SimReady Central・Isaac同梱アセット・Poly Havenのモデル・ArchVisアセット・CC0のPBR素材（ambientCG・Poly Haven）は、リポジトリ同梱の索引で探すので通信しない（Poly HavenのモデルとPBR素材は、使うときだけHTTPSで取得する） |
 | ⑦ | agentic-sim-world-gen-mcp → Isaac Sim | `ISAACSIM_PYTHON`（か`ISAACSIM_PATH`のpython.sh）でスクリプトを起動し、結果をシーンのフォルダに書かせる。ライブモードの接続先127.0.0.1:8226は、画面の無いインスタンスでは使わない |
 | ⑧ | Isaac Sim → Hugging Face / S3 | シーンが参照するアセットのUSD・テクスチャ（初回はダウンロードに時間がかかる） |
 

@@ -2,9 +2,9 @@
 
 Front convention (checked in Isaac Sim 6.1 with 4-side renders of ~40 assets):
 an asset's front points to +X of its own Z-up frame. This holds for most SimReady, Isaac Props and
-third-party store assets; known exceptions are listed in KNOWN_FRONTS, ForgeCAD's assets face -Y, a local
-folder can declare its own with agentic-sim-world-gen.json {"front": ...}, and ObjectSpec.front_offset_deg corrects
-a single object (e.g. 180 if it ends up backwards). Directions: 0 = +X, 90 = +Y, 180 = -X, 270 = -Y.
+third-party store assets; known exceptions are listed in KNOWN_FRONTS, ForgeCAD's assets face -Y, the
+ArchVis index records one per asset, a local folder can declare its own with agentic-sim-world-gen.json
+{"front": ...}, and ObjectSpec.front_offset_deg corrects a single object (e.g. 180 if it ends up backwards). Directions: 0 = +X, 90 = +Y, 180 = -X, 270 = -Y.
 A thing hung on a wall without any of these faces out along its thin side (FLAT_FRONT_DEG).
 """
 

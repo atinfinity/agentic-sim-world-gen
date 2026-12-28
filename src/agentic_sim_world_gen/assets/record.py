@@ -99,11 +99,11 @@ class AssetRecord:
     @property
     def has_physics(self) -> bool | None:
         """Whether the asset brings its own colliders. False only when the metadata says so (SimReady Central:
-        no physics variant and 0 rigid bodies, e.g. the Vertiv racks; Poly Haven models, render meshes only);
+        no physics variant and 0 rigid bodies, e.g. the Vertiv racks; Poly Haven and ArchVis models, render meshes only);
         None = not known."""
         if self.variant_selections or (self.rigid_body_count or 0) > 0:
             return True
-        if self.source in ("simready-central", "polyhaven") and self.rigid_body_count == 0:
+        if self.source in ("simready-central", "polyhaven", "archvis") and self.rigid_body_count == 0:
             return False
         return None
 

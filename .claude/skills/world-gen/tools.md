@@ -848,7 +848,7 @@ Launch, Nav2, map and rviz, for colcon build. maintainer: 'Name <email>'.
 
 ## search_assets
 
-Search the asset sources (SimReady Central, Isaac Sim bundled assets, local USD folders). query/alt_queries must be English. Returns name, caption,
+Search SimReady Central, Isaac Sim, Poly Haven, ArchVis and local USD folders. query/alt_queries must be English. Returns name, caption,
 size_m (w, d, h), license, thumbnail_url and match (re-rank score).
 
 - `query`: str

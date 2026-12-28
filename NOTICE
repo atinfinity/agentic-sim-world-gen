@@ -7,8 +7,8 @@ This is not an official NVIDIA product and is not sponsored or endorsed by NVIDI
 SimReady and Replicator are trademarks of NVIDIA Corporation.
 
 No 3D asset, material or texture of a third party is included. A generated world refers to assets by URL
-or path (SimReady Central, Isaac Sim bundled assets, Poly Haven, ambientCG, the user's own folders); they keep
-their own licenses, which differ per asset (some are non-commercial). Each generated scene lists them in its
+or path (SimReady Central, Isaac Sim bundled assets, Omniverse ArchVis, Poly Haven, ambientCG, the user's own
+folders); they keep their own licenses, which differ per asset (some are non-commercial). Each generated scene lists them in its
 LICENSES.md.
 
 Files in this repository under other terms or from other sources:
@@ -16,6 +16,10 @@ Files in this repository under other terms or from other sources:
 - src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz, mdl_6.1.jsonl.gz: tables of names, sizes and URLs made from NVIDIA's
   public listing of the Isaac Sim 6.1 assets and materials (scripts/build_isaac_index.py,
   scripts/build_mdl_index.py). They contain no asset.
+- src/agentic_sim_world_gen/data/archvis.jsonl.gz: a table of names, sizes and URLs of NVIDIA's Omniverse ArchVis assets
+  (packs Residential, Commercial and Industrial), made from the public listing and the USD files
+  (scripts/build_archvis_index.py). It contains no asset. NVIDIA's page offers the packs as "free for you to use
+  within your own projects" and says nothing about passing the files on.
 - src/agentic_sim_world_gen/data/pbr_cc0.jsonl.gz, polyhaven_models.jsonl.gz: tables of CC0 materials and models from
   ambientCG (https://ambientcg.com) and Poly Haven (https://polyhaven.com), made with scripts/build_pbr_index.py
   and scripts/build_polyhaven_models_index.py. They contain no asset.

@@ -8,7 +8,7 @@
 [English](README.md) | 日本語 | [プロジェクトページ](https://atinfinity.github.io/agentic-sim-world-gen/ja/)
 
 日本語（英語も可）の指示・間取り図・写真から、エージェント（Claude Code）がアセットを選んで配置し、Isaac Sim用のワールド（USD）を生成するツール。
-アセットは[SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)・Isaac Sim同梱アセット・[Poly Haven](https://polyhaven.com/models)のCC0モデル・手持ちのUSDフォルダから選ぶ。
+アセットは[SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)・Isaac Sim同梱アセット・[Poly Haven](https://polyhaven.com/models)のCC0モデル・NVIDIA OmniverseのArchVisアセット・手持ちのUSDフォルダから選ぶ。
 
 ## デモ
 
@@ -57,7 +57,7 @@ flowchart TB
     direction LR
     S["アセットを検索して選ぶ"] --> L["配置<br/>関係・繰り返し・棚への陳列"] --> V["ブラウザで確認<br/>候補の一覧・配置図"] --> U["USDのワールドと<br/>LICENSES.mdを書き出す"]
   end
-  SRC["<b>アセットの出どころ</b><br/>SimReady Central<br/>Isaac Sim同梱アセット<br/>Poly Haven CC0<br/>手持ちのUSDフォルダ"]
+  SRC["<b>アセットの出どころ</b><br/>SimReady Central<br/>Isaac Sim同梱アセット<br/>Poly Haven CC0<br/>Omniverse ArchVis<br/>手持ちのUSDフォルダ"]
   ISAAC["<b>Isaac Sim 6.1</b><br/>検証のスクリプトを動かす：<br/>物理・スクリーンショット"]
   IN --> CC
   CC -- "ツールを呼ぶ" --> WG
@@ -147,7 +147,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 
 | ツール | 内容 |
 |---|---|
-| search_assets | アセット検索：SimReady Central・Isaac同梱・Poly Haven・手持ちフォルダ（英語クエリ＋類義語、サイズ条件、一致スコアで再ランク） |
+| search_assets | アセット検索：SimReady Central・Isaac同梱・Poly Haven・ArchVis・手持ちフォルダ（英語クエリ＋類義語、サイズ条件、一致スコアで再ランク） |
 | plan_questions | 場所ごとに結果を大きく変える質問と、その既定値（まず既定で叩き台を作り、後で聞く） |
 | create_scene | SceneSpecから叩き台までを1回で：候補検索・プレビュー、配置に問題が無ければUSD出力と物理なしの描画も |
 | show_gallery / start_from_example | 作例と過去のシーンを配置図で並べる / 選んだものから始める（指示があいまいな時） |
@@ -188,16 +188,18 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 
 ## アセット源
 
-検索元は`AGENTIC_SIM_WORLD_GEN_SOURCES`で選ぶ（既定`simready-central,isaac,polyhaven`）。
+検索元は`AGENTIC_SIM_WORLD_GEN_SOURCES`で選ぶ（既定`simready-central,isaac,polyhaven,archvis`）。
 
 | 名前 | 中身 | 検索のしかた |
 |---|---|---|
 | `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)（Hugging Face） | 同梱の索引`src/agentic_sim_world_gen/data/simready_central.jsonl.gz`をオフラインで検索。USDはHugging Faceに置いたまま、合成するときだけ取得する（※） |
 | `isaac` | Isaac Sim同梱アセット | 同梱の索引`src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz`をオフラインで検索（作り直し：`python scripts/build_isaac_index.py --bbox-props`） |
 | `polyhaven` | Poly HavenのCC0 3Dモデル | 同梱の索引をオフラインで検索。シーンを合成するときだけ1kのUSDを取得し、シーンのフォルダにコピーする |
+| `archvis` | NVIDIA OmniverseのArchVisアセット（住宅の家具・食器・小物、オフィスの椅子・机、倉庫のラック） | 同梱の索引をオフラインで検索。USDはNVIDIAの公開S3のURLを参照する。物理は入っていないので箱のコライダーを付ける（※2） |
 | `local:<dir>` | 手持ちのUSDフォルダ | `agentic-sim-world-gen index`で作った索引（下） |
 
 - ※ `simready-central`の索引はNVIDIA公式のSimReadyリポジトリのsubmissionsから作った（Apache-2.0、コミット固定）。作り直し：`python scripts/build_simready_index.py`。出所とライセンスは`NOTICE`
+- ※2 NVIDIAのダウンロードページには「自分のプロジェクトで自由に使える」とあるが、ファイルの再配布については書かれていない。シーンにアセットごと含めて配る前に確認する。作り直し：`python scripts/build_archvis_index.py`（USDを約8 GB取得する）
 - IsaacアセットをローカルやNucleusに置いている場合は`ISAAC_ASSETS_ROOT`にそのルート（`Isaac/`の親）を指定する。未設定なら公開のURLを参照する。
 - 床・壁の材質は、Isaac Sim同梱のMDLとCC0のPBR（ambientCG・Poly Haven）の索引から選ぶ。`AGENTIC_SIM_WORLD_GEN_MDL=0`でMDLを、`AGENTIC_SIM_WORLD_GEN_PBR=0`でPBRを検索しない。
 - 同梱の索引（`src/agentic_sim_world_gen/data/*.gz`）はアセットの名前・寸法・URLの一覧で、アセット本体は含まない（出どころは[NOTICE](NOTICE)）。

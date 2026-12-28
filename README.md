@@ -10,7 +10,7 @@ English | [日本語](README.ja.md) | [Project page](https://atinfinity.github.i
 An agent (Claude Code) builds an Isaac Sim world (USD) from a description in Japanese or English, a floor plan
 or photos: it searches for assets, picks them, lays them out, checks the result with physics in Isaac Sim and
 records the license of every asset. Assets come from [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central)
-(searched offline in an index built from NVIDIA's official SimReady repository), the Isaac Sim bundled assets, [Poly Haven](https://polyhaven.com/models) CC0 models and your own USD folders.
+(searched offline in an index built from NVIDIA's official SimReady repository), the Isaac Sim bundled assets, [Poly Haven](https://polyhaven.com/models) CC0 models, NVIDIA's Omniverse ArchVis assets and your own USD folders.
 
 ## Demo
 
@@ -67,7 +67,7 @@ flowchart TB
     direction LR
     S["Search and pick assets"] --> L["Lay out<br/>relations, arrays, shelves"] --> V["Review in the browser<br/>thumbnails, layout plan"] --> U["Write the USD world<br/>and LICENSES.md"]
   end
-  SRC["<b>Asset sources</b><br/>SimReady Central<br/>Isaac Sim bundled assets<br/>Poly Haven CC0<br/>your USD folders"]
+  SRC["<b>Asset sources</b><br/>SimReady Central<br/>Isaac Sim bundled assets<br/>Poly Haven CC0<br/>Omniverse ArchVis<br/>your USD folders"]
   ISAAC["<b>Isaac Sim 6.1</b><br/>runs the check script:<br/>physics, screenshots"]
   IN --> CC
   CC -- "calls the tools" --> WG
@@ -163,7 +163,7 @@ Main tools (arguments for all 69 are in [.claude/skills/world-gen/tools.md](.cla
 
 | Tool | What it does |
 |---|---|
-| search_assets | Search assets in SimReady Central, the Isaac bundle, Poly Haven and your folders (English queries plus synonyms, size filters, re-ranked by match score) |
+| search_assets | Search assets in SimReady Central, the Isaac bundle, Poly Haven, ArchVis and your folders (English queries plus synonyms, size filters, re-ranked by match score) |
 | plan_questions | The questions that change the result most for a given place, with their defaults (build the draft with the defaults first, ask later) |
 | create_scene | From a SceneSpec to a draft in one call: candidate search and preview, plus USD output and a no-physics render if the layout has no problems |
 | show_gallery / start_from_example | Lay out examples and past scenes as layout plans / start from one you pick (when the request is vague) |
@@ -204,16 +204,18 @@ Scenes are saved in `$AGENTIC_SIM_WORLD_GEN_OUT/<name>/` (default `~/agentic_sim
 
 ## Asset sources
 
-Choose where to search with `AGENTIC_SIM_WORLD_GEN_SOURCES` (default `simready-central,isaac,polyhaven`).
+Choose where to search with `AGENTIC_SIM_WORLD_GEN_SOURCES` (default `simready-central,isaac,polyhaven,archvis`).
 
 | Name | What it is | How it is searched |
 |---|---|---|
 | `simready-central` | [SimReady Central](https://huggingface.co/spaces/nvidia/simready-central) (Hugging Face) | Searched offline in the bundled index `src/agentic_sim_world_gen/data/simready_central.jsonl.gz`. The USD stays on Hugging Face and is fetched only when a scene is composed (see the note below) |
 | `isaac` | Isaac Sim bundled assets | Searched offline in the bundled index `src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz` (rebuild: `python scripts/build_isaac_index.py --bbox-props`) |
 | `polyhaven` | Poly Haven CC0 3D models | Searched offline in the bundled index. The 1k USD is fetched and copied into the scene folder only when a scene is composed |
+| `archvis` | NVIDIA Omniverse ArchVis assets (home furniture, tableware and decor, office seating and tables, warehouse racks) | Searched offline in the bundled index; the USD is referenced on NVIDIA's public S3. The files have no physics, so they get a box collider (see the note below) |
 | `local:<dir>` | Your own USD folder | An index built by `agentic-sim-world-gen index` (below) |
 
 - The `simready-central` index was built from the submissions of NVIDIA's official SimReady repository (Apache-2.0, pinned to a commit). Rebuild it with `python scripts/build_simready_index.py`. Origin and license: `NOTICE`.
+- `archvis`: NVIDIA's download page says the assets are free to use within your own projects and says nothing about passing the files on. Check before you distribute a scene with the assets in it. Rebuild the index with `python scripts/build_archvis_index.py` (it downloads about 8 GB of USD).
 - If you keep the Isaac assets locally or on Nucleus, set `ISAAC_ASSETS_ROOT` to their root (the parent of `Isaac/`). Unset, the public URL is used.
 - Floor and wall materials come from an index of the Isaac Sim MDL and CC0 PBR (ambientCG, Poly Haven). `AGENTIC_SIM_WORLD_GEN_MDL=0` skips the MDL search and `AGENTIC_SIM_WORLD_GEN_PBR=0` skips the PBR search.
 - The bundled indexes (`src/agentic_sim_world_gen/data/*.gz`) are lists of asset names, sizes and URLs and do not contain the assets themselves (origin: [NOTICE](NOTICE)).

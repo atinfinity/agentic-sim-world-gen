@@ -59,7 +59,8 @@ source .venv/bin/activate
 | `OMNI_KIT_ACCEPT_EULA` | なし | `YES`でNVIDIA Omniverse EULAに同意（非対話でIsaac Simを動かすのに必要） |
 | `AGENTIC_SIM_WORLD_GEN_OUT` | `~/agentic_sim_world_gen_scenes` | MCP（Claude Code）で作ったシーンの保存先 |
 | `AGENTIC_SIM_WORLD_GEN_EXAMPLES` | リポジトリの`examples/` | 作例ギャラリー（`show_gallery`）に並べるSceneSpecのフォルダ |
-| `AGENTIC_SIM_WORLD_GEN_SOURCES` | `simready-central,isaac,polyhaven` | アセットの検索元。`+local:/data/usd`で既定に手持ちのフォルダを足す（`+`なしで並べると既定を置き換える。`default`は既定の3つ）。`polyhaven`（Poly HavenのCC0モデル）は使うときだけ取得する |
+| `AGENTIC_SIM_WORLD_GEN_SOURCES` | `simready-central,isaac,polyhaven,archvis` | アセットの検索元。`+local:/data/usd`で既定に手持ちのフォルダを足す（`+`なしで並べると既定を置き換える。`default`は既定の4つ）。`polyhaven`（Poly HavenのCC0モデル）は使うときだけ取得する。`archvis`（NVIDIAのArchVisアセット）は公開S3のURLを参照する |
+| `AGENTIC_SIM_WORLD_GEN_ARCHVIS_INDEX` | 同梱の索引 | ArchVisアセットの索引（`scripts/build_archvis_index.py`で作り直し）の差し替え |
 | `AGENTIC_SIM_WORLD_GEN_POLYHAVEN_INDEX` | 同梱の索引 | Poly Havenのモデル索引（`scripts/build_polyhaven_models_index.py`で作り直し）の差し替え |
 | `AGENTIC_SIM_WORLD_GEN_MDL` | `1` | `0`で床・壁・天井の材質にIsaac Sim同梱のMDLを使わない（CC0のPBRか色だけ）。同梱アセットを写さない絵を作る時に`AGENTIC_SIM_WORLD_GEN_SOURCES`から`isaac`を外すのと一緒に使う |
 | `ISAAC_ASSETS_ROOT` | 公開S3 | Isaac Sim同梱アセットをローカル / Nucleusに置いているならそのルート（`Isaac/`の親） |
@@ -313,7 +314,8 @@ Claude（MCP）や`agentic-sim-world-gen check`に返すのは要約で、物体
 
 USDの各アセットのcustomData `agentic_sim_world_gen:license`とLICENSES.mdに、出典・作者・ライセンスが記録される。
 SimReady Central / SimReady（Isaac Sim同梱）は主にCC BY 4.0（帰属表示が必要）。Isaac Sim同梱のProps・Environments・空は
-`NVIDIA-Isaac-Sim`（Isaac Simのライセンスに従う。再配布に注意）。
+`NVIDIA-Isaac-Sim`（Isaac Simのライセンスに従う。再配布に注意）。ArchVisは`NVIDIA-Omniverse-ArchVis`で、
+自分のプロジェクトでは自由に使えるが、再配布についてはNVIDIAのページに書かれていないので、配る前に確認する。
 
 アセットのフォルダの`asset.json`に`image_credits`（テクスチャに使った写真や書体）があれば、LICENSES.mdの
 「Material used in the assets」に1件ずつ、使っている物の名前と並べて出る（例: Noto Sans JP、SIL Open Font License 1.1）。
@@ -323,6 +325,7 @@ USDのcustomData `agentic_sim_world_gen:origin`）。記録する内容は出ど
 
 - SimReady Central：Hugging Faceのコミット（URLに入っている）とデータセット内のパス
 - Isaac Sim同梱：リリース（例6.1）とパス。リリース内で差し替わる可能性があるので「リリース単位」と表示
+- ArchVis：URLとパス。版の情報は無く、NVIDIAが差し替える可能性がある
 - 手持ちのフォルダ（`local:`）：アセット自身の版（`asset.json`の`version`、無ければUSDの`assetInfo.version`。
   例v1.3.0）、gitのリモート、そのアセットのフォルダを最後に変えたコミット、ファイルのSHA-256。
   フォルダに未コミットの変更があると「未コミットの変更」と警告する（同じものを取り直せない）。gitの外なら版とSHA-256だけ
