@@ -17,7 +17,7 @@ ROS 2 側の MCP サーバーが、そのパッケージの起動、トピック
 ```mermaid
 flowchart LR
   S["<b>シーン</b><br/>scene.usda"]
-  subgraph F["ファイルを書く(Isaac Sim も ROS 2 も要らない)"]
+  subgraph F["ファイルを書く"]
     direction TB
     N["<b>nav-map</b><br/>地図と場所"] --> A["<b>add-robot</b><br/>ロボットを置く"] --> P["<b>ros2-pkg</b><br/>パッケージ"]
   end
@@ -36,6 +36,8 @@ flowchart LR
   class N,A,P,M repo
   class I isaac
 ```
+
+ファイルを書くところまでは、Isaac Sim も ROS 2 も要らない。
 
 ## 最短の手順
 

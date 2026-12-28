@@ -18,7 +18,7 @@ What you need:
 ```mermaid
 flowchart LR
   S["<b>Scene</b><br/>scene.usda"]
-  subgraph F["Write files (neither Isaac Sim nor ROS 2 needed)"]
+  subgraph F["Write files"]
     direction TB
     N["<b>nav-map</b><br/>map, named places"] --> A["<b>add-robot</b><br/>places the robot"] --> P["<b>ros2-pkg</b><br/>ROS 2 package"]
   end
@@ -37,6 +37,8 @@ flowchart LR
   class N,A,P,M repo
   class I isaac
 ```
+
+Writing the files needs neither Isaac Sim nor ROS 2.
 
 ## Quick start
 
