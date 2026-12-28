@@ -179,3 +179,65 @@ future = client.send_goal_async(goal, lambda m: print(m.feedback.stage))
 - Canceling stops the running stage.
 - Remembered preferences (`agentic-sim-world-gen prefs`) are not used, so that the same goal does not give different worlds
   to different people.
+
+## Control it with the standard simulation_interfaces
+
+A client that knows nothing but `simulation_interfaces`, the standard ROS 2 services for controlling a simulator, can open a
+generated scene, add an object and start over. Off by default.
+
+```bash
+ros2 launch <package> bringup.launch.py simulation_interfaces:=true isaac_python:=<venv>/bin/python
+# without the launch file: ros_run.py <scene>/ros/robot.usda --simulation-interfaces
+
+sudo apt install ros-jazzy-simulation-interfaces    # for the client; rosdep installs it too
+ros2 run agentic_sim_world_gen_ros sim_interfaces_check --world <scene name> \
+    --uri /Isaac/Environments/Simple_Warehouse/Props/SM_CardBoxA_01.usd --at 4.0 1.4 0
+```
+
+![Images of the robot's camera: before an object is added (left) and with a cardboard box (right)](../images/ros2_spawn_box.png)
+
+Images of the robot's camera: before an object is added (left), and after `spawn_entity` added a cardboard box (right).
+
+`sim_interfaces_check` loads the world, plays it, adds the object, asks where it is, resets, and checks that the object is
+gone, with `simulation_interfaces` only (exit code 0: all done, 1: not, 2: a service is missing).
+
+`ros_run.py` enables the extension `isaacsim.ros2.sim_control` that comes with Isaac Sim 6.1.0 and replaces only what does not
+fit these scenes.
+
+| Service | Supported | What it does here |
+|---|---|---|
+| `get_simulator_features` | yes | the numbers of the supported features; objects are `usd` only |
+| `get_available_worlds` | yes | the scenes with `ros/robot.usda` and `ros/robot.json` in the folder of the open scene. `additional_sources` are not searched. Scenes have no tags, so a filter by tags gives none |
+| `get_current_world` | yes | the open scene |
+| `load_world` | yes | opens a scene of `get_available_worlds`. It is stopped (0) then: start it with `set_simulation_state` 1. No `resource_string` |
+| `unload_world` | no | without a scene `ros_run.py` has nothing to do |
+| `reset_simulation` | partly | scope 0 (default) and 255 (all) open the scene again: the robot is at its start, added objects are gone, `/clock` starts at 0. Scope 4 removes the added objects only. 1 (time only) and 2 (state only) are not supported |
+| `get_simulation_state` | yes | 5 while a scene loads |
+| `set_simulation_state` | yes | 1 plays, 2 pauses, 0 stops (opens the scene again and waits), 3 ends `ros_run.py` |
+| `step_simulation`, action `simulate_steps` | yes | while paused, one rendered frame (1/30 s by default) per step; refused while stopped (0) |
+| `get_spawnables` | yes | the USD files in the scene's `assets/`. `/Isaac/....usd` of Isaac Sim works too but is not listed |
+| `spawn_entity`, `spawn_entities` | yes | adds a USD that meets the rules below at a pose in `map` (= `world`). Names: letters, digits and `_` |
+| `delete_entity` | partly | only what was added, not the scene's things or the robot |
+| `get_entities`, `get_entity_info`, `get_entity_bounds` | yes | a name is the path of a USD prim: `/<name>` for an added object, `/World/Robot` for the robot, and `prim` of `others` in `robot.json` for more robots |
+| `get_entity_state`, `get_entities_states` | yes | pose and speed; for `/World/Robot`, those of the robot's body |
+| `set_entity_state` | partly | moves an object, but not the robot or `/World`, which contains it (`reset_simulation` or `/reset_pose` takes the robot back to its start) |
+| `set_entity_info`, `get_named_poses`, `get_named_pose_bounds` | no | |
+
+The services with "no" are there too and answer `RESULT_FEATURE_UNSUPPORTED`.
+
+- **`/generate_world`**: [`/generate_world`](#make-a-world-from-a-test) **makes** a scene from a spec; `load_world` **opens** one
+  that is there. A scene made under `output_root` shows up in `get_available_worlds` of a `ros_run.py` that has a scene of the
+  same folder open.
+- **Nav2 keeps its map**: `load_world` changes the simulator only. To use Nav2 in another scene, start that scene's launch file.
+- **A reset or a load takes `/clock` back to 0**: what a running Nav2 does then has not been tried. To take only the robot back
+  while Nav2 runs, use `/reset_pose`.
+- **Names and paths**: `load_world` takes the name, the folder or the `robot.usda` path (also `file://`) of a scene in the list.
+  Objects are Isaac Sim's assets (`/Isaac/...`) and USD files in the scene's `assets/`. Other URLs, absolute paths, `..` and
+  links that lead out are refused.
+- A USD that is not in metres with Z up, or that has an OmniGraph or a PhysicsScene of its own, is refused: it would disturb
+  the scene.
+- `/scan` sees an added object only if its USD has collision shapes.
+- [Automatic doors](use-ros2-facility.md#automatic-doors) are shut after a reset, a stop or a load and work by themselves again,
+  also if `/doors/<id>/open` held them.
+- The next scene gets the same robot, door and people settings of `ros_run.py`. With `--people`, a scene without a navmesh is
+  not opened. This has not been run in Isaac Sim with more than one robot.

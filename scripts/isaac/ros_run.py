@@ -41,6 +41,11 @@ To see what navigation bears, the sensors can be made worse (made-up errors, not
 With more robots (add-robot --also; robot.json "others") each further one has the same topics under its name, /tf
 and /tf_static too, with the same frame names: /robot2/scan, /robot2/odom, /robot2/tf, /robot2/cmd_vel, /robot2/reset_pose
 ... /clock is one for all; the camera's topics are the first robot's only. The robots see each other in /scan.
+With --simulation-interfaces the standard simulation_interfaces services of Isaac Sim's own extension
+isaacsim.ros2.sim_control are there too (/load_world, /spawn_entity, /reset_simulation, /set_simulation_state, ...), except
+that sim_control() replaces what does not fit an agentic-sim-world-gen scene: a world is one of the scenes in the folder the open scene is
+in, and is set up like the first one; a reset and a stop open the scene again, so the topics start anew with it; what can be
+added is limited to Isaac Sim's assets and the scene's own.
 Names, frames and rates come from robot.json next to the usd (the prims of base_link and base_scan are found by
 name below --prim, through robot.json "frame_prims" when the asset names them otherwise). The main loop renders at
 --render-hz and never runs faster than real time.
@@ -65,10 +70,12 @@ Verified on Isaac Sim 6.1.0 (pip, RTX 2080 Ti).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
 import random
+import re
 import signal
 import sys
 import threading
@@ -112,6 +119,29 @@ def frame_prim_name(robot: dict, key: str) -> str:
     without an entry it is the frame's name, the first prim of that name below the robot."""
     frame = robot["frames"][key]
     return (robot.get("frame_prims") or {}).get(frame, frame)
+
+
+def frame_prim(stage, prim, name: str):
+    """The prim that frame_prim_name() names, below the robot's prim, or None."""
+    if "/" in name:  # a path relative to the robot prim
+        return stage.GetPrimAtPath(f"{prim.GetPath()}/{name}") or None
+    from pxr import Usd
+
+    return next((p for p in Usd.PrimRange(prim) if p.GetName() == name), None)
+
+
+def missing_prim(stage, robot: dict, paths: list[str]) -> str | None:
+    """What robot.json names and the stage does not have; `paths`: the robots' prims."""
+    cam = robot.get("camera")
+    if cam and not stage.GetPrimAtPath(cam["prim"]):
+        return f"camera prim {cam['prim']} not found: run add-robot --camera again"
+    for path in paths:
+        if not (prim := stage.GetPrimAtPath(path)):
+            return f"prim {path} not found"
+        for name in (frame_prim_name(robot, "base_link"), frame_prim_name(robot, "base_scan")):
+            if frame_prim(stage, prim, name) is None:
+                return f"prim {name} not found below {path}"
+    return None
 
 
 def wheel_targets(v: float, w: float, radius: float, sep: float) -> tuple[float, float]:
@@ -492,14 +522,20 @@ class HangWatch:
 
     def __init__(self, seconds: float, leave) -> None:
         self.seconds, self.leave, self.on, self.lock = seconds, leave, seconds > 0, threading.Lock()
+        self.thread = None
 
     def start(self) -> None:
         self.beat()
-        if self.on:
-            threading.Thread(target=self._run, daemon=True).start()
+        if self.on and self.thread is None:
+            self.thread = threading.Thread(target=self._run, daemon=True)
+            self.thread.start()
 
     def beat(self) -> None:
         self.last = time.monotonic()
+
+    def hold(self) -> None:
+        """No limit until the next beat(), as before start(): another scene is loaded."""
+        self.last = math.inf
 
     def stop(self) -> None:
         with self.lock:
@@ -669,6 +705,358 @@ def walk(points, seed: int, k: int):
         yield at
 
 
+# simulation_interfaces. What a client sends is not trusted: a world is looked up in sim_worlds(), never opened as a
+# path, and what it adds has to pass asset_uri().
+SCENE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")  # as /generate_world has it (agentic_sim_world_gen_ros/generate.py)
+ENTITY_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+ASSET_PATH = re.compile(r"[A-Za-z0-9_./ -]+\.(usd|usda|usdc|usdz)")
+
+
+def sim_worlds(usd: str | Path) -> dict[str, Path]:
+    """Name -> robot.usda of the scenes in the folder that has the scene of `usd` (<folder>/<scene>/ros/robot.usda)."""
+    usd = Path(usd)
+    if usd.parent.name != "ros":
+        return {}
+    dirs = sorted(d for d in usd.parent.parent.parent.iterdir() if SCENE_NAME.fullmatch(d.name) and not d.is_symlink())
+    return {d.name: d / "ros" / "robot.usda" for d in dirs
+            if all((d / "ros" / f).is_file() for f in ("robot.usda", "robot.json"))}
+
+
+def find_world(uri: str, worlds: dict[str, Path]) -> Path | None:
+    """The world whose name, folder, robot.usda or file:// URI the client gave, letter by letter."""
+    return next((usd for name, usd in worlds.items() if uri in (name, str(usd.parent.parent), str(usd), usd.as_uri())), None)
+
+
+def scene_assets(usd: str | Path) -> list[str]:
+    """The USD files in the scene's own assets/, as asset_uri() takes them."""
+    scene = Path(usd).parent.parent
+    return sorted(p.relative_to(scene).as_posix() for p in (scene / "assets").rglob("*.usd*") if p.is_file())
+
+
+def asset_uri(uri: str, usd: str | Path, isaac_root: str) -> str | None:
+    """What a client may add to the scene of `usd`: an Isaac asset ("/Isaac/...", or its URL below isaac_root), or a file in
+    the scene's own assets/ ("assets/..."). -> its full path or URL; None: not allowed, or not there."""
+    isaac_root = isaac_root.rstrip("/")
+    path = uri.removeprefix(isaac_root)
+    if not ASSET_PATH.fullmatch(path) or ".." in path.split("/"):
+        return None
+    if path.startswith("/Isaac/"):
+        return isaac_root + path
+    own = (Path(usd).parent.parent / "assets").resolve()
+    file = (own.parent / path).resolve()
+    return str(file) if not path.startswith("/") and file.is_relative_to(own) and file.is_file() else None
+
+
+def bad_pose(p) -> str | None:
+    """Why the geometry_msgs/Pose cannot be used."""
+    q = (p.orientation.w, p.orientation.x, p.orientation.y, p.orientation.z)
+    if not all(math.isfinite(v) for v in (p.position.x, p.position.y, p.position.z, *q)):
+        return "the pose has a number that is not finite"
+    return None if abs(math.hypot(*q) - 1) < 0.01 else "the orientation is not a unit quaternion"
+
+
+def ready_bodies(prim) -> None:
+    """Put PhysxRigidBodyAPI on the rigid bodies from prim down. Isaac Sim's RigidPrim, which the services use, adds it where
+    it is missing, and that makes PhysX build the body anew and drops the view of the robot's joints."""
+    from pxr import PhysxSchema, Usd, UsdPhysics
+
+    for p in Usd.PrimRange(prim):
+        if p.HasAPI(UsdPhysics.RigidBodyAPI) and not p.HasAPI(PhysxSchema.PhysxRigidBodyAPI):
+            PhysxSchema.PhysxRigidBodyAPI.Apply(p)
+
+
+def sim_control(args, stop: list, run: dict):
+    """The services of isaacsim.ros2.sim_control, with those replaced that do not fit an agentic-sim-world-gen scene. rclpy has to be
+    initialized. A handler runs in app.update(). To open a scene it puts run["ask"] there and waits: play_world() does it."""
+    import omni.physics.tensors
+    from isaacsim.core.simulation_manager import SimulationManager
+    from isaacsim.core.utils.extensions import enable_extension
+
+    enable_extension("isaacsim.ros2.sim_control")  # registers its own services
+    from isaacsim.ros2.sim_control.impl import simulation_control as sc
+    from isaacsim.storage.native import get_assets_root_path
+    from pxr import Sdf, Usd, UsdGeom
+    from rclpy.executors import MultiThreadedExecutor
+    from simulation_interfaces import msg
+    from simulation_interfaces.msg import Result, SimulationState, SimulatorFeatures, SpawnResult
+
+    manager = sc.ROS2ServiceManager()
+    # Its executor spins in a thread, which ends when a service it waits for is destroyed: then no service answers any more.
+    # So stop it first, and start another one when the services below are there. shutdown() alone can hang: it destroys what
+    # wakes the thread without waiting for the thread to end. So it comes last.
+    manager.executor._is_shutdown = True
+    manager.executor.wake()
+    manager.executor_thread.join(10)
+    if manager.executor_thread.is_alive():
+        raise RuntimeError("the thread of isaacsim.ros2.sim_control did not end")
+    manager.executor.shutdown()
+    for name in list(manager.services):
+        manager.unregister_service(name)
+    for name in list(manager.action_servers):
+        manager.unregister_action_server(name)
+
+    def current():
+        return sc.stage_utils.get_current_stage()
+
+    def spawned() -> list[str]:
+        return [str(p.GetPath()) for p in current().GetPseudoRoot().GetChildren() if p.HasAttribute("simulationInterfacesSpawned")]
+
+    def world(usd: Path):
+        return msg.WorldResource(name=usd.parent.parent.name, world_resource=msg.Resource(uri=str(usd)))
+
+    @contextlib.contextmanager
+    def own_view():
+        """The extension reads and moves bodies through the tensor view that has the robot's joints too. PhysX drops a whole
+        view when a body in it is deleted, so give it one of its own, for one call."""
+        shared = SimulationManager._physics_sim_view__warp
+        if shared is None:  # stopped
+            yield
+            return
+        view = omni.physics.tensors.create_simulation_view("warp", stage_id=sc.stage_utils.get_stage_id(current()))
+        view.set_subspace_roots("/")
+        SimulationManager._physics_sim_view__warp = view
+        try:
+            yield
+        finally:
+            SimulationManager._physics_sim_view__warp = shared
+            view.invalidate()
+
+    async def state_of(path: str, own=sc.get_entity_state):  # the prim of a robot stays where it was placed: its body moves
+        return await own(run["robots"].get(path, path))
+
+    sc.get_entity_state = state_of
+
+    def entities(_fabric, pattern: str | None = None):
+        """The prims of the USD stage. The extension walks the Fabric stage instead: with a camera in the scene the renderer
+        then lost the GPU (Isaac Sim 6.1.0)."""
+        try:
+            wanted = re.compile(pattern or "")
+        except re.error as e:
+            return [], f"Invalid regex pattern: {e}"
+        return [p for p in (str(p.GetPath()) for p in current().Traverse())
+                if wanted.search(p) and not re.match("/(Render(/|$)|OmniverseKit_)", p)], ""
+
+    sc.get_filtered_entities = entities
+
+    def asset_problem(stage) -> str | None:
+        if not stage.GetDefaultPrim():
+            return "it has no default prim"
+        if (m := UsdGeom.GetStageMetersPerUnit(stage)) != 1 or UsdGeom.GetStageUpAxis(stage) != "Z":
+            return f"it is not in metres with Z up (unit {m:g} m, {UsdGeom.GetStageUpAxis(stage)} up)"
+        bad = {p.GetTypeName() for p in stage.Traverse()} & {"OmniGraph", "PhysicsScene"}
+        return f"it has a {' and a '.join(sorted(bad))} of its own, which would disturb the scene" if bad else None
+
+    class Control(sc.SimulationControl):
+        stepping = False
+        spawning = 0  # calls that are adding an object
+
+        def _initialize_ros2_services(self) -> None:
+            super()._initialize_ros2_services()
+            more = [("GetNamedPoses", "get_named_poses"), ("GetNamedPoseBounds", "get_named_pose_bounds"),
+                    ("SetEntityInfo", "set_entity_info")]  # not in the extension
+            self._import_interfaces([("simulation_interfaces.srv", *m) for m in more], "service")
+            for name, _ in more:
+                self._register_service_if_available(name, self._unsupported)
+
+        def _register_service_if_available(self, name: str, handler) -> None:
+            async def guarded(request, response):
+                if run["ask"] and name != "GetSimulatorFeatures":
+                    if name == "GetSimulationState":
+                        response.state.state = SimulationState.STATE_LOADING_WORLD
+                        response.result.result = Result.RESULT_OK
+                    else:
+                        response.result = Result(result=Result.RESULT_INCORRECT_STATE, error_message="a world is loading")
+                    return response
+                return await handler(request, response)
+
+            super()._register_service_if_available(name, guarded)
+
+        async def _unsupported(self, _request, response):
+            response.result = Result(result=Result.RESULT_FEATURE_UNSUPPORTED, error_message="not supported by ros_run.py")
+            return response
+
+        _handle_unload_world = _unsupported  # ros_run.py has nothing to do without a scene
+
+        async def _open(self, usd: str, play: bool):
+            """Close the scene and open usd as ros_run.py does at its start."""
+            if self.stepping:
+                return Result(result=Result.RESULT_INCORRECT_STATE, error_message="the simulation is being stepped")
+            if self.spawning:  # it would land in the new scene, or be gone when its client hears that it is there
+                return Result(result=Result.RESULT_INCORRECT_STATE, error_message="an object is being added")
+            run["ask"] = {"usd": usd, "play": play, "done": sc.asyncio.get_running_loop().create_future()}
+            await run["ask"]["done"]
+            return Result(result=Result.RESULT_OK)
+
+        async def _handle_load_world(self, request, response):
+            if not request.uri:
+                code = response.UNSUPPORTED_FORMAT if request.resource_string else response.NO_RESOURCE
+                response.result = Result(result=code, error_message="give the uri of a world; see get_available_worlds")
+                return response
+            usd = find_world(request.uri, sim_worlds(args.usd))
+            if usd is None:
+                response.result = Result(result=Result.RESULT_NOT_FOUND, error_message="not one of get_available_worlds")
+                return response
+            try:
+                robot, stage = load_robot(usd), Usd.Stage.Open(str(usd))
+                why = missing_prim(stage, robot, [args.prim.rstrip("/"), *(o["prim"] for o in robot.get("others", []))])
+                if args.people and not stage.GetPrimAtPath("/World/NavMeshVolume"):
+                    why = 'ros_run.py runs with --people, and it has no navmesh ("actors": true in its spec)'
+            except Exception as e:
+                why = str(e)
+            if why:  # the open scene stays
+                response.result = Result(result=response.RESOURCE_PARSE_ERROR, error_message=why)
+                return response
+            response.result = await self._open(str(usd), False)
+            if response.result.result == Result.RESULT_OK:
+                response.world = world(usd)
+            return response
+
+        async def _handle_get_current_world(self, _request, response):
+            response.world, response.result = world(Path(args.usd)), Result(result=Result.RESULT_OK)
+            return response
+
+        async def _handle_get_available_worlds(self, request, response):
+            tags = request.filter.tags  # the scenes have none
+            response.worlds = [] if tags else [world(usd) for usd in sim_worlds(args.usd).values()]
+            why = "additional_sources are not searched" if request.additional_sources else ""
+            response.result = Result(result=Result.RESULT_OK, error_message=why)
+            return response
+
+        async def _handle_reset_simulation(self, request, response):
+            if request.scope in (request.SCOPE_DEFAULT, request.SCOPE_ALL):
+                response.result = await self._open(args.usd, True)
+            elif request.scope == request.SCOPE_SPAWNED:
+                for path in spawned():
+                    sc.stage_utils.delete_prim(path)
+                response.result = Result(result=Result.RESULT_OK)
+            else:
+                response.result = Result(result=Result.RESULT_FEATURE_UNSUPPORTED,
+                                         error_message="only SCOPE_DEFAULT, SCOPE_ALL and SCOPE_SPAWNED")
+            return response
+
+        async def _handle_set_simulation_state(self, request, response):
+            want, was = request.state.state, "stopped" if self.timeline.is_stopped() else "playing" if self.timeline.is_playing() else "paused"
+            if (want, was) in ((0, "stopped"), (1, "playing"), (2, "paused")):
+                response.result = Result(result=response.ALREADY_IN_TARGET_STATE, error_message=f"already {was}")
+            elif want == SimulationState.STATE_STOPPED:
+                response.result = await self._open(args.usd, False)
+            elif want == SimulationState.STATE_PAUSED and was == "stopped":
+                response.result = Result(result=response.INCORRECT_TRANSITION, error_message="play it first")
+            elif want == SimulationState.STATE_QUITTING:
+                sc.asyncio.get_running_loop().call_later(0.5, stop.append, "quit")  # after the answer
+                response.result = Result(result=Result.RESULT_OK)
+            else:
+                return await super()._handle_set_simulation_state(request, response)
+            return response
+
+        async def _handle_step_simulation(self, request, response):
+            if self.timeline.is_stopped() or self.stepping:
+                response.result = Result(result=Result.RESULT_OPERATION_FAILED, error_message="pause the simulation first")
+                return response
+            self.stepping = True
+            try:
+                return await super()._handle_step_simulation(request, response)
+            finally:
+                self.stepping = False
+
+        async def _handle_simulate_steps_action(self, goal_handle):
+            if self.timeline.is_stopped() or self.stepping or run["ask"]:
+                goal_handle.abort()
+                return self.SimulateSteps.Result(
+                    result=Result(result=Result.RESULT_OPERATION_FAILED, error_message="pause the simulation first"))
+            self.stepping = True
+            try:
+                return await super()._handle_simulate_steps_action(goal_handle)
+            finally:
+                self.stepping = False
+
+        async def _handle_get_entity_state(self, request, response):
+            with own_view():
+                return await super()._handle_get_entity_state(request, response)
+
+        async def _handle_get_entities_states(self, request, response):
+            with own_view():
+                return await super()._handle_get_entities_states(request, response)
+
+        async def _handle_set_entity_state(self, request, response):
+            why = bad_pose(request.state.pose)
+            it = request.entity.rstrip("/") + "/"
+            # what is below the robot's prim or above it: the links would keep their distance to the prim
+            if any(it.startswith(p + "/") or (p + "/").startswith(it) for p in run["robots"]):
+                why = "the robot goes back to its start by reset_simulation or /reset_pose, and nowhere else"
+            if why:
+                response.result = Result(result=Result.RESULT_OPERATION_FAILED, error_message=why)
+                return response
+            with own_view():
+                return await super()._handle_set_entity_state(request, response)
+
+        async def _spawn_single_entity_core(self, *a):
+            if run["ask"]:  # between two objects of spawn_entities
+                return Result.RESULT_INCORRECT_STATE, "a world is loading", ""
+            self.spawning += 1
+            try:
+                return await self._spawn(*a)
+            finally:
+                self.spawning -= 1
+
+        async def _spawn(self, name, allow_renaming, uri, resource_string, entity_namespace, initial_pose):
+            if not uri:
+                code = SpawnResult.UNSUPPORTED_FORMAT if resource_string else SpawnResult.NO_RESOURCE
+                return code, "give the uri of a USD file; resource_string is not supported", ""
+            url = asset_uri(uri, args.usd, get_assets_root_path() or "")
+            if url is None:
+                return SpawnResult.NO_RESOURCE, 'not allowed or not there: give "/Isaac/....usd" or one of get_spawnables', ""
+            if not name and allow_renaming:
+                name = re.sub(r"\W", "_", "entity_" + Path(url).stem, flags=re.ASCII)
+            if not ENTITY_NAME.fullmatch(name):
+                return SpawnResult.NAME_INVALID, "letters, digits and _ only, not starting with a digit", ""
+            if initial_pose.header.frame_id not in ("", "world", "map"):
+                return SpawnResult.INVALID_POSE, "the frame has to be world or map (the same here)", ""
+            if why := bad_pose(initial_pose.pose):
+                return SpawnResult.INVALID_POSE, why, ""
+            try:
+                stage = Usd.Stage.Open(url)
+            except Exception as e:  # Tf.ErrorException
+                print(f"ros_run: cannot open {url}: {e}", file=sys.stderr, flush=True)
+                return SpawnResult.NO_RESOURCE, f"cannot open {url}", ""
+            if why := asset_problem(stage):
+                return SpawnResult.UNSUPPORTED_ASSETS, why, ""
+            code, why, path = await super()._spawn_single_entity_core(
+                name, allow_renaming, url, "", entity_namespace, initial_pose)
+            if code == Result.RESULT_OK:
+                ready_bodies(current().GetPrimAtPath(path))
+            return code, why, path
+
+        async def _handle_get_spawnables(self, request, response):
+            response.spawnables = [msg.Spawnable(uri=a, description="in the scene's assets/") for a in scene_assets(args.usd)]
+            why = "any /Isaac/....usd of Isaac Sim's assets works too, but is not listed" + (
+                "; sources are not searched" if request.sources else "")
+            response.result = Result(result=Result.RESULT_OK, error_message=why)
+            return response
+
+        async def _handle_delete_entity(self, request, response):
+            if request.entity not in spawned():
+                there = Sdf.Path.IsValidPathString(request.entity) and current().GetPrimAtPath(request.entity)
+                response.result = Result(result=Result.RESULT_OPERATION_FAILED if there else Result.RESULT_NOT_FOUND,
+                                         error_message="only what spawn_entity added can be deleted")
+                return response
+            return await super()._handle_delete_entity(request, response)
+
+        async def _handle_get_simulator_features(self, request, response):
+            response = await super()._handle_get_simulator_features(request, response)
+            f = SimulatorFeatures
+            response.features.features = [v for v in response.features.features if v not in (f.WORLD_UNLOADING, f.WORLD_TAGS)]
+            response.features.custom_info = "agentic_sim_world_gen's ros_run.py on Isaac Sim's isaacsim.ros2.sim_control"
+            return response
+
+    control = Control()
+    manager.executor = MultiThreadedExecutor()
+    manager.executor.add_node(manager.node)
+    manager.executor_thread = threading.Thread(target=manager._spin, daemon=True)
+    manager.executor_thread.start()
+    return control
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("usd", help="robot.usda")
@@ -690,17 +1078,18 @@ def main() -> None:
     ap.add_argument("--odom-drift", type=float, default=0.0,
                     help="/odom and /tf are wrong by this share (0 to 1) of every distance and turn, and veer as many rad per metre")
     ap.add_argument("--sensor-seed", type=int, default=0, help="which rays --scan-drop takes, which way --odom-drift goes")
+    ap.add_argument("--simulation-interfaces", action="store_true",
+                    help="the standard simulation_interfaces services: load a world, add an object, pause, reset, ...")
     args = ap.parse_args()
     for name, share in (("--scan-drop", args.scan_drop), ("--odom-drift", args.odom_drift)):
         if not 0 <= share < 1:
             ap.error(f"{name} takes a share from 0 to less than 1, not {share:g}")
     args.usd = os.path.abspath(args.usd)  # Kit does not find the sublayer ../scene.usda of a relative path
 
-    stop = False
+    stop: list = []  # the signals that asked for the end
 
     def _on_signal(signum, frame) -> None:
-        nonlocal stop
-        stop = True
+        stop.append(signum)
 
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)
@@ -761,6 +1150,13 @@ def main() -> None:
         app.close()
         sys.exit(0)
 
+    run: dict = {"t0": None, "ask": None, "control": None}
+    while True:  # play_world() returns only when a simulation_interfaces client asks for a world; else finish() ends it all
+        play_world(args, app, stop, result, cleanup, hang, finish, run)
+
+
+def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish, run: dict) -> None:
+    """Open args.usd (or the world a client asks for, run["ask"], in its place), set the ROS 2 side up, run the main loop."""
     from isaacsim.core.utils.extensions import enable_extension
 
     enable_extension("isaacsim.ros2.bridge")
@@ -799,6 +1195,16 @@ def main() -> None:
     import omni.timeline
     import omni.usd
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+
+    timeline = omni.timeline.get_timeline_interface()
+    ask = run["ask"]
+    if ask:
+        while len(cleanup) > 1:  # all but rclpy.shutdown: the callbacks and the node of the scene that is open
+            cleanup.pop(0)()
+        timeline.stop()
+        app.update()
+        args.usd = result["usd"] = ask["usd"]
+        print(f"ros_run: opening {args.usd}", file=sys.stderr, flush=True)
 
     try:
         robot = load_robot(args.usd)
@@ -846,13 +1252,7 @@ def main() -> None:
             p.SetActive(False)
         print("ros_run: deactivated", [str(p.GetPath()) for p in off], flush=True)
 
-        def frame_prim(name: str):
-            if "/" in name:  # a path relative to the robot prim
-                p = stage.GetPrimAtPath(f"{prim.GetPath()}/{name}")
-                return p if p.IsValid() else None
-            return next((p for p in Usd.PrimRange(prim) if p.GetName() == name), None)
-
-        b.base_prim, scan_prim = frame_prim(base_name), frame_prim(scan_name)
+        b.base_prim, scan_prim = frame_prim(stage, prim, base_name), frame_prim(stage, prim, scan_name)
         if b.base_prim is None or scan_prim is None:
             finish(1, f"prim {base_name} or {scan_name} not found below {b.path}")
         rel = xc.GetLocalToWorldTransform(scan_prim) * xc.GetLocalToWorldTransform(b.base_prim).GetInverse()
@@ -864,7 +1264,8 @@ def main() -> None:
 
     for b in bots:
         find(b)
-    result["tracked"] = str(me.tracked.GetPath())
+    run["robots"] = {b.path: str(b.tracked.GetPath()) for b in bots}
+    result["tracked"] = run["robots"][me.path]
     result["base_in_tracked"] = [round(float(v), 5) for v in (*me.base_off, *me.base_q)]
     if cam:
         crel = xc.GetLocalToWorldTransform(cam_prim) * xc.GetLocalToWorldTransform(me.base_prim).GetInverse()
@@ -882,10 +1283,14 @@ def main() -> None:
         ann_depth = rep.AnnotatorRegistry.get_annotator("distance_to_image_plane")
         ann_rgb.attach([rp])
         ann_depth.attach([rp])
+        if args.simulation_interfaces:  # the next scene gets its own
+            cleanup.insert(0, lambda: (ann_rgb.detach(), ann_depth.detach(), rp.destroy()))
         print(f"ros_run: camera {cam['prim']} {cw}x{chh} at {cam['hz']} Hz", flush=True)
 
     for b in bots:
         tune_solver(b.tracked)  # this session only: the usd is not saved
+    if args.simulation_interfaces:
+        ready_bodies(stage.GetPseudoRoot())
     physics_hz = 60.0
     for p in stage.Traverse():
         if p.IsA(UsdPhysics.Scene):
@@ -990,12 +1395,32 @@ def main() -> None:
         result["people"] = len(people)
 
     result["start"] = position()
+    result.pop("others", None)  # of the scene before this one
     if len(bots) > 1:
         result["others"] = [{"name": b.ns[1:], "start": position(b)} for b in bots[1:]]
     optics = optical(stage) if args.optics else {}
     if args.optics:
         print(f"ros_run: --optics: {optics or 'no glass or mirror in the scene'}", file=sys.stderr, flush=True)
-    timeline = omni.timeline.get_timeline_interface()
+
+    def over() -> bool:  # leave the main loop
+        late = run["t0"] is not None and 0 < args.seconds <= time.time() - run["t0"]
+        return bool(stop or run["ask"] or late)
+
+    def answer() -> None:
+        if ask and run["ask"] is ask:
+            ask["done"].set_result(None)
+            run["ask"] = None
+
+    if ask and not ask["play"]:  # load_world, stop: until a client starts it
+        answer()
+        while timeline.is_stopped() and not over():
+            app.update()
+            time.sleep(0.02)
+        if run["ask"]:
+            return
+        if over():
+            result["stopped_by_signal"] = bool(stop)
+            finish(0)
     hang.start()  # the physics steps from here on
     timeline.play()
     app.update()
@@ -1039,10 +1464,11 @@ def main() -> None:
 
     # Signals are handled by _on_signal only; rclpy's own handler would shut the context down asynchronously,
     # under the physics callbacks. The one rclpy.shutdown() is in cleanup.
-    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    if not rclpy.ok():
+        rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+        cleanup.append(rclpy.shutdown)
     node = Node("agentic_sim_world_gen_isaac")
-    cleanup.append(node.destroy_node)
-    cleanup.append(rclpy.shutdown)
+    cleanup.insert(-1, node.destroy_node)
     pub_clock = node.create_publisher(Clock, topics["clock"], 10)
     if cam:
         ctop, cfr = cam["topics"], cam["frames"]
@@ -1339,8 +1765,13 @@ def main() -> None:
 
     times: deque[float] = deque(maxlen=RENDER_LAG + 1)  # sim time after each update
     watch, dead, state = StallWatch(), False, "playing"
-    t0 = time.time()
-    while not stop and (args.seconds <= 0 or time.time() - t0 < args.seconds):
+    if args.simulation_interfaces and run["control"] is None:
+        run["control"] = sim_control(args, stop, run)
+    t0 = pace = time.time()
+    if run["t0"] is None:
+        run["t0"] = t0
+    answer()
+    while not over():
         if not stop:
             rclpy.spin_once(node, timeout_sec=0)
         for d in doors:
@@ -1379,9 +1810,15 @@ def main() -> None:
             if t_img is not None and due(t_img, st["cam_t"], float(cam["hz"])):
                 st["cam_t"] = t_img
                 publish_camera(t_img)
-        ahead = st["t"] - (time.time() - t0)  # never faster than real time
+        if state == "paused":
+            time.sleep(0.02)
+            pace = time.time() - st["t"]  # the pause is not caught up with
+        ahead = st["t"] - (time.time() - pace)  # never faster than real time
         if ahead > 0:
             time.sleep(ahead)
+    if run["ask"] and not stop and not dead:
+        hang.hold()
+        return
     wall = time.time() - t0
     result["seconds"] = round(wall, 2)
 
@@ -1391,7 +1828,7 @@ def main() -> None:
             o["end"] = position(b)
 
     cleanup.insert(0, ends)  # with the time limit of the cleanup
-    result["stopped_by_signal"] = stop
+    result["stopped_by_signal"] = bool(stop)
     result["sim"] = round(st["t"], 2)
     result["rtf"] = round(st["t"] / max(wall, 1e-6), 3)
     result["render_hz"] = args.render_hz

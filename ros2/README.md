@@ -189,6 +189,41 @@ The server runs the agentic-sim-world-gen CLI in child processes (`resolve`, `co
 agentic-sim-world-gen must be installed on that machine; Isaac Sim is not needed. Defaults: `agentic-sim-world-gen` and `AGENTIC_SIM_WORLD_GEN_OUT`
 (`~/agentic_sim_world_gen_scenes`). How to use it: `docs/en/use-ros2-tools.md`.
 
+## `simulation_interfaces`
+
+A client that knows nothing but the standard [`simulation_interfaces`](https://github.com/ros-simulation/simulation_interfaces)
+can open a generated scene, add an object and reset the simulation. Off by default:
+
+```bash
+ros2 launch <package> bringup.launch.py simulation_interfaces:=true isaac_python:=<venv>/bin/python
+ros2 run agentic_sim_world_gen_ros sim_interfaces_check --world <scene> \
+  --uri /Isaac/Environments/Simple_Warehouse/Props/SM_CardBoxA_01.usd --at 4.0 1.4 0
+```
+
+`sim_interfaces_check` does the three steps with these services only (exit code 0: all done, 1: not, 2: no such service).
+`ros_run.py` enables Isaac Sim's own extension (`isaacsim.ros2.sim_control` 1.6.8 in Isaac Sim 6.1.0) and replaces what does
+not fit an agentic-sim-world-gen scene. Isaac Sim and `ros-jazzy-simulation-interfaces` both have version 1.5.1 of the interfaces.
+
+| Service | Supported | Here |
+|---|---|---|
+| `get_simulator_features` | yes | |
+| `get_available_worlds`, `get_current_world` | yes (ours) | the scenes with `ros/robot.usda` in the folder of the open one |
+| `load_world` | yes (ours) | opens one of them; it is stopped then, start it with `set_simulation_state` 1 |
+| `reset_simulation` | partly (ours) | scope 0 and 255 open the scene again (robot at its start, added objects gone, `/clock` from 0); 4 removes the added objects; 1 and 2 are not supported |
+| `get_simulation_state`, `set_simulation_state` | yes (stop and quit: ours) | 0 stop, 1 play, 2 pause, 3 ends `ros_run.py` |
+| `step_simulation`, action `simulate_steps` | yes | while paused; one step is one rendered frame (1/30 s) |
+| `get_spawnables` | yes (ours) | the USD files in the scene's `assets/`; any `/Isaac/....usd` works too |
+| `spawn_entity`, `spawn_entities` | yes (checks added) | `/Isaac/....usd` or `assets/....usd`, in metres with Z up; frame `map` or `world` |
+| `delete_entity` | partly (ours) | only what was added |
+| `get_entities`, `get_entity_info`, `get_entity_bounds` | yes (the list: ours) | an entity is a prim path; the robot is `/World/Robot` |
+| `get_entity_state`, `get_entities_states` | yes (partly ours) | the pose and speed; for `/World/Robot`, of its body |
+| `set_entity_state` | partly (ours) | not the robot or `/World` above it: use `reset_simulation` or `/reset_pose` |
+| `unload_world`, `set_entity_info`, `get_named_poses`, `get_named_pose_bounds` | no | they answer `RESULT_FEATURE_UNSUPPORTED` |
+
+Each entry was checked by calling it in Isaac Sim, with one robot. After a reset, a stop or a load the automatic doors are shut and
+open by themselves again, also if `/doors/<id>/open` held them. `/generate_world` (above) makes a scene; `load_world` opens one that is
+there, and does not change the map of a running Nav2. The rules for names and paths: `docs/en/use-ros2-tools.md`.
+
 ## Supported format_version
 
 | File | Supported |

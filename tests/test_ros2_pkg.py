@@ -104,7 +104,7 @@ def test_launch_py(scene):
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "DeclareLaunchArgument"}
     assert declared == {"sim", "nav2", "slam", "rviz", "isaac_python", "scene_dir", "seconds",
                         "optics", "glass_seen_deg", "door_range", "hang_seconds", "loopback", "people", "people_seed",
-                        "scan_drop", "odom_drift", "sensor_seed"}
+                        "scan_drop", "odom_drift", "sensor_seed", "simulation_interfaces"}
     assert str(scene) in src
 
 
@@ -165,7 +165,7 @@ def test_launch_shuts_down_without_isaac_python_or_when_isaac_exits(scene, monke
     ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
     ctx = {"sim": "true", "isaac_python": "", "scene_dir": str(scene), "seconds": "30", "optics": "false",
            "glass_seen_deg": "0", "door_range": "3", "hang_seconds": "300", "people": "0", "people_seed": "0",
-           "scan_drop": "0", "odom_drift": "0", "sensor_seed": "0"}
+           "scan_drop": "0", "odom_drift": "0", "sensor_seed": "0", "simulation_interfaces": "false"}
     log, stop = ns["_sim"](ctx)
     assert type(stop).__name__ == "Shutdown" and "isaac_python" in stop.kw["reason"]
     assert type(log).__name__ == "LogInfo" and log.kw["msg"] == stop.kw["reason"]
@@ -178,6 +178,9 @@ def test_launch_shuts_down_without_isaac_python_or_when_isaac_exits(scene, monke
     seen = ns["_sim"]({**ctx, "isaac_python": "/v/bin/python", "door_range": "0"})[0]
     assert seen.kw["cmd"][-2:] == ["--door-range", "0"]
     assert "--people" not in isaac.kw["cmd"]
+    assert "--simulation-interfaces" not in isaac.kw["cmd"]
+    seen = ns["_sim"]({**ctx, "isaac_python": "/v/bin/python", "simulation_interfaces": "true"})[0]
+    assert seen.kw["cmd"][-1] == "--simulation-interfaces"
     seen = ns["_sim"]({**ctx, "isaac_python": "/v/bin/python", "people": "3", "people_seed": "7"})[0]
     assert seen.kw["cmd"][-4:] == ["--people", "3", "--people-seed", "7"]
     assert "--scan-drop" not in isaac.kw["cmd"] and "--sensor-seed" not in isaac.kw["cmd"]
