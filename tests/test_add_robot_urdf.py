@@ -3,10 +3,12 @@
 import hashlib
 import json
 import math
+import os
 import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -455,6 +457,92 @@ def test_a_kill_of_the_command_stops_isaac(tmp_path):
         assert p.wait(10) == 128 + sig
         time.sleep(3)
         assert not late.exists()
+
+
+def _gone(pgid):
+    end = time.monotonic() + 5  # killed, and gone as soon as init has reaped its child
+    while time.monotonic() < end:
+        try:
+            os.killpg(pgid, 0)
+        except (ProcessLookupError, PermissionError):
+            return True
+        time.sleep(0.05)
+    os.killpg(pgid, signal.SIGKILL)
+    return False
+
+
+@pytest.fixture
+def slow_isaac(tmp_path, monkeypatch):
+    """An Isaac Sim that only sleeps."""
+    sh = tmp_path / "python.sh"
+    sh.write_text("#!/bin/sh\nsleep 30 &\nwait\n")
+    sh.chmod(0o755)
+    monkeypatch.setattr(service.isaac, "isaac_python", lambda: sh)
+    monkeypatch.setattr(service.isaac.isaac_worker, "run", lambda *a: None)
+
+
+def test_a_signal_while_isaac_starts_stops_it_too(slow_isaac, monkeypatch):
+    """It comes when Popen has started the process and has not returned yet: seen on a busy CI machine."""
+    pids = []
+
+    class Slow(subprocess.Popen):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            pids.append(self.pid)
+            signal.raise_signal(signal.SIGTERM)
+
+    def stop(n, _):
+        raise SystemExit(128 + n)
+
+    monkeypatch.setattr(service.isaac.subprocess, "Popen", Slow)
+    old = signal.signal(signal.SIGTERM, stop)
+    try:
+        t = time.monotonic()
+        with pytest.raises(SystemExit) as e:
+            service.isaac._run_isaac(Path("x.py"), [], 60)
+        assert e.value.code == 128 + signal.SIGTERM and time.monotonic() - t < 10
+        assert signal.getsignal(signal.SIGTERM) is stop
+    finally:
+        signal.signal(signal.SIGTERM, old)
+    assert len(pids) == 1 and _gone(pids[0])
+
+
+def test_stop_running_waits_for_a_start_in_another_thread(slow_isaac, monkeypatch):
+    """The MCP server runs a tool in a thread, and its signal handler in the main one."""
+    pids, started = [], threading.Event()
+
+    class Slow(subprocess.Popen):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            pids.append(self.pid)
+            started.set()
+            time.sleep(0.3)
+
+    monkeypatch.setattr(service.isaac.subprocess, "Popen", Slow)
+    t = threading.Thread(target=service.isaac._run_isaac, args=(Path("x.py"), [], 60))
+    t.start()
+    assert started.wait(10)
+    service.isaac.stop_running()
+    assert _gone(pids[0])
+    t.join(10)
+    assert not t.is_alive()
+
+
+def test_held_signals_all_arrive_and_the_handlers_come_back():
+    seen = []
+    nums = (signal.SIGHUP, signal.SIGTERM)
+    old = {n: signal.signal(n, lambda n, _: seen.append(n)) for n in nums}
+    mine = {n: signal.getsignal(n) for n in nums}
+    try:
+        release = service.isaac._hold_signals()
+        for n in nums:
+            signal.raise_signal(n)
+        assert seen == []
+        release()
+        assert seen == list(nums) and {n: signal.getsignal(n) for n in nums} == mine
+    finally:
+        for n, h in old.items():
+            signal.signal(n, h)
 
 
 def test_cli_urdf_and_robot_spec(env, tmp_path, capsys):

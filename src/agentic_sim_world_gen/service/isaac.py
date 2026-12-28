@@ -14,6 +14,8 @@ import re
 import shutil
 import signal
 import subprocess
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -55,16 +57,51 @@ def isaac_python() -> Path | None:
 
 
 _isaac_groups: set[int] = set()  # process groups of the Isaac Sim runs under way
+_isaac_starting = threading.Lock()  # held from before a process starts until its group is in _isaac_groups
 
 
 def stop_running() -> None:
     """Kill the Isaac Sim runs under way (for a signal handler: the process is about to end)."""
     isaac_worker.kill()
-    for pgid in list(_isaac_groups):
-        try:
-            os.killpg(pgid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+    known = _isaac_starting.acquire(timeout=5)  # another thread may be starting one (the MCP server's tools)
+    try:
+        for pgid in list(_isaac_groups):
+            try:
+                os.killpg(pgid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+    finally:
+        if known:
+            _isaac_starting.release()
+
+
+def _hold_signals() -> Callable[[], None]:
+    """Keep signals that have a Python handler waiting until the returned function is called. A handler that raises while
+    Popen returns would lose the process just started: nobody would know which group to kill."""
+    if threading.current_thread() is not threading.main_thread():  # handlers run in the main thread only
+        return lambda: None
+    got: list[int] = []
+    old = {s: h for s in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM) if callable(h := signal.getsignal(s))}
+    holding = True
+
+    def handler(n: int, frame: Any) -> None:
+        if holding:
+            got.append(n)
+        else:  # another signal cut release() short, and this handler is still there
+            old[n](n, frame)
+
+    for s in old:
+        signal.signal(s, handler)
+
+    def release() -> None:
+        nonlocal holding
+        holding = False
+        for s, h in old.items():
+            signal.signal(s, h)
+        for n in dict.fromkeys(got):
+            signal.raise_signal(n)
+
+    return release
 
 
 def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subprocess.CompletedProcess | None, dict[str, Any]]:
@@ -81,10 +118,18 @@ def _run_isaac(script: Path, args: list[str], timeout_s: int) -> tuple[subproces
     cmd = [str(py), str(script), *args]
     # A process group of its own: python.sh starts Python as a child, which a kill of the shell alone would leave
     # running (it holds its GPU memory and goes on writing its files).
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
-                          stdin=subprocess.DEVNULL) as p:  # DEVNULL: never block on the EULA prompt
-        _isaac_groups.add(p.pid)
+    release = _hold_signals()
+    try:
+        with _isaac_starting:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+                                 stdin=subprocess.DEVNULL)  # DEVNULL: never block on the EULA prompt
+            _isaac_groups.add(p.pid)
+    except BaseException:
+        release()
+        raise
+    with p:
         try:
+            release()
             out, errors = p.communicate(timeout=timeout_s)
         except BaseException:  # a timeout, or Ctrl-C, which does not reach the new group by itself
             try:
