@@ -68,7 +68,7 @@ rviz2 での見え方。灰色が地図、赤い点が`/scan`、緑の線が Nav
 | [ビルドと起動](use-ros2-launch.md) | launch の引数、[物理が止まったとき](use-ros2-launch.md#物理が止まったとき)、[シミュレーター無しの Nav2](use-ros2-launch.md#シミュレーター無しで-nav2-を動かす)、[トピック](use-ros2-launch.md#トピック)、[コンテナ](use-ros2-launch.md#コンテナの中で) |
 | [ドア・エレベーター・区域](use-ros2-facility.md) | [自動ドア](use-ros2-facility.md#自動ドア)、[エレベーター](use-ros2-facility.md#エレベーターで別の階へ行く)、[立ち入り禁止と速度制限](use-ros2-facility.md#立ち入り禁止と速度制限) |
 | [地図と書き出し](use-ros2-maps.md) | [Gazebo](use-ros2-maps.md#gazebo-のワールド)、[Open-RMF](use-ros2-maps.md#open-rmf-の地図にする)、[MoveIt 2](use-ros2-maps.md#moveit-2-の-planning-scene-にする)、[SLAM の採点](use-ros2-maps.md#slam-の地図を作って採点する)、[3D の地図](use-ros2-maps.md#3d-の地図を作る) |
-| [走行の試験](use-ros2-experiments.md) | [ガラスと鏡](use-ros2-experiments.md#ガラスと鏡を-lidar-が見誤る場合を試す)、[ラグとケーブル](use-ros2-experiments.md#ラグの縁やケーブルを越えられるか) |
+| [走行の試験](use-ros2-experiments.md) | [ガラスと鏡](use-ros2-experiments.md#ガラスと鏡を-lidar-が見誤る場合を試す)、[ラグとケーブル](use-ros2-experiments.md#ラグの縁やケーブルを越えられるか)、[歩く人](use-ros2-experiments.md#人が歩く中で-nav2-を評価する) |
 | [MCP サーバーとテスト](use-ros2-tools.md) | [ROS 2 側の MCP サーバー](use-ros2-tools.md#ros-2-側の-mcp-サーバー)、[合成データの rosbag2](use-ros2-tools.md#合成データを-rosbag2-にする)、[トピックがおかしいとき](use-ros2-tools.md#トピックがおかしいとき)、[テストからワールドを作る](use-ros2-tools.md#テストからワールドを作る) |
 
 これらのページの画像と動画に写っている物の出どころは [LICENSES.md](images/ros2_LICENSES.md)(英語)。

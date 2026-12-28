@@ -1,6 +1,6 @@
 # Driving experiments
 
-Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, and on rugs and cables.
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, and among walking people.
 
 ## Try a LiDAR that is fooled by glass and mirrors
 
@@ -200,3 +200,53 @@ Results for Nova Carter (5 runs each) with a 12 mm rug (1.2 x 1.8 m, 5.6 kg) and
   (10 of 10 for both with the asset's value).
 - `rug:<mm>` is a hard plate: no pile that gives way, no edge that curls up. Cables or clothes winding around an axle are
   not simulated.
+
+## Nav2 among walking people
+
+`nav2_people_eval` drives to the places of one scene with different numbers of people walking about, and prints one table.
+
+1. Put `"actors": true` in the spec and run `compose` (this adds the navmesh the people walk on), then `nav-map`, `add-robot`,
+   `ros2-pkg` and colcon build as in [Robot and package](use-ros2-robot.md).
+2. In a terminal where the built package is sourced:
+
+    ```bash
+    ros2 run agentic_sim_world_gen_ros nav2_people_eval <scene> --isaac-python <venv>/bin/python --people 0,2,6 --seed 1 --repeat 2
+    ```
+
+For each number it starts Isaac Sim and Nav2, drives to every place from the start pose, and stops them again. The result is
+`<scene>/nav2_eval/people.json`; it is written after each number, so a run that breaks off keeps the rows before it. `--places`
+takes the ids of the places to drive to (default: all but the start), `--repeat` how often.
+
+![Six people walk between four tables while a TurtleBot3 drives past them to a table at the back](../images/ros2_people.gif)
+
+Six people, at 2x speed. Left: Isaac Sim. Right: the map with the robot (blue), the people (orange), `/scan` (red) and Nav2's path
+(green).
+
+Results with Isaac Sim 6.1.0, a TurtleBot3 Burger and `examples/small_restaurant.json`, two drives to each of the four tables:
+
+| people | reached | min gap [m] | freezes | time [s] |
+|---|---|---|---|---|
+| 0 | 8/8 | - | 0 | 162 |
+| 2 | 7/8 | -0.00 | 1 | 195 |
+| 6 | 5/8 | -0.04 | 5 | 227 |
+
+- `min gap` is the smallest gap between the robot and a person, `freezes` how often the robot stood still for 3 s on the way,
+  `time` the time driven in all (simulation time).
+- The four drives that did not arrive were all `stuck`. In three of them the robot stood 0.28 to 0.37 m beside the goal, already
+  turned to its final direction, also while nobody was near. Nav2 counts 0.25 m as arrived, and a robot with two driven wheels cannot move
+  sideways.
+- With eight drives each, small differences in the rate mean nothing. Use more `--repeat`.
+
+What to know when you read the numbers:
+
+- **People and the robot pass through each other.** The robot is not pushed and the people do not step aside. A goal can be
+  `reached` through a person, so look at `min gap` too: 0 or less means they overlapped.
+- `min gap` takes the robot as a circle of `robot_radius` and a person as one of 0.15 m. It also gets small when a person walks up
+  to the robot.
+- `/scan` sees a person as a cylinder of 0.15 m radius, not as two legs.
+- The same `--seed` gives the same starts and destinations, but not the same timing.
+- A person's trace can stay in Nav2's costmap for more than 10 s after they have left.
+- The model of the people comes from NVIDIA's server, so this needs a network connection.
+
+For the people alone, start with `people:=N people_seed:=S`, or `bringup_start(people=N, people_seed=S)` of the
+[MCP server](use-ros2-tools.md#the-ros-2-side-mcp-server). Their positions are on `/people/poses`.

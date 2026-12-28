@@ -19,6 +19,8 @@ from typing import Any, Self
 from . import outputs
 from .outputs import OutputsError
 
+PEOPLE_TOPIC = "/people/poses"  # of ros_run.py --people
+
 _STATUS = {4: "succeeded", 5: "canceled", 6: "aborted"}  # action_msgs/GoalStatus
 
 
@@ -59,6 +61,7 @@ class Nav2Client:
         self._odom: tuple[float, float, float] | None = None
         self._amcl: tuple[float, float] | None = None
         self._clock: float | None = None
+        self._people: list[tuple[float, float]] | None = None
         self._goal_handle: Any = None
         self._ctx: Any = None
         self._node: Any = None
@@ -76,7 +79,7 @@ class Nav2Client:
     def open(self) -> None:
         try:
             import rclpy
-            from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
+            from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped
             from nav2_msgs.action import ComputePathToPose, NavigateToPose
             from nav2_msgs.srv import ClearEntireCostmap
             from nav_msgs.msg import Odometry
@@ -97,6 +100,7 @@ class Nav2Client:
         self._node.create_subscription(Odometry, self._odom_topic, self._on_odom, qos_profile_sensor_data)
         self._node.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_amcl, amcl_qos)
         self._node.create_subscription(Clock, self._clock_topic, self._on_clock, qos_profile_sensor_data)
+        self._node.create_subscription(PoseArray, PEOPLE_TOPIC, self._on_people, qos_profile_sensor_data)
         self._plan_client = ActionClient(self._node, ComputePathToPose, "compute_path_to_pose")
         self._nav_client = ActionClient(self._node, NavigateToPose, "navigate_to_pose")
         # the goal being tried, for rviz (not /goal_pose: bt_navigator would start its own navigation)
@@ -151,6 +155,10 @@ class Nav2Client:
         with self._lock:
             self._clock = msg.clock.sec + msg.clock.nanosec * 1e-9
 
+    def _on_people(self, msg: Any) -> None:
+        with self._lock:
+            self._people = [(p.position.x, p.position.y) for p in msg.poses]
+
     # -- poses and time --------------------------------------------------------------------------------------
     def true_pose(self) -> tuple[float, float, float] | None:
         """Ground truth (x, y, yaw_deg) in the map frame: start pose (robot.json) composed with /odom."""
@@ -172,6 +180,16 @@ class Nav2Client:
         """Nav2's own estimate (x, y) in the map frame, or None if /amcl_pose has not arrived."""
         with self._lock:
             return self._amcl
+
+    def people(self) -> list[tuple[float, float]] | None:
+        """Where the people walking about are (x, y, map frame), or None when nobody publishes them."""
+        with self._lock:
+            return self._people
+
+    def clock_seen(self) -> bool:
+        """A /clock message has arrived: the simulation runs."""
+        with self._lock:
+            return self._clock is not None
 
     def now(self) -> float:
         """Sim time in seconds (/clock); falls back to wall time until the first /clock message."""

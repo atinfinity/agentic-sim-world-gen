@@ -344,6 +344,9 @@ def _sim(context):
            "--hang-seconds", LaunchConfiguration("hang_seconds").perform(context)]
     if _on(context, "optics"):
         cmd += ["--optics", "--glass-seen-deg", LaunchConfiguration("glass_seen_deg").perform(context)]
+    if LaunchConfiguration("people").perform(context) != "0":
+        cmd += ["--people", LaunchConfiguration("people").perform(context),
+                "--people-seed", LaunchConfiguration("people_seed").perform(context)]
     isaac = ExecuteProcess(cmd=cmd, env=env, output="screen", name="isaac_sim")
     # Isaac ended (seconds:= ran out, or it failed): end the launch too, Nav2 and rviz2 have nothing to drive
     return [isaac, RegisterEventHandler(OnProcessExit(target_action=isaac,
@@ -458,6 +461,9 @@ def generate_launch_description():
                               description="/scan passes through glass and is reflected by mirrors (ros_run.py --optics)"),
         DeclareLaunchArgument("glass_seen_deg", default_value="0",
                               description="with optics:=true, glass is still seen within this angle of its normal [deg]"),
+        DeclareLaunchArgument("people", default_value="0",
+                              description="this many people walk about in Isaac Sim (the scene's spec needs actors: true)"),
+        DeclareLaunchArgument("people_seed", default_value="0", description="where the people go"),
         OpaqueFunction(function=_sim),
         OpaqueFunction(function=_localization),
         Node(package="rviz2", executable="rviz2", name="rviz2", arguments=["-d", str(SHARE / "rviz" / "world.rviz")],

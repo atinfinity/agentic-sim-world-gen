@@ -76,10 +76,12 @@ def bringup_start(
     seconds: int = 0,
     isaac_python: str | None = None,
     slam: bool = False,
+    people: int = 0,
+    people_seed: int = 0,
 ) -> dict[str, Any]:
     """Start `ros2 launch <pkg> bringup.launch.py` for a scene in the background (one at a time). The
     package is <scene>/ros2_pkg/<name>, built with colcon and sourced. sim starts Isaac Sim (needs
-    isaac_python, the pip Isaac Sim's <venv>/bin/python; a warning when scene.usda was composed from an earlier scene), nav2 Nav2+AMCL, rviz rviz2; slam makes the map with slam_toolbox instead of AMCL (packages from before: run ros2_package again); seconds=0 runs until bringup_stop.
+    isaac_python, the pip Isaac Sim's <venv>/bin/python; a warning when scene.usda was composed from an earlier scene), nav2 Nav2+AMCL, rviz rviz2; slam makes the map with slam_toolbox instead of AMCL (packages from before: run ros2_package again); people = this many people walk about (the scene's spec needs "actors": true); seconds=0 runs until bringup_stop.
     Returns at once (Isaac takes about a minute; minutes more on its first run in a new environment): poll bringup_status. Same scene again: already_running."""
     pkg = outputs.ros2_package(scene)
     cur = procs.status()
@@ -92,6 +94,7 @@ def bringup_start(
         "nav2": str(bool(nav2)).lower(),
         "rviz": str(bool(rviz)).lower(),
         **({"slam": "true"} if slam else {}),
+        **({"people": str(int(people)), "people_seed": str(int(people_seed))} if people else {}),
         "scene_dir": pkg["scene"],
         "seconds": str(int(seconds)),
     }
@@ -147,8 +150,8 @@ def nav2_eval(
 ) -> dict[str, Any]:
     """Drive the running Nav2 to a scene's places and report which fail.
 
-    Needs bringup_start(nav2=true); waits up to 60 s (not_ready: rerun). Per place it plans, then drives;
-    status: reached, plan_failed, nav_failed, timeout, stuck, off_goal. Failures list objects (near) to
+    Needs bringup_start(nav2=true); waits up to 60 s. Per place it plans, then drives;
+    status: reached, plan_failed, nav_failed, timeout, stuck, off_goal; freezes = 3 s stops. Failures list objects (near) to
     move. places = ids (default all but start); plan_only skips driving; reset_start returns the
     robot to its start before each goal; stops after max_goals or budget_s, rest in not_run. Writes
     eval.json. Errors if the package map is stale. record: rosbag2 in nav2_eval/bag;

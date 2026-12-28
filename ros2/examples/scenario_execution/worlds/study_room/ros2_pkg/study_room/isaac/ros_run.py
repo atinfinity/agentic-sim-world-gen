@@ -25,6 +25,11 @@ In a building (agentic-sim-world-gen building) a door's <id> starts with its flo
                               call). It waits while something is in the doorway; refused while it moves elsewhere
   /elevators/<id>/status      std_msgs/String, 10 Hz of sim time, JSON: floor, target, phase (idle, closing, moving,
                               opening, open), door (0 shut .. 1 open), robot_floor, robot_in_car
+With --people N, N people (omni.anim.behavior characters) walk between random points of the navmesh, which a scene has
+when its spec says "actors": true. Each has a capsule collider of its own, so /scan sees them:
+  /people/poses               geometry_msgs/PoseArray in map, 10 Hz of sim time: where they are and look
+--people-seed picks the points: person k goes to the same ones whatever N is, but not at the same time in every run.
+The characters are downloaded (needs the internet).
 Names, frames and rates come from robot.json next to the usd (the prims of base_link and base_scan are found by
 name below --prim, through robot.json "frame_prims" when the asset names them otherwise). The main loop renders at
 --render-hz and never runs faster than real time.
@@ -52,6 +57,7 @@ import argparse
 import json
 import math
 import os
+import random
 import signal
 import sys
 import threading
@@ -523,6 +529,63 @@ def floor_at(z: float, zs) -> int:
     return max((k for k, f in enumerate(zs) if f <= z + 0.1), default=0)
 
 
+PEOPLE_HZ = 10.0
+PEOPLE_ASSETS = "https://omniverse-content-staging.s3.us-west-2.amazonaws.com/Assets/Behavior/110.0/Samples/Assets"
+PEOPLE_EXTENSIONS = ("omni.usd.metrics.assembler", "omni.usd.metrics.assembler.physics", "omni.anim.navigation.core",
+                     "omni.anim.graph.core", "omni.anim.behavior.core")
+PEOPLE_START_GAP = 1.0  # [m] a person starts at least this far from the robot and from the others
+PEOPLE_STUCK_S = 3.0  # [s] who has not got PEOPLE_STUCK_M away for this long (two people in each other's way) goes elsewhere
+PEOPLE_STUCK_M = 0.15
+PEOPLE_WALK = 2.0  # [m] the next point is at least this far away, when there is one
+PEOPLE_WAIT_S = 60.0  # of sim time for the characters to come alive
+
+
+def walkable_points(closest, bounds, max_points: int = 2000) -> list[tuple[float, float, float]]:
+    """The points of a grid over bounds (x0, y0, x1, y1) that are on the navmesh, of its largest connected part.
+    closest(x, y) gives ((x, y, z) or None, id of the part)."""
+    x0, y0, x1, y1 = bounds
+    step = max(0.25, math.sqrt(max(x1 - x0, 0.0) * max(y1 - y0, 0.0) / max_points))
+    parts: dict[int, list] = {}
+    for i in range(int((x1 - x0) / step) + 1):
+        for j in range(int((y1 - y0) / step) + 1):
+            x, y = x0 + i * step, y0 + j * step
+            q, part = closest(x, y)
+            if q is not None and math.hypot(q[0] - x, q[1] - y) < 0.05:
+                parts.setdefault(part, []).append((float(q[0]), float(q[1]), float(q[2])))
+    return max(parts.values(), key=len, default=[])
+
+
+def start_points(points, n: int, seed: int, robot_xy) -> list[tuple[float, float, float]]:
+    """Where the n people start: PEOPLE_START_GAP from the robot and from each other. ValueError when they do not fit."""
+    out: list[tuple[float, float, float]] = []
+    for k in range(n):
+        taken = [robot_xy, *out]
+        free = [p for p in points if all(math.dist(p[:2], t[:2]) >= PEOPLE_START_GAP for t in taken)]
+        if not free:
+            raise ValueError(f"no room for {n} people: only {k} fit {PEOPLE_START_GAP:g} m apart")
+        out.append(random.Random(f"{seed}:{k}:start").choice(free))
+    return out
+
+
+def stands_still(p: dict, t: float, at: tuple[float, float]) -> bool:
+    """True once person p has stayed within PEOPLE_STUCK_M for PEOPLE_STUCK_S; the clock starts again after that."""
+    if p.get("held") is None or math.dist(p["held"], at) > PEOPLE_STUCK_M:
+        p["held"], p["held_t"] = at, t
+    if t - p["held_t"] < PEOPLE_STUCK_S:
+        return False
+    p["held_t"] = t
+    return True
+
+
+def walk(points, seed: int, k: int):
+    """The points person k goes to, without end: each PEOPLE_WALK from the one before (else the farthest one)."""
+    rng, at = random.Random(f"{seed}:{k}"), None
+    while True:
+        far = points if at is None else [p for p in points if math.dist(p[:2], at[:2]) >= PEOPLE_WALK]
+        at = rng.choice(far) if far else max(points, key=lambda p: math.dist(p[:2], at[:2]))
+        yield at
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("usd", help="robot.usda")
@@ -536,6 +599,8 @@ def main() -> None:
                     help="with --optics: glass is still seen within this angle [deg] of its normal (0 = never)")
     ap.add_argument("--hang-seconds", type=float, default=300, help="exit with code 3 when one app.update() takes longer "
                     "than this (0 = never); the first ones may compile shaders for minutes")
+    ap.add_argument("--people", type=int, default=0, help="this many people walk about (the scene needs \"actors\": true)")
+    ap.add_argument("--people-seed", type=int, default=0, help="where the people go")
     args = ap.parse_args()
     args.usd = os.path.abspath(args.usd)  # Kit does not find the sublayer ../scene.usda of a relative path
 
@@ -608,6 +673,9 @@ def main() -> None:
 
     enable_extension("isaacsim.ros2.bridge")
     enable_extension("omni.physx.graph")  # the automatic doors' sensor nodes; must be on before the stage opens
+    if args.people > 0:
+        for ext in PEOPLE_EXTENSIONS:
+            enable_extension(ext)
     for _ in range(10):
         app.update()
     import omni.kit.app
@@ -622,7 +690,7 @@ def main() -> None:
     try:
         import rclpy
         from builtin_interfaces.msg import Time
-        from geometry_msgs.msg import TransformStamped, Twist
+        from geometry_msgs.msg import Pose, PoseArray, TransformStamped, Twist
         from nav_msgs.msg import Odometry
         from rclpy.node import Node
         from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -638,7 +706,7 @@ def main() -> None:
     import carb
     import omni.timeline
     import omni.usd
-    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
     try:
         robot = load_robot(args.usd)
@@ -763,6 +831,44 @@ def main() -> None:
         c = UsdGeom.XformCache(Usd.TimeCode.Default())
         return [c.GetLocalToWorldTransform(q).ExtractTranslation() for q in door["panels"]]
 
+    def add_people() -> list[dict]:
+        """The characters at their start points, before play. They come alive during the first updates."""
+        import omni.anim.navigation.core as nav
+        import omni.kit.commands
+
+        volume = stage.GetPrimAtPath("/World/NavMeshVolume")
+        if not volume.IsValid():
+            raise ValueError('the scene has no navmesh: put "actors": true in its spec, then compose, add-robot and ros2-pkg again')
+        box = UsdGeom.XformCache().GetLocalToWorldTransform(volume)  # of a cube of 1 m
+        (cx, cy, _), sx, sy = box.ExtractTranslation(), box.GetRow3(0).GetLength(), box.GetRow3(1).GetLength()
+        inav = nav.acquire_interface()
+        if not inav.start_navmesh_baking_and_wait() or (mesh := inav.get_navmesh()) is None:
+            raise ValueError("the navmesh was not made; see the log")
+        points = walkable_points(lambda x, y: mesh.query_closest_point((x, y, 0.0)),
+                                 (cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2))
+        at = position()
+        starts = start_points(points, args.people, args.people_seed, (at[0], at[1]))
+        UsdGeom.Xform.Define(stage, "/World/People")
+        for k, p in enumerate(starts):
+            omni.kit.commands.execute(
+                "CreateBehaviorAgentCommand", character_prim_path=Sdf.Path(f"/World/People/P{k}"),
+                character_asset_url=f"{PEOPLE_ASSETS}/Characters/Human/Default.usd",
+                motion_library_prim_path=Sdf.Path("/World/People/HumanMotionLibrary"),
+                motion_library_asset_url=f"{PEOPLE_ASSETS}/MotionLibrary/Human/HumanMotionLibrary.usd",
+                position=Gf.Vec3d(*p), motion_library_skeleton_rig="Human")
+        for _ in range(10):
+            app.update()
+        while ctx.get_stage_loading_status()[2] > 0:
+            app.update()
+        out = []
+        for k in range(len(starts)):
+            skel = next((q for q in Usd.PrimRange(stage.GetPrimAtPath(f"/World/People/P{k}")) if q.GetTypeName() == "SkelRoot"), None)
+            if skel is None:
+                raise ValueError(f"the character did not load from {PEOPLE_ASSETS} (needs the internet)")
+            out.append({"path": str(skel.GetPath()), "agent": None, "task": None, "next": walk(points, args.people_seed, k)})
+        print(f"ros_run: {len(out)} people, seed {args.people_seed}, {len(points)} points", flush=True)
+        return out
+
     for d in doors:
         d["shut"] = panel_positions(d)
     result["doors"] = [d["id"] for d in doors]
@@ -770,6 +876,14 @@ def main() -> None:
         for f in e["floors"]:
             f["shut"] = panel_positions(f)
     result["elevators"] = [e["id"] for e in lifts]
+
+    people: list[dict] = []
+    if args.people > 0:
+        try:
+            people = add_people()
+        except ValueError as e:
+            finish(1, f"--people: {e}")
+        result["people"] = len(people)
 
     result["start"] = position()
     optics = optical(stage) if args.optics else {}
@@ -825,6 +939,7 @@ def main() -> None:
         pub_info = node.create_publisher(CameraInfo, ctop["camera_info"], 10)
         pub_dinfo = node.create_publisher(CameraInfo, ctop["depth_camera_info"], 10)
         ck, cr, cpm = camera_info_mats(cw, chh, float(cam["hfov_deg"]))
+    pub_people = node.create_publisher(PoseArray, "/people/poses", 10) if people else None
     cmd = {"v": 0.0, "w": 0.0}
 
     def _on_cmd(m) -> None:
@@ -899,7 +1014,7 @@ def main() -> None:
 
     scan_every, odom_every = every(physics_hz, float(lidar["hz"])), every(physics_hz, float(robot["odom_hz"]))
     st = {"t": 0.0, "k": 0, "p0": None, "prev": None, "targets": None, "scan_s": 0.0, "nscan": 0, "cam_t": None,
-          "cam_s": 0.0, "ncam": 0, "tilt": 0.0, "door_t": None, "pos": None}
+          "cam_s": 0.0, "ncam": 0, "tilt": 0.0, "door_t": None, "people_t": None, "pos": None}
 
     def publish_camera(t_img: float) -> None:
         """The annotators' data as Image + CameraInfo, stamped with t_img, the sim time it shows."""
@@ -1054,6 +1169,34 @@ def main() -> None:
                 "robot_floor": building_floors[floor_at(pos[2], [f["z"] for f in building_floors])]["name"],
                 "robot_in_car": bool(in_car(pos, e["center"], e["yaw_deg"], e["size"], s.z, e["height"]))})))
 
+    def update_people() -> bool:
+        """Send everyone who has arrived (gave up, or is stuck) on, and publish where they are. False: a character is not alive."""
+        import omni.anim.behavior.core as bh
+
+        for p in people:
+            if p["agent"] is None:
+                p["agent"] = bh.acquire_interface().get_agent(p["path"])
+            a = p["agent"]
+            if not a:
+                continue
+            held = stands_still(p, st["t"], tuple(map(float, a.get_world_translation()))[:2])
+            if held or p["task"] is None or a.get_task_status(p["task"]) != bh.BehaviorTaskStatus.RUNNING:
+                p["task"] = a.move_to(Gf.Vec3d(*next(p["next"])))
+        if not all(p["agent"] for p in people):
+            return st["t"] < PEOPLE_WAIT_S
+        if due(st["t"], st["people_t"], PEOPLE_HZ):
+            st["people_t"] = st["t"]
+            m = PoseArray()
+            m.header.stamp, m.header.frame_id = to_time(st["t"]), "map"
+            for p in people:
+                q, at, ahead = Pose(), p["agent"].get_world_translation(), p["agent"].get_facing_direction()
+                q.position.x, q.position.y, q.position.z = map(float, at)
+                yaw = math.atan2(ahead[1], ahead[0])
+                q.orientation.z, q.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+                m.poses.append(q)
+            pub_people.publish(m)
+        return True
+
     cbs = [SimulationManager.register_callback(on_pre, SimulationEvent.PHYSICS_PRE_STEP),
            SimulationManager.register_callback(on_post, SimulationEvent.PHYSICS_POST_STEP)]
     cleanup.insert(0, lambda: [SimulationManager.deregister_callback(c) for c in cbs])
@@ -1079,6 +1222,8 @@ def main() -> None:
             print(f"ros_run: the timeline is {state} at sim time {st['t']:.2f} s", file=sys.stderr, flush=True)
         if dead := watch.update(st["t"], time.monotonic(), state == "paused"):
             break
+        if people and not stop and not update_people():
+            finish(1, f"--people: the characters did not come alive in {PEOPLE_WAIT_S:g} s; see the log")
         if (doors or lifts) and not stop and due(st["t"], st["door_t"], DOOR_HZ):
             st["door_t"] = st["t"]
             for d in doors:

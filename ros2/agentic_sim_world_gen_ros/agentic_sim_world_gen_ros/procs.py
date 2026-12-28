@@ -163,14 +163,11 @@ def start(scene: str, package: str, args: dict[str, str], domain_id: int | None 
         except OSError as e:
             raise OutputsError(f"cannot run ros2 ({e}): source /opt/ros/<distro>/setup.bash before starting the server") from None
     _popens[proc.pid] = proc
-    time.sleep(START_WAIT_S)
-    if proc.poll() is not None:
-        raise OutputsError(f"ros2 launch exited with code {proc.returncode}; log {log}:\n{log_tail(str(log))}")
-    pgid = os.getpgid(proc.pid)
+    # before the wait: a Ctrl-C during it must leave stop() something to find
     _write_state(
         {
             "pid": proc.pid,
-            "pgid": pgid,
+            "pgid": proc.pid,  # start_new_session
             "scene": scene,
             "cmd": cmd,
             "log": str(log),
@@ -179,6 +176,12 @@ def start(scene: str, package: str, args: dict[str, str], domain_id: int | None 
             "domain_id": env.get("ROS_DOMAIN_ID"),
         }
     )
+    time.sleep(START_WAIT_S)
+    if proc.poll() is not None:
+        _stop_group(proc.pid)
+        _clear_state()
+        _popens.pop(proc.pid, None)
+        raise OutputsError(f"ros2 launch exited with code {proc.returncode}; log {log}:\n{log_tail(str(log))}")
     out = {"ok": True, "already_running": False, **status(), "cmd": cmd}
     if left:
         out["stopped_leftovers"] = left
@@ -270,12 +273,17 @@ def stop() -> dict[str, Any]:
             how = "sigkill"
             _signal_group(pgid, signal.SIGKILL)
             _wait_gone(pid, 5)
-    _signal_group(pgid, signal.SIGTERM)  # leftovers of the launch (children that outlived it)
+    _signal_group(pgid, signal.SIGTERM)  # also when the ended launch is still a zombie, which _stop_group leaves alone
     p = _popens.pop(pid, None)
     if p is not None:
         try:
             p.wait(timeout=1)
         except subprocess.TimeoutExpired:
             pass
+    # children that outlived the launch: Isaac Sim, while it starts, does not end on a SIGTERM
+    left = _stop_group(pgid)
     _clear_state()
-    return {"ok": True, "state": "stopped", "how": how, "log": st.get("log"), "log_tail": log_tail(st.get("log"))}
+    out = {"ok": True, "state": "stopped", "how": how, "log": st.get("log"), "log_tail": log_tail(st.get("log"))}
+    if left:
+        out["stopped_leftovers"] = left
+    return out

@@ -20,6 +20,8 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `scene_dir` | the scene's path when the package was made | the scene folder |
 | `optics` | `false` | `true`: `/scan` passes through glass and is reflected by mirrors. Only with `sim:=true` (see [Try a LiDAR that is fooled by glass and mirrors](use-ros2-experiments.md#try-a-lidar-that-is-fooled-by-glass-and-mirrors)) |
 | `glass_seen_deg` | `0` | with `optics:=true`, rays within this angle [deg] of the normal still see the glass |
+| `people` | `0` | people walking about in the scene. Its spec needs `actors: true` (see [Nav2 among walking people](use-ros2-experiments.md#nav2-among-walking-people)) |
+| `people_seed` | `0` | where the people start and go |
 | `seconds` | `0` | how long Isaac Sim runs (0: until stopped). When Isaac Sim ends (time is up, or it fails), the whole launch ends |
 | `hang_seconds` | `300` | end when one update of Isaac Sim takes longer than this [s] (0: never) (see [When the physics stops](#when-the-physics-stops)) |
 
@@ -94,6 +96,7 @@ flowchart LR
 | `/tf_static` | `base_link` to `base_scan` |
 | `/scan` | 5 Hz, 360 rays, 0.16 to 8.0 m (like the LDS-02). Raycasts against the colliders |
 | `/cmd_vel` | input (Twist). The last command is kept until a new one arrives |
+| `/people/poses` | with `people:=N`: where the people are (PoseArray, `map` frame, 10 Hz) |
 
 These are the values of the TurtleBot3 Burger. Nova Carter scans at 10 Hz, 0.05 to 30 m, in the frame
 `front_2d_lidar`; a URDF robot uses the `lidar` of its spec. The rays follow only the yaw of the robot, so a tilted body does not
