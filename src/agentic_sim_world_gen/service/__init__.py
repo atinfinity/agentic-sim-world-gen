@@ -1262,6 +1262,84 @@ def make_variants(scene: str | Path, count: int = 4, seed: int = 0, vary: list[s
                          for r in rows], "warnings": warnings}
 
 
+MOVED_DIR = "moved"  # <scene>/moved/NN/
+
+
+def make_moved_copies(scene: str | Path, counts: list[int], distance: tuple[float, float] = (0.5, 1.5),
+                      seed: int = 0, compose: bool = True) -> dict[str, Any]:
+    """Copies of the scene in which furniture moved after the map was made: <scene>/moved/NN/ for each number
+    NN in counts, with that many pieces shifted by distance [m] (min, max) and the source's nav/ and ros/ as they
+    are, so the map is the old one. 0 is the same layout. See agentic_sim_world_gen.moved for what moves and how. moved.json says
+    what moved, and which places have furniture on them or are cut off. Running it again replaces the folder."""
+    from agentic_sim_world_gen import moved, nav, variants
+    from agentic_sim_world_gen.footprint import half_width
+    from agentic_sim_world_gen.preview.page import scene_hash
+    from agentic_sim_world_gen.service.robot import ROS_DIR
+
+    lo, hi = float(distance[0]), float(distance[1])
+    if not 0 < lo <= hi:
+        raise ValueError("distance: 0 < min <= max")
+    counts = sorted(set(counts))
+    if not counts or counts[0] < 0:
+        raise ValueError("counts: numbers of moved pieces, from 0 on")
+    s = load(scene)
+    d = _resolved_path(scene).parent
+    if s.spec.layout_options:
+        raise ValueError("layout options are still open: choose_layout first")
+    nav_dir, ros_dir = d / _isaac.NAV_DIR, d / ROS_DIR
+    try:
+        made = json.loads((nav_dir / "nav.json").read_text()).get("made_from")
+        places = json.loads((nav_dir / "places.json").read_text())["places"]
+        rb = json.loads((nav_dir / "robot.json").read_text())
+    except (OSError, ValueError, KeyError) as e:
+        raise ValueError(f"no usable map in {nav_dir} ({e}): run nav_map first") from None
+    if made != scene_hash(d):
+        raise ValueError("the scene changed after its map was made: run nav_map again first (0 moved pieces must fit the map)")
+    try:
+        robot = json.loads((ros_dir / "robot.json").read_text())
+        pose, radius, half = robot["pose"], float(robot["radius"]), half_width(robot)
+    except (OSError, ValueError, KeyError) as e:
+        raise ValueError(f"no usable robot in {ros_dir} ({e}): run add_robot first") from None
+    # half the width, as nav_map: a circle out to the corners calls places lost that a long robot does reach
+    body = nav.Robot(radius=half, height=rb["height"], min_height=rb["min_height"], step=rb["step"])
+    start = moved.Start(pose["x"], pose["y"], max(radius, rb["radius"]), rb["height"])
+
+    data = variants.absolute_paths(s.model_dump(mode="json"), d.resolve())
+    base = ResolvedScene.model_validate(data)
+    moved.freeze(base)
+    solve(base)
+    movable = moved.pieces(base, rb["min_height"])
+    if counts[-1] > len(movable):
+        raise ValueError(f"{counts[-1]} pieces to move, but the scene has only {len(movable)} that can: {', '.join(movable)}")
+    moves = moved.plan(base.model_copy(deep=True), counts[-1], (lo, hi), seed, start, movable)
+    if len(moves) < counts[-1]:
+        raise ValueError(f"only {len(moves)} of {len(movable)} pieces have room to move {lo}-{hi} m: "
+                         "ask for fewer, another distance or another seed")
+    already = moved.lost_places(base, places, body, (start.x, start.y))  # not the doing of what moved: driven to
+    out = d / MOVED_DIR
+    shutil.rmtree(out, ignore_errors=True)
+    rows = []
+    for n in counts:
+        c = base.model_copy(deep=True)
+        moved.apply(c, moves[:n])
+        c.spec.name = f"{s.spec.name}_moved{n:02d}"
+        vd = out / f"{n:02d}"
+        _save(c, vd, f"地図を作った後に家具が {n} 点動いた写し（{d.name}、seed {seed}）", fix=False)
+        shutil.copytree(nav_dir, vd / _isaac.NAV_DIR)
+        shutil.copytree(ros_dir, vd / ROS_DIR)
+        row = {"moved": n, "of": len(movable), "seed": seed, "distance": [lo, hi], "moves": moves[:n],
+               "lost_places": {i: v for i, v in moved.lost_places(c, places, body, (start.x, start.y)).items()
+                               if i not in already}}
+        (vd / "moved.json").write_text(json.dumps({"format_version": 1, "source": str(d.resolve()), **row},
+                                                  ensure_ascii=False, indent=1), encoding="utf-8")
+        if compose:
+            compose_scene(vd, log=False)
+            license_report(vd)
+        rows.append({**row, "dir": str(vd)})
+    _event(scene, f"家具が動いた写しを {len(rows)} 件作成（seed {seed}）：{MOVED_DIR}/")
+    return {"ok": True, "dir": str(out), "copies": rows}
+
+
 def _refs(o: ObjectSpec) -> set[str]:
     lay = o.layout
     out = {o.fill.on} if o.fill is not None else set()

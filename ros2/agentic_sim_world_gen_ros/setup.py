@@ -22,6 +22,7 @@ setup(
         "console_scripts": [
             "agentic-sim-world-gen-ros-mcp = agentic_sim_world_gen_ros.mcp_server:main",
             "nav2_people_eval = agentic_sim_world_gen_ros.people_eval:main",
+            "nav2_moved_eval = agentic_sim_world_gen_ros.moved_eval:main",
             "generate_world_server = agentic_sim_world_gen_ros.generate_world_server:main",
         ],
     },

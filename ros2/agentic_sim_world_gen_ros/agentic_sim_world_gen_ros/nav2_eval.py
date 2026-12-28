@@ -15,6 +15,7 @@ Client interface (all times are sim seconds):
   cancel() -> None          cancel any running goal (called as a safety net after a failed go)
   true_pose() -> (x, y, yaw_deg) | None   ground truth in the map frame (robot.json pose + /odom)
   amcl_pose() -> (x, y) | None            latest /amcl_pose, or None if none arrived yet
+  localized_pose() -> (x, y) | None       where Nav2 has the robot now (map->odom + /odom), also between /amcl_pose
   now() -> float            sim time from /clock
   people() -> [(x, y)] | None   the people walking about (ros_run.py --people), None without them
 Only used with reset_start (see _reset_start):
@@ -210,18 +211,23 @@ def _reset_start(
 
 
 class DriveWatch:
-    """While the robot drives: how often it froze (FREEZE_S), and how near a person came to it."""
+    """While the robot drives: how often it froze (FREEZE_S), how near a person came to it, and how far off Nav2's
+    localization was."""
 
     def __init__(self, robot_radius_m: float):
         self.freezes = 0
         self.min_gap_m: float | None = None
+        self.loc_errors: list[float] = []
         self._reach = robot_radius_m + PERSON_RADIUS_M
         self._still: tuple[float, tuple[float, float, float]] | None = None  # since when, and the pose then
         self._frozen = False
 
-    def update(self, now_s: float, pose: tuple[float, float, float] | None, people: list[tuple[float, float]] | None) -> None:
+    def update(self, now_s: float, pose: tuple[float, float, float] | None, people: list[tuple[float, float]] | None,
+               localized: tuple[float, float] | None = None) -> None:
         if pose is None:
             return
+        if localized is not None:
+            self.loc_errors.append(_dist(localized, pose[:2]))
         for p in people or ():
             gap = _dist(p, pose[:2]) - self._reach
             self.min_gap_m = gap if self.min_gap_m is None else min(gap, self.min_gap_m)
@@ -296,7 +302,7 @@ def _eval_one(
         st: dict[str, Any] = {}
 
         def on_feedback(remaining: float, now_s: float) -> bool:
-            st["watch"].update(now_s, client.true_pose(), client.people())
+            st["watch"].update(now_s, client.true_pose(), client.people(), client.localized_pose())
             if remaining <= 0.0:  # the first feedback, before a path, has 0: it would leave nothing to shrink
                 return st["stuck"]
             if remaining < st["best"] - STUCK_EPS_M:
@@ -323,6 +329,8 @@ def _eval_one(
             stop = (end[0], end[1])
             row["dist_to_goal_m"] = round(_dist(stop, gxy), 3)
         row["freezes"] = st["watch"].freezes
+        if errs := st["watch"].loc_errors:  # over the drive's feedbacks
+            row["loc_error_mean_m"], row["loc_error_max_m"] = round(sum(errs) / len(errs), 3), round(max(errs), 3)
         if (people := client.people()) is not None:
             gap = st["watch"].min_gap_m
             row["people"] = {"n": len(people), "min_gap_m": None if gap is None else round(gap, 2)}

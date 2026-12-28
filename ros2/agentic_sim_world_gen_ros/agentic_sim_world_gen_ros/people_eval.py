@@ -10,27 +10,18 @@ agentic-sim-world-gen-ros-mcp: the scene's package built and sourced, no other b
 from __future__ import annotations
 
 import argparse
-import json
-import math
-import signal
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import outputs, procs
-from .nav2_eval import EVAL_DIR, EvalError, _pick_places, check_map_fresh, evaluate
+from . import bringup_eval, outputs, procs
+from .bringup_eval import START_WAIT_S
+from .nav2_eval import EVAL_DIR, EvalError, _pick_places, check_map_fresh
 from .outputs import OutputsError
 
 FILE = "people.json"
-START_WAIT_S = 900.0  # wall seconds for Isaac Sim (minutes on its first run) and Nav2
-
-
-def _client(scene: str) -> Any:
-    from .nav2_client import Nav2Client
-
-    return Nav2Client(scene)
 
 
 def wait_started(client: Any, n: int, deadline: float, clock: Callable[[], float], sleep: Callable[[float], None]) -> None:
@@ -60,54 +51,32 @@ def summary(n: int, result: dict[str, Any]) -> dict[str, Any]:
 
 
 def compare(scene: str, isaac_python: str, counts: list[int], seed: int = 0, places: list[str] | None = None,
-            repeat: int = 1, *, make_client: Callable[[str], Any] = _client,
+            repeat: int = 1, *, make_client: Callable[[str], Any] = bringup_eval.nav2_client,
             clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
     """One bringup and evaluation per number in counts. people.json is written after each, so a later failure keeps
     the rows before it."""
     pkg, info = outputs.ros2_package(scene), outputs.eval_inputs(scene)
-    pkg_map = Path(pkg["path"]) / "maps" / "map.pgm"
-    check_map_fresh(info["nav_map"], pkg_map)
+    check_map_fresh(info["nav_map"], Path(pkg["path"]) / "maps" / "map.pgm")
     ids = [p["id"] for p in _pick_places(info["places"], places)] * repeat
-    if procs.status()["state"] == "running":
-        raise EvalError("a bringup is running: stop it first (bringup_stop)")
+    bringup_eval.check_free()
     out: dict[str, Any] = {"scene": info["scene"], "seed": seed, "places": ids, "rows": []}
     path = Path(info["scene"]) / EVAL_DIR / FILE
-
-    def write() -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
-
-    write()  # not the rows of an earlier run, should the first number fail
+    bringup_eval.write_json(path, out)  # not the rows of an earlier run, should the first number fail
     for n in counts:
         print(f"{n} people: starting", file=sys.stderr, flush=True)
-        try:
-            procs.start(pkg["scene"], pkg["name"], {
-                "sim": "true", "nav2": "true", "rviz": "false", "scene_dir": pkg["scene"], "seconds": "0",
-                "isaac_python": isaac_python, "people": str(n), "people_seed": str(seed)})
-            deadline = clock() + START_WAIT_S
-            with make_client(scene) as c:
-                wait_started(c, n, deadline, clock, sleep)
-                while True:
-                    r = evaluate(scene, c, pkg_map=pkg_map, places=ids, reset_start=True, max_goals=len(ids),
-                                 budget_s=math.inf, clock=clock, sleep=sleep)
-                    if r["goals"] or r["nav2"] == "ok" or clock() >= deadline:
-                        break
-            if (st := procs.status())["state"] != "running":  # its last goals say nothing about Nav2
-                raise EvalError(f"the bringup ended during the drives with {n} people; log {st['log']}:\n{st['log_tail']}")
-        finally:
-            procs.stop()
+        r = bringup_eval.run(pkg, scene, ids, isaac_python, f"{n} people", {"people": str(n), "people_seed": str(seed)},
+                             make_client=make_client, wait=lambda c, *rest, n=n: wait_started(c, n, *rest),
+                             clock=clock, sleep=sleep)
         out["rows"].append(summary(n, r))
-        write()
+        bringup_eval.write_json(path, out)
     return {**out, "people_json": str(path)}
 
 
 def table(rows: list[dict[str, Any]]) -> str:
-    head = ("people", "reached", "min gap [m]", "freezes", "time [s]")
-    body = [(str(r["people"]), f"{r['reached']}/{r['tried']}" + (f" ({len(r['not_run'])} not run)" if r["not_run"] else ""),
-             "-" if r["min_gap_m"] is None else f"{r['min_gap_m']:.2f}", str(r["freezes"]), f"{r['elapsed_s']:.0f}")
-            for r in rows]
-    w = [max(len(row[i]) for row in (head, *body)) for i in range(len(head))]
-    return "\n".join("  ".join(c.rjust(k) for c, k in zip(row, w)) for row in (head, *body))
+    return bringup_eval.columns(
+        ("people", "reached", "min gap [m]", "freezes", "time [s]"),
+        [(str(r["people"]), bringup_eval.reached(r), "-" if r["min_gap_m"] is None else f"{r['min_gap_m']:.2f}",
+          str(r["freezes"]), f"{r['elapsed_s']:.0f}") for r in rows])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -125,9 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--people takes numbers, e.g. 0,2,4")
     if min(counts) < 0 or a.repeat < 1:
         ap.error("--people takes numbers from 0 on, --repeat from 1 on")
-    for s in (signal.SIGTERM, signal.SIGHUP):  # through the finally that stops the bringup
-        if signal.getsignal(s) != signal.SIG_IGN:  # nohup
-            signal.signal(s, lambda num, _: sys.exit(128 + num))
+    bringup_eval.stop_on_signals()
     try:
         r = compare(a.scene, a.isaac_python, counts, a.seed, a.places.split(",") if a.places else None, a.repeat)
     except (EvalError, OutputsError) as e:

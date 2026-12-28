@@ -31,6 +31,9 @@ class FakeClient:
     def true_pose(self):
         return self._true
 
+    def localized_pose(self):
+        return self._true[0] + 0.03, self._true[1] + 0.04
+
     def people(self):
         return None
 

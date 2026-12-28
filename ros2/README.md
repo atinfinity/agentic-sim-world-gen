@@ -84,6 +84,21 @@ ros2 run agentic_sim_world_gen_ros nav2_people_eval <scene> --isaac-python <venv
 It starts and stops Isaac Sim and Nav2 once per number and writes `<scene>/nav2_eval/people.json`. People and the robot
 pass through each other: a goal can be reached although the smallest gap is 0 or less.
 
+## `nav2_moved_eval`
+
+Runs `nav2_eval` with the old map after furniture has moved, and prints one table of localization error and success
+rate against the amount of change. `agentic-sim-world-gen moved-copies` makes the copies in `<scene>/moved/`; the scene's own
+package is started on each, so nothing is built again:
+
+```bash
+agentic-sim-world-gen moved-copies <scene> --pieces 0,2,4,8 --distance 0.5,1.5 --seed 0
+ros2 run agentic_sim_world_gen_ros nav2_moved_eval <scene> --isaac-python <venv>/bin/python --repeat 2
+```
+
+The localization error is the distance between Nav2's pose (`map->odom` and `/odom`) and the true one, over the drives.
+A place with moved furniture on it, or cut off by it, is left out and counted as `blocked places`, not as a failure.
+Results are in `<scene>/nav2_eval/moved.json`, written anew by each run. The simulator's `/odom` has no drift, so a real robot can be further off.
+
 ## Action `/generate_world`
 
 `generate_world_server` makes a world on request, for test frameworks and other ROS 2 nodes. The action
