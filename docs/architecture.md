@@ -629,7 +629,7 @@ flowchart TD
     rs --> out["sdg/basic・coco・kitti<br/>summary.json・sheet.jpg"]
 ```
 
-カメラ位置・照明・材質の割り当てはPython側（`sdg.plan`）がシードから決めて`sdg/plan.json`に書きます。Isaac側の`scripts/isaac/sdg.py`は、それを当ててReplicatorのwriterを回すだけです。ラベルはcomposeがprimに付けたUsdSemanticsを使います。
+カメラ位置・照明・材質の割り当てはPython側（`sdg.plan`）がシードから決めて`sdg/plan.json`に書きます。Isaac側の`scripts/isaac/sdg.py`は、それを当ててReplicatorのwriterを回すだけです。ラベルはcomposeがprimに付けたUsdSemanticsを使います。生成した窓と自動ドアのガラスには、撮る前に`primvars:doNotCastShadows`を付けます（`sdg_glass.py`）。画像にはガラスが写ったまま、奥の物の箱・セグメンテーション・深度が取れます。窓やドアのアセットに含まれるガラスは対象外です。
 
 `check_orbit`の回り込み画像：
 

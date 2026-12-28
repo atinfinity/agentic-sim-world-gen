@@ -44,6 +44,7 @@ import numpy as np
 import omni.replicator.core as rep
 import omni.usd
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt
+from sdg_glass import see_through
 
 SENSOR_W_MM = 36.0
 CAM = "/World/SDG/Camera"
@@ -56,6 +57,7 @@ for _ in range(600):
         break
 stage = ctx.get_stage()
 warnings = list(plan.get("warnings", []))
+see_through(stage)  # objects behind the glass of generated windows and automatic doors get their labels
 
 # --- one label per object -----------------------------------------------------------------------
 # Some assets label their own parts with taxonomy "class" too (a monitor's Links/monitor and Links/base,
