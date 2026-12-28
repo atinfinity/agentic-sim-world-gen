@@ -1,6 +1,5 @@
 """One bringup, one nav2_eval, stop: what the commands that compare a scene at several levels repeat for each level
-(nav2_people_eval, nav2_moved_eval, nav2_sensor_eval), and the bringup
-alone for nav2_language_eval."""
+(nav2_people_eval, nav2_moved_eval, nav2_sensor_eval), and the bringup alone for nav2_language_eval."""
 
 from __future__ import annotations
 

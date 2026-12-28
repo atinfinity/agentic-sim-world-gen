@@ -410,7 +410,8 @@ These tasks are not made; the reasons are printed and kept under `skipped` in `<
 
 - Ambiguous words: a name that is not English, a zone and an object with the same name ("stools" and "stool" count as the same),
   another kind of object that the same name fits, and so on.
-- Tasks that cannot be done: the robot cannot get near, or its camera cannot see the object.
+- Tasks that cannot be done: the robot cannot get near, or its camera cannot see the object. For a robot without a
+  camera no `which` and `find` tasks are made.
 - Tasks that are done by standing on the start pose.
 
 ### When a task counts as done
@@ -434,7 +435,8 @@ back on its start pose, are not scored and are listed apart.
   pose and Nav2 running.
 - It may drive as it likes (`NavigateToPose`, `/cmd_vel` and so on) and read any topic, the camera's too.
 - Exit status 0 means "I am there" or "I found it", anything else "I give up". Past `--time-limit` (300 s of simulated time by
-  default) it gets SIGTERM, and SIGKILL 3 s later.
+  default) it gets SIGTERM, and SIGKILL 3 s later. If the simulation runs slower than 0.2 times real time, a limit in real time
+  (5 times `--time-limit` plus 30 s) comes first.
 - After each task the Nav2 goals that are left are cancelled and a zero velocity is sent.
 - Only children in the agent's own process group are stopped with it. A child in a session of its own, or a container started with
   `docker run`, is the agent's to stop.
@@ -468,4 +470,5 @@ What to know when you read the numbers:
   (`which`) is decided by the boxes too, so an object that reaches over a low table from beside it may count as standing on it.
 - Only the final position counts. An agent that stops there by chance passes.
 - Whether an asset looks like its name is not checked.
-- After a change to the scene or `ros/robot.json`, start again from `language-tasks` (tasks and runs that do not fit are refused).
+- After a change to the scene or `ros/robot.json`, start again from `language-tasks`. Another robot is refused before driving,
+  another scene when the runs are scored.
