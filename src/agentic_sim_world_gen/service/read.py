@@ -15,7 +15,7 @@ from typing import Any
 
 from agentic_sim_world_gen import service as core
 from agentic_sim_world_gen.assets.generic import is_rug
-from agentic_sim_world_gen.assets.record import wants_box_collider
+from agentic_sim_world_gen.assets.record import wants_box_collider, wants_mesh_collider
 from agentic_sim_world_gen.scene.spec import (
     Assumption,
     LayoutOption,
@@ -164,6 +164,9 @@ def status(scene: str | Path) -> dict[str, Any]:
                                        else "box (set_collider)")
         elif p.asset is not None and is_rug(p.asset) and o.collider == "box":
             objects[-1]["collider"] = "the rug's real shape and thickness (set_collider box)"
+        elif p.asset is not None and wants_mesh_collider(o.collider, p.asset):
+            objects[-1]["collider"] = ("box (mesh needs the asset's file on this machine)" if p.asset.uri.startswith(("http://", "https://"))
+                                       else "the shape that is seen, or its own colliders if it has any (set_collider mesh)")
         elif o.collider == "none":
             objects[-1]["collider"] = "none (set_collider)"
         if p.asset is not None and p.asset.screens:

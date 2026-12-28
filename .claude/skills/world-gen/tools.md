@@ -939,14 +939,15 @@ user wants nothing moved for them; on applies the fixes now.
 
 Static box collider (the asset's bounding box, invisible, never moves) so robots and other objects do not
 pass through. auto (default): added only for assets known to have no physics (status shows "collider").
-box: always, when check_in_isaac reports no_collider for an asset auto did not catch. none: never.
+box: always, when check_in_isaac reports no_collider for an asset auto did not catch. mesh: the shape that is
+seen instead of a solid box, so that things can stand on the boards of a shelf. none: never.
 
 A generic rug has a 1 mm collider (furniture stands in its pile); box gives it its real shape and thickness, to see
 whether a robot gets over its edge. Furniture that overlaps it is then reported (physics would push it up).
 
 - `scene_dir`: str
 - `object_id`: str
-- `collider`: auto|box|none
+- `collider`: auto|box|mesh|none
 
 ## set_fill
 
@@ -1655,7 +1656,7 @@ How one object is placed in a layout option: only the fields given are changed.
 - `screen`?: Screen — image to show on the asset's screens (signage), instead of the asset's own
 - `screen_on`?: bool — false = the screen switched off (painted black); true = the asset's own lit picture; null = by room.place: a monitor / TV in an office, school or lab is off. An image (screen) wins
 - `tint`?: [Tint] — new colors for the asset's materials (later entries win); a bare "#rrggbb" = the main color
-- `collider`?: auto|box|none — static box collider (the asset's bbox, invisible, never moves) for assets without physics: auto = only when the asset is known to have none (SimReady with no PhysX variant and no rigid body), box = always (check reported no_collider), none = never. A generic rug: auto = 1 mm, box = its real shape and thickness, so that a robot meets its edge
+- `collider`?: auto|box|mesh|none — static box collider (the asset's bbox, invisible, never moves) for assets without physics: auto = only when the asset is known to have none (SimReady with no PhysX variant and no rigid body), box = always (check reported no_collider), mesh = the shape that is seen, so that things can stand on the boards of a shelf, none = never. A generic rug: auto = 1 mm, box = its real shape and thickness, so that a robot meets its edge
 - `front_offset_deg`?: num — correction added to the assumed asset front (e.g. 180 if it ends up backwards)
 - `placed_by_user`?: bool — set by the service: the user put it here (moved it on the preview, or asked for the move: correction=true); the automatic fixes leave it where it is
 - `decor`?: bool — added by Room.density, not asked for; re-made when the density changes

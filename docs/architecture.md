@@ -233,7 +233,7 @@ classDiagram
   inputs/               入力の写真（出典は <stem>.source.json）
   photo_fit.json / compare.png   写真から推定したときの結果と見比べ
   nav/                  ロボット用のナビ地図（map.pgm・map.yaml、nav_map）、goals.json・goals.png・places.json・robot.json・nav2/（launch.py・run_goals.py・goals.yaml）、keepout_mask・speed_mask の pgm・yaml（区域があるときだけ）、slam_truth の pgm・yaml と slam_eval の json・png（SLAMの地図の採点）、world.sdf（同じ材料のGazeboのワールド）、map3d の pcd・bt・json（3Dの点群とOctoMap）、`<名前>.building.yaml`・rmf_map.png（Open-RMFの建物地図、`rmf-map`）
-  moveit/               `<名前>.scene`（MoveIt 2の衝突物、`moveit-scene`）
+  moveit/               `<名前>.scene`（MoveIt 2の衝突物、`moveit-scene`）と`<名前>.json`（座標系と、どの版のシーンから作ったか）
   variants/             シーンのバリエーション（make_variants。元のシーンに nav/ があれば1件ごとに nav/ も。isaac=true の地図は除く）
   moved/                地図を作った後に家具が動いた写し（moved-copies、NN = 動いた数。nav/・ros/ は元のまま、moved.json に動かした物と塞がった場所）
   language_tasks/       言葉の指示の課題 tasks.json（指示だけ）と answers.json（答え。language-tasks）

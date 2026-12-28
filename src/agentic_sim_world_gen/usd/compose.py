@@ -20,7 +20,7 @@ from pathlib import Path
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdSemantics, Vt
 
 from agentic_sim_world_gen import atomic
-from agentic_sim_world_gen.assets.record import wants_box_collider
+from agentic_sim_world_gen.assets.record import wants_box_collider, wants_mesh_collider
 from agentic_sim_world_gen.assets.shelves import ARCHVIS
 from agentic_sim_world_gen.layout.array import instances, unit_size
 from agentic_sim_world_gen.layout.frame import front_local_deg, norm_deg
@@ -411,6 +411,31 @@ def add_box_collider(stage: Usd.Stage, path: str, a, lower: float = 0.0) -> None
     cube.GetPrim().SetCustomDataByKey("agentic_sim_world_gen:collider", "box")
 
 
+def add_mesh_colliders(stage: Usd.Stage, ref_path: str) -> int:
+    """Every shape that is seen below ref_path becomes a static collider, meshes triangle by triangle: a box can stand on a board
+    of a shelf, whose bounding box is solid. Returns how many; 0 when the asset's file cannot be read here. An asset with
+    colliders or bodies of its own stays as it is (PhysX takes no triangle meshes on moving bodies)."""
+    ref = stage.GetPrimAtPath(ref_path)
+    parts = list(Usd.PrimRange(ref, Usd.TraverseInstanceProxies()))
+    own = sum(p.HasAPI(UsdPhysics.CollisionAPI) for p in parts)
+    if own or any(p.HasAPI(UsdPhysics.RigidBodyAPI) for p in parts):
+        return own  # 0 for a body without colliders: a box
+    while closed := [p for p in Usd.PrimRange(ref) if p.IsInstance()]:  # an instance takes no overrides below it
+        for p in closed:
+            p.SetInstanceable(False)
+    n = 0
+    for p in list(Usd.PrimRange(ref)):
+        if p.GetTypeName() not in ("Mesh", "Cube", "Sphere", "Cylinder", "Capsule", "Cone") or UsdGeom.Imageable(p).ComputePurpose() in (UsdGeom.Tokens.guide, UsdGeom.Tokens.proxy):
+            continue
+        if UsdGeom.Imageable(p).ComputeVisibility() == UsdGeom.Tokens.invisible:
+            continue
+        UsdPhysics.CollisionAPI.Apply(p)
+        if p.IsA(UsdGeom.Mesh):
+            UsdPhysics.MeshCollisionAPI.Apply(p).CreateApproximationAttr(UsdPhysics.Tokens.none)
+        n += 1
+    return n
+
+
 def _lay_flat_ops(xf: UsdGeom.Xformable, a, o) -> None:
     """Tip the product onto its back (fill.lay_flat): its front F turns up, its top toward -F, and the
     result sits on z = 0 centered on the slot. In the pivot frame a point (f along F, lateral, z) goes to
@@ -452,7 +477,8 @@ def _add_asset(stage: Usd.Stage, path: str, a, uri: str, o, inst) -> None:
     px, py, pz = a.pivot
     xf.AddTranslateOp(opSuffix="pivot").Set(Gf.Vec3d(-px, -py, -pz))
 
-    if wants_box_collider(o.collider, a):
+    if wants_box_collider(o.collider, a) or (
+            wants_mesh_collider(o.collider, a) and not add_mesh_colliders(stage, f"{path}/{ASSET_CHILD}")):
         add_box_collider(stage, path, a)
     _place_reset_parts(stage, path, a, uri)
 

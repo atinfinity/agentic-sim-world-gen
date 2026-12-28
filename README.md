@@ -189,7 +189,7 @@ Main tools (arguments for all 69 are in [.claude/skills/world-gen/tools.md](.cla
 | view_fronts | Render each object from its assumed front in Isaac Sim to check orientation (Ubuntu only; fill products excluded; narrow it with `ids`) |
 | check_in_isaac | Physics check plus screenshots in Isaac Sim, headless (Ubuntu only). `live=true` checks on the screen of a running Isaac Sim; `draft=true` renders the no-physics draft |
 | finish | The finishing pass in one call: write USD (if stale), physics check, check against the request, licenses. It stops if something needs fixing |
-| set_collider | Give an asset with no collision shape an invisible box collider |
+| set_collider | Give an asset with no collision shape an invisible collider: a box, or the shape that is seen |
 | set_input / compare_photo | Record the source and camera of an input photo / render from the same viewpoint and show it side by side (Ubuntu only) |
 | fit_photos | With several photos of one room, solve the room size, openings and each camera from landmarks in the photos |
 | place_from_photos / measure_photo | Place objects whose positions were found from photos / compare a photo with dimensions |

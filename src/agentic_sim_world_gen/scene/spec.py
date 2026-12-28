@@ -666,11 +666,12 @@ class ObjectSpec(BaseModel):
         default_factory=list,
         description="new colors for the asset's materials (later entries win); a bare \"#rrggbb\" = the main color",
     )
-    collider: Literal["auto", "box", "none"] = Field(
+    collider: Literal["auto", "box", "mesh", "none"] = Field(
         default="auto",
         description="static box collider (the asset's bbox, invisible, never moves) for assets without physics: "
         "auto = only when the asset is known to have none (SimReady with no PhysX variant and no rigid body), "
-        "box = always (check reported no_collider), none = never. A generic rug: auto = 1 mm, box = its real shape and "
+        "box = always (check reported no_collider), mesh = the shape that is seen, "
+        "so that things can stand on the boards of a shelf, none = never. A generic rug: auto = 1 mm, box = its real shape and "
         "thickness, so that a robot meets its edge",
     )
     front_offset_deg: float = Field(

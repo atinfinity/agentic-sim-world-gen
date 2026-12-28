@@ -1,6 +1,7 @@
 """The scene as collision objects of MoveIt 2 (no network, no MoveIt). The reader here follows
 PlanningScene::loadGeometryFromStream; MoveIt 2 (Jazzy) itself read such files, see docs/use-ros2-maps.md."""
 
+import json
 import math
 
 import pytest
@@ -66,6 +67,8 @@ def test_one_mesh_per_object_in_the_frame_of_the_scene(tmp_path):
     r = service.moveit_scene(d)
     assert r["ok"] and r["frame"] == "map" and "warnings" not in r, r
     assert r["files"]["scene"] == str(d / "moveit" / "my_room.scene")
+    made = json.loads((d / "moveit" / "my_room.json").read_text())
+    assert made["frame"] == "map" and made["made_from"]
     name, objs = read(d / "moveit" / "my_room.scene")
     assert name == "my_room"
     assert {"desk", "Room/Floor", "Room/Wall_N", "Room/Wall_E", "Room/Wall_S", "Room/Wall_W"} == set(objs)

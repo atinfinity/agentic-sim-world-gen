@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 import pytest
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 
 from agentic_sim_world_gen import polyhaven_models as ph
 from agentic_sim_world_gen import service
@@ -17,6 +17,7 @@ from agentic_sim_world_gen.assets.providers.polyhaven import PolyHavenProvider
 from agentic_sim_world_gen.license import report, to_markdown
 from agentic_sim_world_gen.origin import origin
 from agentic_sim_world_gen.scene.spec import ResolvedScene
+from agentic_sim_world_gen.usd.compose import add_mesh_colliders
 
 DL = "https://dl.polyhaven.org/file/ph-assets/Models"
 CHAIR_RAW = {
@@ -200,6 +201,7 @@ def test_scene(site, tmp_path):
         service.set_provider(None)
     stage = Usd.Stage.Open(res["usd"])
     asset = stage.GetPrimAtPath("/World/Objects/chair/Asset")
+    assert not any(p.HasAPI(UsdPhysics.CollisionAPI) for p in Usd.PrimRange(asset))
     refs = asset.GetMetadata("references").GetAddedOrExplicitItems()
     assert refs[0].assetPath == "./assets/polyhaven/dining_chair_02/model.usda"
     assert (d / "assets/polyhaven/dining_chair_02/textures/chair_rough_1k.exr").exists()
@@ -207,6 +209,20 @@ def test_scene(site, tmp_path):
     assert stage.GetPrimAtPath("/World/Objects/chair/Collider").IsValid()  # no physics in the model: a static box
     assert obj.GetCustomDataByKey("agentic_sim_world_gen:license") == "CC0-1.0" and obj.GetCustomDataByKey("agentic_sim_world_gen:author") == "Kizzy"
     assert obj.GetCustomDataByKey("agentic_sim_world_gen:origin")["version"] == "f" * 40
+    # the shape that is seen instead
+    assert service.set_collider(d, "chair", "mesh")["objects"][0]["collider"].startswith("the shape that is seen")
+    assert add_mesh_colliders(stage, "/World/Objects/chair/Asset") > 0
+    solid = [p for p in Usd.PrimRange(asset) if p.HasAPI(UsdPhysics.CollisionAPI)]
+    assert solid and all(p.IsA(UsdGeom.Mesh) for p in solid)
+    assert {UsdPhysics.MeshCollisionAPI(p).GetApproximationAttr().Get() for p in solid} == {"none"}
+    # an asset with a body or colliders of its own keeps them, and a shape need not be a mesh
+    own = Usd.Stage.CreateInMemory()
+    UsdGeom.Xform.Define(own, "/A")
+    UsdGeom.Cube.Define(own, "/A/board")
+    assert add_mesh_colliders(own, "/A") == 1 and own.GetPrimAtPath("/A/board").HasAPI(UsdPhysics.CollisionAPI)
+    UsdPhysics.RigidBodyAPI.Apply(UsdGeom.Xform.Define(own, "/B").GetPrim())
+    UsdGeom.Mesh.Define(own, "/B/m")
+    assert add_mesh_colliders(own, "/B") == 0 and not own.GetPrimAtPath("/B/m").HasAPI(UsdPhysics.CollisionAPI)
     box = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default"]).ComputeWorldBound(asset).ComputeAlignedRange()
     assert box.GetMin()[2] == pytest.approx(0, abs=1e-6)
     assert sorted(round(v, 3) for v in box.GetSize()[:2]) == [0.43, 0.58]

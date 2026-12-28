@@ -1,6 +1,6 @@
 # Driving experiments
 
-Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, next to other robots, between floors, among walking people, and after furniture has moved, score agents that follow instructions in words, and search for scenes in which Nav2 fails.
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, next to other robots, between floors, with an arm that carries things, among walking people, and after furniture has moved, score agents that follow instructions in words, and search for scenes in which Nav2 fails.
 
 ## Try a LiDAR that is fooled by glass and mirrors
 
@@ -321,6 +321,62 @@ Results with Isaac Sim 6.1.0, a TurtleBot3 Burger and the three-floor example wi
 - The robot stopped at most 0.28 m from the goal, and its localization error was at most 0.16 m.
 - Floors with a lot of furniture and buildings with more than one elevator were not tried. Several robots and the keepout and speed
   masks of the floors are not supported.
+
+## Carry an object to another piece of furniture
+
+A [robot with an arm](use-ros2-robot.md#a-robot-with-an-arm) takes a box from a shelf, drives to a desk and puts it down there.
+`carry_eval` does this again and again and prints how often it worked and in which stage it failed. Nav2 plans the base and
+MoveIt 2 the arm.
+
+![The arm takes a box from a shelf, and the robot drives to the desk in the next room and puts it down](../images/ros2_carry.gif)
+
+The video runs at 2x speed: from above, and below it the shelf (left) and the desk (right). The orange box is the one it carries.
+
+1. Install MoveIt 2 (it is not a dependency of `agentic_sim_world_gen_ros`).
+
+    ```bash
+    sudo apt install ros-jazzy-moveit ros-jazzy-moveit-resources-panda-moveit-config
+    ```
+
+2. Let the shelf and the desk collide as the shape that is seen: `set_collider(scene, "shelf", "mesh")` over MCP, and the same for
+   `"desk"`. With the box they have at first, nothing can stand inside the shelf.
+3. Run `compose`, `nav-map --radius 0.4`, `add-robot --model ridgeback_franka`, `ros2-pkg`, `moveit-scene` and colcon build.
+4. Run it in a terminal that has sourced the built package.
+
+    ```bash
+    ros2 run agentic_sim_world_gen_ros carry_eval <scene> --isaac-python <venv>/bin/python --from shelf --to desk --runs 10
+    ```
+
+A run has four stages:
+
+| Stage | What happens |
+|---|---|
+| `drive there` | drives to the first piece of furniture |
+| `take` | grasps the box and pulls it back over the base |
+| `drive on` | drives to the second piece |
+| `put` | puts the box down upright, lets go and pulls the arm back |
+
+- The box is 5 x 5 x 12 cm. Its place on the furniture comes from the shapes that `moveit-scene` wrote: a level surface 0.5 to 1.1 m
+  high with 0.25 m free above it and 0.11 m to each side (plus `--spread` where it is taken), and no door, divider or object in front.
+  If there is none, the command says so before anything drives.
+- Each run moves the box by up to `--spread` (default 0.05 m) and turns it by up to `--turn` (default 10°). The same `--seed` gives the
+  same places.
+- A run counts as carried when the box ends within 5 cm of its planned place and stands, tilted by at most 10°.
+- After a failed run the robot goes back to its start, folds the arm and goes on. When Isaac Sim, Nav2 or MoveIt ends, that is an
+  error, not a failed run.
+- The result is `<scene>/nav2_eval/carry.json`, the log of MoveIt `nav2_eval/move_group.log`.
+
+**Where the box and the robot are comes from the simulator.** No camera looks for the box, and there is only one grip force and one
+friction, so this does not predict the success rate of a real robot.
+
+Results from a shelf to a desk in the next room (two rooms, 9 x 4.5 m, joined by a 1.2 m opening; Isaac Sim 6.1.0, `--runs 10 --seed 1`,
+sim time):
+
+| Carried | Distance from the planned place | Tilt | Time per run |
+|---|---|---|---|
+| 10/10 | 0 to 1.5 cm | 0° | 63 to 91 s (median 86 s) |
+
+Other pairs of furniture were not tried.
 
 ## Nav2 among walking people
 

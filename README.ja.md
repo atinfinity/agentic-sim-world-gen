@@ -173,7 +173,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | view_fronts | 各物体を想定した正面からIsaac Simで描画（向きの確認、Ubuntuのみ。fillの商品は除く、`ids`で絞れる） |
 | check_in_isaac | Isaac Sim（headless）で物理チェック＋スクショ（Ubuntuのみ）。`live=true`で起動中のIsaac Simの画面上で確認、`draft=true`で物理なしの叩き台の描画 |
 | finish | 仕上げを1回で：USD出力（古ければ）→ 物理チェック → 指示との突き合わせ → ライセンス。直す物があればそこで止まる |
-| set_collider | 当たり判定の無いアセットに見えない箱の当たり判定を付ける |
+| set_collider | 当たり判定の無いアセットに見えない箱（または見えている形のまま）の当たり判定を付ける |
 | set_input / compare_photo | 入力写真の出典・撮影カメラの記録 / 写真と同じ視点で描画して並べる（Ubuntuのみ） |
 | fit_photos | 同じ部屋の写真が複数のとき、写真上の目印から部屋の寸法・開口・各カメラを求める |
 | place_from_photos / measure_photo | 写真で位置を求めた物をその位置・向きに置く / 写真と寸法を比べる |

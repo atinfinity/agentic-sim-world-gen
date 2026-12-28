@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,6 +28,7 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
         return {"ok": False, "error": "moveit_scene needs pxr; install usd-core (the `usd` extra)"}
     from agentic_sim_world_gen import atomic, map3d
     from agentic_sim_world_gen import moveit_scene as m
+    from agentic_sim_world_gen.preview.page import scene_hash
     from agentic_sim_world_gen.ros2_pkg import normalize_name
 
     if at is not None and (len(at) != 4 or not all(map(math.isfinite, at))):
@@ -51,6 +53,7 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
                 scene = core.load(scene_dir)
             except (FileNotFoundError, ValueError) as e:
                 return {"ok": False, "error": str(e)}
+            made_from = scene_hash(d)
             geo = map3d.read(_open(usd), closed_doors=True)
     except (Tf.ErrorException, ValueError) as e:
         return {"ok": False, "error": f"cannot read {usd}: {e}; run compose_scene again"}
@@ -89,6 +92,9 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
     try:
         dest.parent.mkdir(exist_ok=True)
         atomic.write(dest, m.text(name, objs))
+        # for a reader that has to know whether the file still fits the scene (carry_eval)
+        atomic.write(dest.with_suffix(".json"), json.dumps({"frame": "base" if base else "map", "at": list(at) if at else None,
+                                                            "made_from": made_from}))
     except OSError as e:
         return {"ok": False, "error": f"cannot write {dest}: {e}"}
     rows = [{"id": o.id, "triangles": len(o.triangles),

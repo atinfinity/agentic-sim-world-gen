@@ -106,6 +106,22 @@ trip the robot goes back to its start pose and the sweep goes on. A trip that fa
 simulator or Nav2 ends, that is an error, not a failed trip. The exit code is 0 when all trips were driven, also with failed ones
 among them. Writes `<building>/nav2_eval/floors.json`. One robot only.
 
+## `carry_eval`
+
+A robot with an arm (`agentic-sim-world-gen add-robot --model ridgeback_franka`) carries a box from one piece of furniture to another, again
+and again, and it says how often that worked and in which stage it failed:
+
+```bash
+sudo apt install ros-jazzy-moveit ros-jazzy-moveit-resources-panda-moveit-config   # not a dependency of this package
+agentic-sim-world-gen moveit-scene <scene>
+ros2 run agentic_sim_world_gen_ros carry_eval <scene> --isaac-python <venv>/bin/python --from shelf --to desk --runs 10
+```
+
+Nav2 drives the base, MoveIt 2 plans the arm around the furniture, and the plans are played on `/joint_command`. The stages are
+`drive there`, `take`, `drive on` and `put`. The box starts at a slightly different place and angle each time (`--spread`,
+`--turn`, `--seed`). It counts as carried when it stands within 5 cm of its place on the second piece. Where the box and the robot
+are comes from the simulator, not from a camera. Writes `<scene>/nav2_eval/carry.json`.
+
 ## `nav2_people_eval`
 
 Runs `nav2_eval` on one scene with different numbers of people walking about and prints one table:
