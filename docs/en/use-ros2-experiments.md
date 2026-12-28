@@ -492,7 +492,7 @@ and stops the scenes itself, so stop any other bringup first.
 
 | Option | Meaning |
 |---|---|
-| `--scales` | the size of the room, the places of its doors and the positions of the objects times this. The objects keep their size, so a smaller number means narrower aisles |
+| `--scales` | the size of the room, the places of its doors and the positions of the objects times this. The objects keep their size, so a smaller number means narrower aisles (default `1,0.85,0.7,0.65`) |
 | `--furniture` | how many objects stay (`all`: all of them). `--seed` decides which |
 | `--repeat` | runs to a place that was missed (default 3) |
 
@@ -507,6 +507,7 @@ and stops the scenes itself, so stop any other bringup first.
   found and the assets used. `<name>_search.json` has everything that was tried.
 - The scenes it tries are made in the `-o` folder as `<name>_…` and are replaced by the next run. A scene of the same name that this
   command did not make is left alone, and it ends with exit code 2.
+- `test` prints a note when the searches in the spec now pick other assets than when the scene was found.
 - The spec must be a single rectangular room given by width and depth (no floor plan, levels or columns).
 
 Exit code `1` is not an error, and it means something different for each command.
