@@ -1,0 +1,201 @@
+# Driving experiments
+
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, and on rugs and cables.
+
+## Try a LiDAR that is fooled by glass and mirrors
+
+Normally `/scan` sees glass and mirrors like any wall. Start with `optics:=true` and the rays pass through glass to what is
+behind it, and are reflected by mirrors (as if the room went on behind the mirror).
+
+```bash
+ros2 launch <package> bringup.launch.py nav2:=true optics:=true
+```
+
+- The launch file of an older package does not know this argument: run `ros2-pkg` and `colcon build` again.
+- If you start `ros_run.py` yourself (for example with `sim:=false`), give it `--optics` and `--glass-seen-deg`. The MCP
+  tools `sim_start` and `bringup_start` do not have this option.
+- It works on prims with the attribute `agentic_sim_world_gen:scan` (`"glass"` or `"mirror"`) and the colliders below them,
+  whatever their material looks like. The glass of generated automatic doors (`auto_sliding`) and windows has it (run
+  `compose` and what follows again for older scenes). Windows and doors filled with an asset do not.
+- With, for example, `glass_seen_deg:=5`, rays that hit the glass almost straight on (within this angle of its normal) still
+  return the distance to the glass. The default, 0, means that it is never seen.
+- A ray passes or bounces 8 times at most. If it hits nothing, the range is `inf`.
+
+Mark your own glass or mirror like this. `add-robot` writes `ros/robot.usda` anew, so run it again after that.
+
+```python
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+
+stage = Usd.Stage.Open("out/study/ros/robot.usda")
+wall = UsdGeom.Cube.Define(stage, "/World/GlassWall")  # 2 cm thick, 3.6 m wide, 2 m high
+wall.CreateSizeAttr(1.0)
+wall.AddTranslateOp().Set(Gf.Vec3d(3.5, 3.2, 1.0))
+wall.AddScaleOp().Set(Gf.Vec3f(0.02, 3.6, 2.0))
+UsdPhysics.CollisionAPI.Apply(wall.GetPrim())
+wall.GetPrim().CreateAttribute("agentic_sim_world_gen:scan", Sdf.ValueTypeNames.Token).Set("glass")  # "mirror" for a mirror
+stage.GetRootLayer().Save()
+```
+
+Glass that the LiDAR does not see is no obstacle in the costmap either. The remedy is to put it in the keepout mask. Run this
+after `nav-map` and before `ros2-pkg` (`nav-map` writes the masks anew; this example replaces the keepout and speed masks of
+the scene).
+
+```python
+import json
+from pathlib import Path
+from agentic_sim_world_gen import nav
+
+d = Path("out/study/nav")
+j = json.loads((d / "nav.json").read_text())
+(nx, ny), (ox, oy) = j["size"], j["origin"]
+g = nav.Grid(ox, oy, j["resolution"], nx, ny, [[nav.FREE] * nx for _ in range(ny)], source="keepout")
+for i, k in g.cells_in([(3.45, 1.4), (3.55, 1.4), (3.55, 5.0), (3.45, 5.0)]):  # where the glass stands [m]
+    g.cells[k][i] = nav.OCCUPIED
+nav.write_masks({"keepout": (g, {"areas": [{"id": "glass"}], "cells": g.count(nav.OCCUPIED)})}, d)
+```
+
+Results with Isaac Sim 6.1.0, a TurtleBot3 Burger and Nav2 in a 7 x 5 m room, with a glass wall that is not in the map (a
+1.4 m gap at its south end) and a 5 m wide mirror on the south wall. Three runs each to a goal behind the glass, with Nav2's
+top speed still at 0.5 m/s and not at the 0.22 m/s used now:
+
+![Three cases side by side: the robots of A and C go around through the gap and arrive, the robot of B runs into the glass and stops](../images/ros2_glass.gif)
+
+The three cases side by side, at 2x speed. A: default, B: `optics:=true`, C: `optics:=true` with the keepout mask. Top: a camera
+above the room. Bottom: the points of `/scan` (red) and the way driven (green). The upright line is the glass, the purple line the
+mirror; the red points below the purple line are mirror images.
+
+| `/scan` | Remedy | Arrived | Time (sim) | Closest the robot's center came to the glass | Largest AMCL error |
+|---|---|---|---|---|---|
+| default (sees the glass) | none | 3/3 | 31 to 35 s | 0.36 to 0.38 m | 0.10 to 0.12 m |
+| `optics:=true` | none | 0/3 | given up after 90 s | 0.04 m (the body touches it) | 0.04 to 0.06 m |
+| `optics:=true` | glass in the keepout mask | 3/3 | 30 to 31 s | 0.32 to 0.38 m | 0.06 to 0.11 m |
+
+- When the glass is not seen, the path goes straight through it. The robot runs into the glass and stops there; nothing
+  appears in the costmap, so every new plan leads to the same place.
+- With the glass in the keepout mask the robot goes around through the gap, although it still does not see the glass.
+- With the mirror, up to 139 of the 360 rays gave points behind the wall. In this room that is outside the map, so neither
+  the path nor the localization suffered. Mirrors along a corridor or in a corner were not tried.
+- Every case ran at 1.0 times real time. One `/scan` took 21 to 27 ms to compute instead of 8 to 11 ms.
+
+What this does not tell:
+
+- How much of the glass a real LiDAR misses depends on the model, the wavelength, the angle and dirt, and was not measured.
+  `optics:=true` is for trying the worst case, where it sees none of it.
+- Weak reflections from the surface of the glass, refraction, hazy mirrors and the intensity are not simulated. Depth images
+  of a camera do not change either.
+
+## Can it get over a rug or a cable?
+
+`scripts/isaac/traverse.py` drives the robot of `ros/robot.usda` (from `add-robot`) straight over edges, cables and other
+things, and prints a table of what it got over. It does not use the scene: the obstacles are made on the spot. Run it
+with Isaac Sim's Python (`<venv>`).
+
+```bash
+<venv>/bin/python scripts/isaac/traverse.py <scene>/ros/robot.usda \
+    --lanes rug:6 rug:10@45 cable:6 usd:cord/model.usdc --speeds 0.2 0.47 --out traverse.json
+```
+
+![A TurtleBot3 and a Nova Carter drive at rug edges and cables and get over them or stop](../images/ros2_rug_cable.gif)
+
+One run each at 0.2 m/s, shown at 2x speed. The TurtleBot3 gets over a 6 mm edge and stops at a 10 mm edge and a 9 mm cable. Nova
+Carter gets over a 20 mm edge and a 25 mm cable. The TurtleBot3 got over the 6 mm cable in this run, but only in 14 of 20.
+
+- `rug:<mm>` is a plate with the bevelled edge of a generated rug, `plate:<mm>` one with a square edge, `cable:<mm>` a
+  round cable fixed to the floor (`cables:` are two), `usd:<file>` a thing lying on the floor, and `rigid:<file>` a hard
+  stand-in for that soft thing with the same size, mass and friction, to compare. `@<deg>` is the angle between the
+  direction of travel and the edge (90 is straight across), `/<value>` the friction coefficient.
+- The robot is only told to drive forward; its heading is not corrected. "Over" means that the whole robot is past the
+  obstacle. If it got there still pushing the thing, that is `pushed` and does not count as over.
+- Physics runs on the GPU, as in `ros_run.py`. `--cpu` gives other results near the limit: at 0.47 m/s a TurtleBot3 got
+  over a 9 mm cable in 2 of 20 runs on the GPU and in 75 of 80 on the CPU.
+- Each run starts at a random distance and with random wheel angles (`--seed`). Near the limit 5 runs are too few.
+
+Results of 20 runs each in Isaac Sim 6.1.0. The slowest speed, the tilt and the change of heading are the worst of the 20
+(0.00 m/s also stands for a robot that was pushed back).
+
+**TurtleBot3 Burger** (wheel diameter 66 mm; the real robot's top speed is 0.22 m/s)
+
+| Obstacle | 0.2 m/s: over | slowest | tilt | heading | 0.47 m/s: over | slowest | tilt | heading |
+|---|---|---|---|---|---|---|---|---|
+| flat floor | 20/20 | 0.19 m/s | 1° | 1° | 20/20 | 0.45 m/s | 1° | 1° |
+| bevelled edge 2 mm | 20/20 | 0.17 m/s | 4° | 1° | 20/20 | 0.34 m/s | 13° | 3° |
+| bevelled edge 4 mm | 20/20 | 0.10 m/s | 9° | 2° | 20/20 | 0.26 m/s | 14° | 5° |
+| bevelled edge 6 mm | 20/20 | 0.03 m/s | 11° | 39° | 20/20 | 0.14 m/s | 15° | 46° |
+| bevelled edge 7 mm | 20/20 | 0.04 m/s | 14° | 45° | 18/20 | 0.00 m/s | 15° | 94° |
+| bevelled edge 8 mm | 15/20 | 0.00 m/s | 13° | 92° | 15/20 | 0.00 m/s | 17° | 112° |
+| bevelled edge 10 mm | 0/20 | 0.00 m/s | 3° | 2° | 1/20 | 0.00 m/s | 13° | 120° |
+| cable 3.5 mm | 20/20 | 0.12 m/s | 5° | 2° | 20/20 | 0.38 m/s | 16° | 2° |
+| cable 5 mm | 20/20 | 0.09 m/s | 5° | 7° | 20/20 | 0.30 m/s | 16° | 3° |
+| cable 6 mm | 14/20 | 0.00 m/s | 7° | 52° | 17/20 | 0.00 m/s | 16° | 90° |
+| cable 7 mm | 7/20 | 0.00 m/s | 7° | 52° | 13/20 | 0.00 m/s | 16° | 90° |
+| cable 8 mm | 0/20 | 0.00 m/s | 5° | 53° | 6/20 | 0.00 m/s | 16° | 89° |
+| cable 9 mm | 0/20 | 0.00 m/s | 1° | 1° | 2/20 | 0.00 m/s | 14° | 53° |
+| two 5 mm cables | 19/20 | 0.00 m/s | 8° | 51° | 20/20 | 0.03 m/s | 18° | 11° |
+| bevelled edge 6 mm, friction 0.3 | 6/20 | 0.00 m/s | 10° | 92° | 10/20 | 0.00 m/s | 14° | 93° |
+| bevelled edge 6 mm, friction 0.5 | 19/20 | 0.00 m/s | 11° | 92° | 20/20 | 0.16 m/s | 16° | 32° |
+| bevelled edge 6 mm, 45 deg | 20/20 | 0.03 m/s | 5° | 52° | 20/20 | 0.24 m/s | 9° | 16° |
+| cable 6 mm, 45 deg | 20/20 | 0.02 m/s | 6° | 45° | 20/20 | 0.15 m/s | 9° | 49° |
+
+**Nova Carter** (drive wheel diameter 280 mm)
+
+| Obstacle | 0.2 m/s: over | slowest | tilt | heading | 0.47 m/s: over | slowest | tilt | heading |
+|---|---|---|---|---|---|---|---|---|
+| flat floor | 20/20 | 0.20 m/s | 0° | 2° | 20/20 | 0.47 m/s | 0° | 1° |
+| bevelled edge 10 mm | 20/20 | 0.17 m/s | 1° | 1° | 20/20 | 0.43 m/s | 1° | 2° |
+| bevelled edge 20 mm | 20/20 | 0.11 m/s | 2° | 2° | 20/20 | 0.36 m/s | 2° | 3° |
+| bevelled edge 30 mm | 18/20 | 0.00 m/s | 4° | 5° | 20/20 | 0.28 m/s | 4° | 2° |
+| square edge 45 mm | 0/20 | 0.00 m/s | 5° | 5° | 16/20 | 0.00 m/s | 5° | 12° |
+| square edge 60 mm | 0/20 | 0.00 m/s | 7° | 13° | 0/20 | 0.00 m/s | 7° | 16° |
+| cable 9 mm | 20/20 | 0.17 m/s | 1° | 1° | 20/20 | 0.43 m/s | 1° | 1° |
+| cable 15 mm | 20/20 | 0.16 m/s | 2° | 1° | 20/20 | 0.40 m/s | 2° | 2° |
+| cable 25 mm | 20/20 | 0.10 m/s | 3° | 1° | 20/20 | 0.32 m/s | 3° | 1° |
+| cable 9 mm, 30 deg | 20/20 | 0.12 m/s | 1° | 6° | 20/20 | 0.40 m/s | 1° | 5° |
+
+- The TurtleBot3 always got over edges of up to 6 mm and cables of up to 5 mm (straight across, default friction). Above
+  that it stops in some runs, and it may turn a lot even when it gets over.
+- Nova Carter always got over the 20 mm edge and the 25 mm cable. At 0.2 m/s it sometimes stops at the 30 mm edge.
+- A generated rug in a scene normally has a 1 mm collider whatever its thickness, so its edge does not stop a robot. With
+  `set_collider` = `box` it collides with its real thickness and bevelled edge (furniture on it is lifted by the thickness).
+
+### Soft rugs and toys
+
+Rugs, clothes and soft toys are simulated as deformable bodies. With `--turn` the robot starts on the middle of the thing
+and turns on the spot by 360 degrees.
+
+```bash
+<venv>/bin/python scripts/isaac/traverse.py <scene>/ros/robot.usda --turn \
+    --lanes flat usd:rug/model.usdc rigid:rug/model.usdc
+```
+
+Results for Nova Carter (5 runs each) with a 12 mm rug (1.2 x 1.8 m, 5.6 kg) and a soft toy (30 cm tall, 276 g), both from
+[USDCraft-Daily-10K](https://huggingface.co/datasets/nvidia/USDCraft-Daily-10K) (Apache-2.0):
+
+| Run | Soft | Hard stand-in |
+|---|---|---|
+| Turn on the rug (1 rad/s) | full turn (at least 90 % of 360 deg) 0/5 | 5/5 (also 5/5 on the bare floor) |
+| Across the rug, 0.2 m/s | over 5/5, slowest 0.17 m/s | 5/5, 0.17 m/s |
+| Across the rug, 0.47 m/s | 5/5, 0.43 m/s | 5/5, 0.43 m/s |
+| Into the toy, 0.2 m/s | stopped 5/5 | stopped 4/5, pushed 1/5 |
+| Into the toy, 0.47 m/s | stopped 5/5 | stopped 2/5, pushed 3/5 |
+
+- With the default 32 solver iterations a deformable body sinks through the floor under the wheels, which then run on the
+  floor and not on the cloth. `traverse.py` uses 255. Raise `physxDeformableBody:solverPositionIterationCount` too when
+  you put deformable bodies in your own scene.
+- A run where the wheels went through the cloth and ran on the floor is `through` and does not count as over. The test is
+  meant for flat things under both wheels; crumpled clothes or a dragged cloth can be called `through` without it. It is
+  not made with `--turn`.
+- Results for clothes (a T-shirt, socks) are not usable even with 255 iterations: the cloth sinks below the floor.
+- Nor are those for a TurtleBot3 on a soft rug: it pitches forward at the edge and falls over (more than 60 degrees),
+  because the model's body has its center of mass right above the axle. Use a hard plate (`rug:<mm>` or `rigid:`) for it.
+- `/scan` does not see soft things: the LiDAR of `ros_run.py` is made of PhysX raycasts, and those of Isaac Sim 6.1 do not
+  hit deformable bodies. Whether Nav2 avoids soft things cannot be tried.
+
+### What these results do not tell
+
+- The friction coefficients were not measured on real floors or rugs. Check on the real robot near the limits (6 to 9 mm
+  for the TurtleBot3, 30 to 45 mm for Nova Carter).
+- The TurtleBot3's results depend on where the center of mass of its body is, which was not measured on a real robot. With
+  it 4 cm further back and 7 cm up, it got over the 6 mm edge in 3 of 10 runs and over the 5 mm cable in none, at 0.2 m/s
+  (10 of 10 for both with the asset's value).
+- `rug:<mm>` is a hard plate: no pile that gives way, no edge that curls up. Cables or clothes winding around an axle are
+  not simulated.

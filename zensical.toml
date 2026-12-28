@@ -19,7 +19,15 @@ nav = [
     { "手元の1台で使う" = "use-local.md" },
     { "ssh先のGPU機で使う" = "use-ssh.md" },
     { "クラウドのGPU機で使う" = "use-cloud.md" },
-    { "ROS 2 で使う" = "use-ros2.md" },
+    { "ROS 2 で使う" = [
+      "use-ros2.md",
+      { "ロボットとパッケージ" = "use-ros2-robot.md" },
+      { "ビルドと起動" = "use-ros2-launch.md" },
+      { "ドア・エレベーター・区域" = "use-ros2-facility.md" },
+      { "地図と書き出し" = "use-ros2-maps.md" },
+      { "走行の試験" = "use-ros2-experiments.md" },
+      { "MCP サーバーとテスト" = "use-ros2-tools.md" },
+    ] },
     { "CLIリファレンス" = "cli.md" },
   ] },
   { "開発者向け" = [

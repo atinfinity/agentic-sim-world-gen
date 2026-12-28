@@ -178,8 +178,8 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | fit_photos | 同じ部屋の写真が複数のとき、写真上の目印から部屋の寸法・開口・各カメラを求める |
 | place_from_photos / measure_photo | 写真で位置を求めた物をその位置・向きに置く / 写真と寸法を比べる |
 | nav_map | ロボット用の2D地図（Nav2のmap.pgm＋map.yaml）と、ドアから走れる範囲、Gazeboのワールド（world.sdf）。`map_3d=true`で3Dの点群とOctoMapも |
-| slam_eval | SLAMで作った地図を正解の地図（シーンをLiDARの高さで切ったもの）と比べて採点する（[ROS 2](docs/use-ros2.md#slam-の地図を作って採点する)） |
-| make_building | できあがったシーンを階として積み、エレベーターでつなぐ。ロボットがNav2で乗って別の階へ行ける（[ROS 2](docs/use-ros2.md#エレベーターで別の階へ行く)） |
+| slam_eval | SLAMで作った地図を正解の地図（シーンをLiDARの高さで切ったもの）と比べて採点する（[ROS 2](docs/use-ros2-maps.md#slam-の地図を作って採点する)） |
+| make_building | できあがったシーンを階として積み、エレベーターでつなぐ。ロボットがNav2で乗って別の階へ行ける（[ROS 2](docs/use-ros2-facility.md#エレベーターで別の階へ行く)） |
 | make_variants | 完成したシーンのバリエーション（アセット・配置・素材・サイズ）を作る |
 | generate_data | Replicatorで合成データ（RGB・2D bbox・セグメンテーション・深度、COCO/KITTIも）。カメラ・照明・床壁色をランダム化（Ubuntuのみ） |
 | license_report | 使用アセットのライセンス集計・帰属表示・警告、LICENSES.md出力 |

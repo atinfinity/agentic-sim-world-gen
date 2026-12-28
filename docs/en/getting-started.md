@@ -318,7 +318,7 @@ More example scenes in `examples/`: `supermarket`, `drugstore`, `bakery`, `books
 Main fields of check.json: `unstable` (moved or fell over), `sunk` (sank into the floor), `no_collider` (no collision shape),
 `static` (fixed objects that do not move; fine for furniture), and per object `max_displacement_m` and `moved_body`.
 For objects with `no_collider`, `set_collider` (`box`) adds an invisible box collider the same size as the asset (the object becomes a fixed, static object).
-A generated rug is different: with `box` its own shape (the real thickness and bevelled edge) becomes the collider, to see [whether a robot gets over it](use-ros2.md). Normally it is 1 mm whatever the thickness.
+A generated rug is different: with `box` its own shape (the real thickness and bevelled edge) becomes the collider, to see [whether a robot gets over it](use-ros2-experiments.md#can-it-get-over-a-rug-or-a-cable). Normally it is 1 mm whatever the thickness.
 SimReady assets known to have no physics (such as Vertiv racks) get one from the start.
 What is returned to Claude (MCP) or by `agentic-sim-world-gen check` is a summary: counts and maximum displacement per object ID, plus details only for problem objects (a few thousand characters even with many objects).
 

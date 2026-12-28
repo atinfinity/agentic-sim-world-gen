@@ -158,7 +158,7 @@ When `status` / `get_scene` carries one of these (the user acted on the preview 
      (doors only): `"style": "auto_sliding"` = glass sliding doors that open in Isaac Sim when anything with a
      collider comes within `sensor` m (default 1.0). `"style": "elevator"` = an elevator's landing door in an
      outside wall (`"car": [width, depth]`); several floors → one scene each, then `make_building`
-     (`docs/use-ros2.md`).
+     (`docs/use-ros2-facility.md`).
    - A door asset (leaf / frame) that fills an opening: give it the opening's id (`"opening": "toilet"`, no
      `position` / `layout`). It is centered on the wall and faces into the room; it does not count as out of
      the room, in the wall, or blocking its own door. Give openings an `id` when a door asset uses them.

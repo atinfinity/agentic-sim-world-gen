@@ -4,7 +4,7 @@
     python scripts/build_site.py --build    # ... and build: English (zensical.en.toml) -> site/, Japanese (zensical.toml) -> site/ja/
     python scripts/build_site.py --serve    # ... and serve site/ at http://127.0.0.1:8000/agentic-sim-world-gen/
 
-Each site has its top page (from the README) and the four guides in its language: docs/en/*.md and docs/*.md, with
+Each site has its top page (from the README) and the guides in its language: docs/en/*.md and docs/*.md, with
 docs/images shared. Nothing under build/ is committed: edit the READMEs and docs/. GitHub alerts (> [!WARNING]) become
 admonitions; README links to the guides stay inside the site, links to other files of the repository go to GitHub.
 The language switch opens the same page in the other language (docs/javascripts/lang.js).
