@@ -65,6 +65,7 @@
   "name": "amr",
   "robot_radius": 0.105
  },
+ "auto_fix": false,
  "nav2_fail": {
   "place": "dock:t4",
   "repeat": 3,
