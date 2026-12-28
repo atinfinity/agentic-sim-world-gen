@@ -128,7 +128,7 @@ def measure(r: AssetRecord, cache: Path) -> str | None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=ROOT / "src" / "agentic_sim_world_gen" / "data" / "archvis.jsonl.gz")
-    ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "agentic_sim_world_gen" / "archvis")
+    ap.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "agentic-sim-world-gen" / "archvis")
     ap.add_argument("--limit", type=int, help="only the first N assets of each pack (a trial)")
     a = ap.parse_args()
     session, rows = make_session(), []

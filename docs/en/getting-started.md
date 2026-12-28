@@ -329,7 +329,8 @@ What each item means (`exploded` is per object; `blew_up` appears only when "phy
 
 The source, author and license are recorded in each asset's customData `agentic_sim_world_gen:license` in the USD and in LICENSES.md.
 SimReady Central / SimReady (bundled with Isaac Sim) are mostly CC BY 4.0 (attribution required). Props, Environments and skies bundled with Isaac Sim are
-`NVIDIA-Isaac-Sim` (they follow the Isaac Sim license; take care with redistribution).
+`NVIDIA-Isaac-Sim` (they follow the Isaac Sim license; take care with redistribution). ArchVis assets are `NVIDIA-Omniverse-ArchVis`: free to use in your own
+projects, but NVIDIA's page says nothing about redistribution, so check before passing the files on.
 
 If an asset folder's `asset.json` has `image_credits` (photos or fonts used in textures), each one is listed in the
 "Material used in the assets" section of LICENSES.md, next to the name of the object that uses it (e.g. Noto Sans JP, SIL Open Font License 1.1).
@@ -339,6 +340,7 @@ and the USD customData `agentic_sim_world_gen:origin`). What is recorded depends
 
 - SimReady Central: the Hugging Face commit (included in the URL) and the path inside the dataset
 - Bundled with Isaac Sim: the release (e.g. 6.1) and the path. Files may be replaced within a release, so it is shown as "per release"
+- ArchVis: the URL and the path. The files carry no version, and NVIDIA can replace them
 - Your own folder (`local:`): the asset's own version (`version` in `asset.json`, or else `assetInfo.version` in the USD;
   e.g. v1.3.0), the git remote, the last commit that changed the asset's folder, and the file's SHA-256.
   If the folder has uncommitted changes, it warns "uncommitted changes" (the same files cannot be fetched again). Outside git, only the version and SHA-256

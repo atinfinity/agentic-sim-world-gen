@@ -314,7 +314,8 @@ Claude（MCP）や`agentic-sim-world-gen check`に返すのは要約で、物体
 
 USDの各アセットのcustomData `agentic_sim_world_gen:license`とLICENSES.mdに、出典・作者・ライセンスが記録される。
 SimReady Central / SimReady（Isaac Sim同梱）は主にCC BY 4.0（帰属表示が必要）。Isaac Sim同梱のProps・Environments・空は
-`NVIDIA-Isaac-Sim`（Isaac Simのライセンスに従う。再配布に注意）。
+`NVIDIA-Isaac-Sim`（Isaac Simのライセンスに従う。再配布に注意）。ArchVisは`NVIDIA-Omniverse-ArchVis`で、
+自分のプロジェクトでは自由に使えるが、再配布についてはNVIDIAのページに書かれていないので、配る前に確認する。
 
 アセットのフォルダの`asset.json`に`image_credits`（テクスチャに使った写真や書体）があれば、LICENSES.mdの
 「Material used in the assets」に1件ずつ、使っている物の名前と並べて出る（例: Noto Sans JP、SIL Open Font License 1.1）。
@@ -324,6 +325,7 @@ USDのcustomData `agentic_sim_world_gen:origin`）。記録する内容は出ど
 
 - SimReady Central：Hugging Faceのコミット（URLに入っている）とデータセット内のパス
 - Isaac Sim同梱：リリース（例6.1）とパス。リリース内で差し替わる可能性があるので「リリース単位」と表示
+- ArchVis：URLとパス。版の情報は無く、NVIDIAが差し替える可能性がある
 - 手持ちのフォルダ（`local:`）：アセット自身の版（`asset.json`の`version`、無ければUSDの`assetInfo.version`。
   例v1.3.0）、gitのリモート、そのアセットのフォルダを最後に変えたコミット、ファイルのSHA-256。
   フォルダに未コミットの変更があると「未コミットの変更」と警告する（同じものを取り直せない）。gitの外なら版とSHA-256だけ

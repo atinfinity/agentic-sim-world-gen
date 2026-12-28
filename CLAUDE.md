@@ -5,7 +5,7 @@
 ## 目的
 
 自然言語・写真・間取り図の指示から、エージェントがアセットを選んで配置し、Isaac Sim 用ワールド（USD）を生成する。
-アセット源：SimReady Central（HF）、Isaac Sim 同梱アセット、サードパーティ USD フォルダ（`local:<dir>`）。
+アセット源：SimReady Central（HF）、Isaac Sim 同梱アセット、Poly Haven、Omniverse ArchVis、サードパーティ USD フォルダ（`local:<dir>`）。
 
 ## 方針
 
