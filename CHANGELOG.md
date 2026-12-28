@@ -7,6 +7,20 @@ written by [release-please](https://github.com/googleapis/release-please) from t
 [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) titles of the merged pull requests;
 0.2.0 and 0.1.0 follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.5.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+
+### Added
+
+* add a robot with an arm (ridgeback_franka) ([#226](https://github.com/atinfinity/agentic-sim-world-gen/issues/226)) ([8f2cf0c](https://github.com/atinfinity/agentic-sim-world-gen/commit/8f2cf0c2d69425f028861b6fc5c59f0680e3a37d))
+* carry an object to another piece of furniture and report the success rate ([#228](https://github.com/atinfinity/agentic-sim-world-gen/issues/228)) ([7d00798](https://github.com/atinfinity/agentic-sim-world-gen/commit/7d0079843ecb4d2934e81e4c017a99312edf0261))
+* evaluate trips between the floors of a building ([#224](https://github.com/atinfinity/agentic-sim-world-gen/issues/224)) ([15e41ac](https://github.com/atinfinity/agentic-sim-world-gen/commit/15e41ac7a52145b7f712087f71cafa3f7a4f6ef6))
+
+
+### Fixed
+
+* stop Isaac Sim when a signal arrives while it is starting ([#227](https://github.com/atinfinity/agentic-sim-world-gen/issues/227)) ([699452b](https://github.com/atinfinity/agentic-sim-world-gen/commit/699452b71e9f7b85c249c1ff3bd29140ccfd2f16))
+
 ## [0.4.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 
