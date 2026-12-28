@@ -54,7 +54,8 @@ ROBOTS: dict[str, dict[str, Any]] = {
         "odom_hz": 30,  # rate of /odom and /tf (odom -> base_link) [Hz]
         # add-robot --camera: the camera prim goes below `parent` (relative to the robot root; the link it
         # moves with), at xyz [m] in that link: in front of and above the body, below the LiDAR's top plate.
-        "camera_mount": {"parent": "Geometry/base_footprint/base_link", "xyz": [0.05, 0.0, 0.15]},
+        # parent_z [m]: that link above the ground (base_joint of the URDF); it is not turned or shifted.
+        "camera_mount": {"parent": "Geometry/base_footprint/base_link", "xyz": [0.05, 0.0, 0.15], "parent_z": 0.01},
     },
     # NVIDIA Nova Carter through Isaac Sim's ROS 2 sample. Values read from the 6.1 asset files
     # (Robots/NVIDIA/NovaCarter/...): base_link is chassis_link/base_link (identity, on the ground between the drive
@@ -85,7 +86,7 @@ ROBOTS: dict[str, dict[str, Any]] = {
         "frictionless": [],  # the casters are swivel wheels with joints
         "odom_hz": 30,
         # at the height of the front Hawk (0.35); the housing ends at the body's front face (x 0.14)
-        "camera_mount": {"parent": "chassis_link", "xyz": [0.125, 0.0, 0.35]},
+        "camera_mount": {"parent": "chassis_link", "xyz": [0.125, 0.0, 0.35], "parent_z": 0.0},
     },
 }
 
@@ -108,6 +109,13 @@ H_APERTURE = 20.955  # [mm] USD's default horizontal aperture; the focal length 
 def camera_prim(spec: dict[str, Any]) -> str:
     """Path of the camera prim of add-robot --camera for a robot `spec` (a row of ROBOTS)."""
     return f"{ROBOT_PRIM}/{spec['camera_mount']['parent']}/{CAMERA_NAME}"
+
+
+def camera_lens_pose(spec: dict[str, Any]) -> dict[str, Any]:
+    """Where the camera of a row of ROBOTS is: "xyz" [m], x and y in base_link, z above the ground; "axes", its forward,
+    left and up in base_link. (A URDF's comes from its converted USD: service.robot.)"""
+    x, y, z = spec["camera_mount"]["xyz"]
+    return {"xyz": [x, y, round(z + spec["camera_mount"]["parent_z"], 4)], "axes": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]}
 
 
 def camera_lens(width: int, height: int, hfov_deg: float) -> tuple[float, float, float]:

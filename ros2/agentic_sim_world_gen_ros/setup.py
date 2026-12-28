@@ -24,6 +24,7 @@ setup(
             "nav2_people_eval = agentic_sim_world_gen_ros.people_eval:main",
             "nav2_sensor_eval = agentic_sim_world_gen_ros.sensor_eval:main",
             "nav2_moved_eval = agentic_sim_world_gen_ros.moved_eval:main",
+            "nav2_language_eval = agentic_sim_world_gen_ros.language_eval:main",
             "generate_world_server = agentic_sim_world_gen_ros.generate_world_server:main",
         ],
     },

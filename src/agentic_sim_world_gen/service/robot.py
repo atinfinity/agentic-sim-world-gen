@@ -26,6 +26,32 @@ URDF_DIR = "urdf"  # ros/urdf/<name>/: the converted USD of a user's URDF, refer
 NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
 
+def mapped_robot(d: Path) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any], Any]:
+    """What the map and the robot of the scene directory d say, for work that builds on both: (places, nav/robot.json,
+    ros/robot.json, nav.Robot of the robot's half width). ValueError when one is missing or the map is not of the scene."""
+    from agentic_sim_world_gen import nav
+    from agentic_sim_world_gen.preview.page import scene_hash
+
+    nav_dir, ros_dir = d / core._isaac.NAV_DIR, d / ROS_DIR
+    try:
+        made = json.loads((nav_dir / "nav.json").read_text()).get("made_from")
+        places = json.loads((nav_dir / "places.json").read_text())["places"]
+        rb = json.loads((nav_dir / "robot.json").read_text())
+    except (OSError, ValueError, KeyError) as e:
+        raise ValueError(f"no usable map in {nav_dir} ({e}): run nav_map first") from None
+    if made != scene_hash(d):
+        raise ValueError("the scene changed after its map was made: run nav_map again first")
+    try:
+        robot = json.loads((ros_dir / "robot.json").read_text())
+        robot["pose"], float(robot["radius"])
+        half = footprint.half_width(robot)
+    except (OSError, ValueError, KeyError) as e:
+        raise ValueError(f"no usable robot in {ros_dir} ({e}): run add_robot first") from None
+    # half the width, as nav_map: a circle out to the corners calls places lost that a long robot does reach
+    body = nav.Robot(radius=half, height=rb["height"], min_height=rb["min_height"], step=rb["step"])
+    return places, rb, robot, body
+
+
 def _load_robot_spec(robot_spec: dict[str, Any] | str | Path | None) -> dict[str, Any]:
     if robot_spec is None:
         return {}
@@ -57,9 +83,9 @@ def _package_roots(urdf: Path, names: list[str], given: dict[str, str]) -> tuple
 def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
     """Open the converted USD (pxr) and check it against the row: the wheel joints, an articulation root and the
     frame links must be there. Returns {"ok": False, "error"} or {"ok": True, "frame_prims", "frictionless",
-    "camera_parent"}: prim paths relative to the robot root (the asset's default prim); and "scan_z", the height [m] of
-    frames.base_scan above that root."""
-    from pxr import Sdf, Usd, UsdGeom, UsdPhysics
+    "camera_parent"}: prim paths relative to the robot root (the asset's default prim); "scan_z", the height [m] of
+    frames.base_scan above that root; and "lens", the camera in the root's frame: (its place [m], [forward, left, up])."""
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
     stage = Usd.Stage.Open(str(usd))
     default = stage.GetDefaultPrim() if stage else None
@@ -134,10 +160,15 @@ def _inspect_urdf_usd(usd: Path, row: dict[str, Any]) -> dict[str, Any]:
     if bad:
         return {"ok": False, "error": "; ".join(bad)}
     xf = UsdGeom.XformCache()
-    rel_scan = (xf.GetLocalToWorldTransform(stage.GetPrimAtPath(prims[row["frames"]["base_scan"]]))
-                * xf.GetLocalToWorldTransform(default).GetInverse())
+    to_root = xf.GetLocalToWorldTransform(default).GetInverse()
+    rel_scan = xf.GetLocalToWorldTransform(stage.GetPrimAtPath(prims[row["frames"]["base_scan"]])) * to_root
+    lens = None
+    if row.get("camera_mount"):
+        m = xf.GetLocalToWorldTransform(stage.GetPrimAtPath(prims[row["camera_mount"]["parent"]])) * to_root
+        lens = (list(m.Transform(Gf.Vec3d(*row["camera_mount"]["xyz"]))),
+                [list(m.TransformDir(Gf.Vec3d(*a)).GetNormalized()) for a in ((1, 0, 0), (0, 1, 0), (0, 0, 1))])
     return {"ok": True, "frame_prims": frame_prims, "frictionless": rels, "camera_parent": cam_parent,
-            "scan_z": round(float(rel_scan.ExtractTranslation()[2]), 4)}
+            "lens": lens, "scan_z": round(float(rel_scan.ExtractTranslation()[2]), 4)}
 
 
 def _prepare_urdf(urdf: str | Path, robot_spec: dict[str, Any] | str | Path | None, camera: bool) -> dict[str, Any]:
@@ -217,6 +248,18 @@ def _root_pose(base: tuple[float, float, float] | None, x: float, y: float, yaw:
     a = math.radians(yaw) - base[2]
     return (x - math.cos(a) * base[0] + math.sin(a) * base[1], y - math.sin(a) * base[0] - math.cos(a) * base[1],
             math.degrees(a))
+
+
+def _in_base(lens: tuple[list[float], list[list[float]]], base: tuple[float, float, float], lift: float) -> dict[str, Any]:
+    """robot.json's camera "lens" (as usd.robot.camera_lens_pose) from its place in the root link's frame: base_link is at
+    `base` (x, y [m], yaw [rad]) in it, and it is `lift` [m] above the ground."""
+    c, s = math.cos(base[2]), math.sin(base[2])
+
+    def turned(v: list[float]) -> list[float]:
+        return [round(c * v[0] + s * v[1], 4) + 0.0, round(c * v[1] - s * v[0], 4) + 0.0, round(v[2], 4) + 0.0]
+
+    (x, y, z), axes = lens
+    return {"xyz": turned([x - base[0], y - base[1], z + lift]), "axes": [turned(a) for a in axes]}
 
 
 def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: str | None = None,
@@ -364,9 +407,11 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         info["frame_prims"] = spec["frame_prims"]
     if camera:  # the camera's topics also go into "topics", the list the ROS 2 side checks
         cam = _robot.CAMERA
+        lens = _in_base(found["lens"], prep["uspec"].base_in_root, lift) if prep else _robot.camera_lens_pose(spec)
         info["topics"] = {**spec["topics"], **{f"camera_{k}": v for k, v in cam["topics"].items()}}
         info["camera"] = {"prim": _robot.camera_prim(spec), "width": cam["width"], "height": cam["height"],
-                          "hz": cam["hz"], "hfov_deg": cam["hfov_deg"], "topics": cam["topics"], "frames": cam["frames"]}
+                          "hz": cam["hz"], "hfov_deg": cam["hfov_deg"], "lens": lens,
+                          "topics": cam["topics"], "frames": cam["frames"]}
     (d / ROS_DIR / "robot.json").write_text(json.dumps(info, ensure_ascii=False, indent=1))
     return {"ok": True, "summary": f"{model} at ({x:.2f}, {y:.2f}), yaw {yaw:.0f} deg"
             + (f" ({row['name']})" if row else "") + (", with a camera" if camera else ""),

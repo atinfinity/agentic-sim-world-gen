@@ -265,6 +265,7 @@ def test_camera_prim(scene):
     info = json.loads((scene / "ros" / "robot.json").read_text())
     c = info["camera"]
     assert c["prim"] == CAM and (c["width"], c["height"], c["hz"], c["hfov_deg"]) == (640, 480, 5, 69.0)
+    assert c["lens"] == {"xyz": [0.05, 0.0, 0.16], "axes": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
     assert c["topics"] == CAMERA["topics"] and c["frames"] == {"link": "camera_link", "optical": "camera_optical_frame"}
     assert info["topics"]["camera_image"] == "/camera/image_raw"
     assert info["topics"]["camera_depth_camera_info"] == "/camera/depth/camera_info"

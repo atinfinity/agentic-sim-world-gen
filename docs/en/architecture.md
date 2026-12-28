@@ -235,6 +235,7 @@ A scene is "the directory that contains `scene.resolved.json`". The main files c
   moveit/               `<name>.scene`, the collision objects for MoveIt 2 (`moveit-scene`)
   variants/             scene variations (make_variants); each with its own nav/ if the scene has one, without the isaac=true map
   moved/                copies in which furniture moved after the map was made (moved-copies; NN = how many; nav/ and ros/ as they were, moved.json has the moves and the blocked places)
+  language_tasks/       tasks in words: tasks.json (only the words) and answers.json (language-tasks)
   sdg/                  synthetic data
 ```
 
