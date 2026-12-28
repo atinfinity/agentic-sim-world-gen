@@ -146,3 +146,54 @@ future = client.send_goal_async(goal, lambda m: print(m.feedback.stage))
 - 一度に作るのは 1 つ。作っている間の goal は断る(rejected)。同じ`output_root`を使う別のサーバーが作っている間は、受け付けた後に`failed_stage: input`で失敗する。
 - 取り消すと、動いている段階の処理を止める。
 - 覚えた好み(`agentic-sim-world-gen prefs`)は使わない。使うと、同じ goal でも人によって違うワールドになるため。
+
+## 標準の simulation_interfaces で操作する
+
+`simulation_interfaces`(シミュレーターを操作する ROS 2 の標準のサービス)だけを知っているクライアントから、作ったシーンを開き、物を足し、やり直せる。既定は無効。
+
+```bash
+ros2 launch <パッケージ名> bringup.launch.py simulation_interfaces:=true isaac_python:=<venv>/bin/python
+# launch を使わないとき: ros_run.py <scene>/ros/robot.usda --simulation-interfaces
+
+sudo apt install ros-jazzy-simulation-interfaces    # クライアント側。rosdep でも入る
+ros2 run agentic_sim_world_gen_ros sim_interfaces_check --world <シーン名> \
+    --uri /Isaac/Environments/Simple_Warehouse/Props/SM_CardBoxA_01.usd --at 4.0 1.4 0
+```
+
+![ロボットのカメラの画像。左は物を足す前、右は段ボール箱を足した後](images/ros2_spawn_box.png)
+
+ロボットのカメラの画像。左は物を足す前、右は`spawn_entity`で段ボール箱を足した後。
+
+`sim_interfaces_check`は、ワールドを読み込む → 動かす → 物を足す → 物の位置を聞く → リセットする → 物が無いことを確かめる、を`simulation_interfaces`だけで行う(終了コードは 0 = 全部できた、1 = できなかった、2 = サービスが無い)。
+
+Isaac Sim 6.1.0 に入っている拡張`isaacsim.ros2.sim_control`を`ros_run.py`の中で有効にし、このシーンに合わない所だけ置き換えている。
+
+| サービス | 対応 | ここでの動き |
+|---|---|---|
+| `get_simulator_features` | ○ | 対応する機能の番号の一覧。物の形式は`usd`だけ |
+| `get_available_worlds` | ○ | 開いているシーンと同じフォルダーにある、`ros/robot.usda`と`ros/robot.json`を持つシーン。`additional_sources`は探さない。タグは無いので、タグで絞ると空 |
+| `get_current_world` | ○ | 開いているシーン |
+| `load_world` | ○ | `get_available_worlds`にあるシーンを開く。止まった状態(0)で終わるので、`set_simulation_state`の 1 で動かす。`resource_string`は使えない |
+| `unload_world` | × | シーンが無い`ros_run.py`にはすることが無い |
+| `reset_simulation` | 一部 | 範囲 0(既定)と 255(全部)はシーンを開き直す。ロボットは出発点に戻り、足した物は消え、`/clock`は 0 から始まる。範囲 4 は足した物だけ消す。1(時刻だけ)と 2(状態だけ)は対応しない |
+| `get_simulation_state` | ○ | 読み込み中は 5 |
+| `set_simulation_state` | ○ | 1 = 動かす、2 = 一時停止、0 = 止める(シーンを開き直して待つ)、3 = `ros_run.py`を終える |
+| `step_simulation`、アクション`simulate_steps` | ○ | 一時停止中に、描画の 1 コマ(既定で 1/30 秒)ずつ進める。止めているとき(0)は断る |
+| `get_spawnables` | ○ | シーンの`assets/`の USD。Isaac Sim の`/Isaac/….usd`も足せるが、一覧には出ない |
+| `spawn_entity`、`spawn_entities` | ○ | 下の決まりに合う USD を、`map`(= `world`)の姿勢に足す。名前は英数字と`_`だけ |
+| `delete_entity` | 一部 | 足した物だけ消せる。シーンの物とロボットは消せない |
+| `get_entities`、`get_entity_info`、`get_entity_bounds` | ○ | 名前は USD の prim のパス(足した物は`/<名前>`、ロボットは`/World/Robot`、2 台目からは`robot.json`の`others`の`prim`) |
+| `get_entity_state`、`get_entities_states` | ○ | 位置と速度。`/World/Robot`はロボットの本体の値を返す |
+| `set_entity_state` | 一部 | 物を動かす。ロボットと、それを含む`/World`は動かせない(出発点に戻すのは`reset_simulation`か`/reset_pose`) |
+| `set_entity_info`、`get_named_poses`、`get_named_pose_bounds` | × | |
+
+× のサービスも出ていて、標準の「対応しない」(`RESULT_FEATURE_UNSUPPORTED`)を返す。
+
+- **`/generate_world`との関係**: [`/generate_world`](#テストからワールドを作る)は仕様からシーンを**作り**、`load_world`は出来ているシーンを**開く**。`output_root`の下に作ったシーンは、同じフォルダーのシーンを開いた`ros_run.py`の`get_available_worlds`にそのまま出る。
+- **Nav2 の地図は変わらない**: `load_world`はシミュレーターだけを替える。別のシーンで Nav2 を使うときは、そのシーンの launch で起動し直す。
+- **リセットと読み込みで`/clock`が 0 に戻る**: Nav2 が動いている間に使ったときの動きは確かめていない。Nav2 を動かしたままロボットだけ戻すには`/reset_pose`を使う。
+- **受け付ける名前とパス**: `load_world`に渡せるのは、一覧にあるシーンの名前・フォルダー・`robot.usda`のパス(`file://`も可)だけ。足せるのは、`/Isaac/`で始まる Isaac Sim のアセットと、シーンの`assets/`の中の USD だけ。ほかの URL、絶対パス、`..`、外を指すリンクは断る。
+- メートル・Z 軸が上でない USD と、中に OmniGraph や PhysicsScene を持つ USD は足せない(シーンの動きを乱すため)。
+- 足した物が`/scan`に写るのは、当たり判定を持つ USD だけ。
+- [自動ドア](use-ros2-facility.md#自動ドア)は、リセット・停止・読み込みの後、閉まった状態から始まり、自動に戻る(`/doors/<id>/open`で開けたまま・閉めたままにしていても忘れる)。
+- ロボット、ドア、人の設定は`ros_run.py`の引数のまま、次のシーンにも使う。`--people`で動かしているときは、navmesh の無いシーンを開かない。ロボットが 2 台以上のシーンでは、この機能を Isaac Sim で動かしていない。

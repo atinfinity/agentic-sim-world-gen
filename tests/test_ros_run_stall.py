@@ -114,8 +114,8 @@ class Exit(BaseException):
     """os._exit or sys.exit: nothing after it runs."""
 
 
-def main_body():
-    return next(n for n in ast.parse(PATH.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == "main").body
+def body_of(name):
+    return next(n for n in ast.parse(PATH.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == name).body
 
 
 def first(body, text):
@@ -124,17 +124,17 @@ def first(body, text):
 
 def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=(), hang_s=0.3, hang_seconds=0.0,
                   stop_at=None, blocks=None, joints=None):
-    """The end of main() in a physics that stops at dies_at s of sim time, leaving the timeline in `state`, or whose
+    """The end of main() and play_world() in a physics that stops at dies_at s of sim time, leaving the timeline in `state`, or whose
     updates with a number in hang_at take hang_s of real time: (how it left, exit code, calls of app.close). A signal comes in update number stop_at; `blocks`,
     "position" or "cleanup", does not return at the end. With `joints` (gives the joint names) it is the part from
     timeline.play() to the check of the joints instead."""
-    body = main_body()
-    ends = [n for n in body if isinstance(n, ast.FunctionDef) and n.name in ("write_result", "leave", "hung", "finish")
+    body = body_of("play_world")
+    ends = [n for n in body_of("main") if isinstance(n, ast.FunctionDef) and n.name in ("write_result", "leave", "hung", "finish")
             or ast.unparse(n).startswith("hang = ")]
     if joints:
-        part = [n for n in body[first(body, "timeline = ") + 1:first(body, "for b in bots:\n    join(b)") + 1] if not isinstance(n, ast.ImportFrom)]
+        part = [n for n in body[first(body, "hang.start()"):first(body, "for b in bots:\n    join(b)") + 1] if not isinstance(n, ast.ImportFrom)]
     else:
-        part = [body[first(body, "hang.start()")], *body[first(body, "watch, dead"):]]
+        part = [*(body[first(body, f"def {f}()")] for f in ("over", "answer")), body[first(body, "hang.start()")], *body[first(body, "watch, dead"):]]
     closed, clock, left, updates = [], [0.0], [], [0]
     main, gone = threading.current_thread(), threading.Event()
     st = {"t": 0.0}
@@ -145,7 +145,7 @@ def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=()
         if updates[0] in hang_at and gone.wait(hang_s):
             raise Exit(*left)  # the process has ended
         if updates[0] == stop_at:
-            ns["stop"] = True
+            ns["stop"].append(2)
         if st["t"] < dies_at:
             st["t"] += 0.02
 
@@ -167,9 +167,10 @@ def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=()
     monkeypatch.setattr(rr.sys, "exit", leave("sys.exit"))
     now = lambda: state if st["t"] >= dies_at else "playing"
     ns = vars(rr) | {
-        "args": types.SimpleNamespace(seconds=60.0, out=str(out), render_hz=30, hang_seconds=hang_seconds),
+        "args": types.SimpleNamespace(seconds=60.0, out=str(out), render_hz=30, hang_seconds=hang_seconds,
+                                      simulation_interfaces=False),
         "result": {"frames": 0}, "cleanup": [lambda: end_part("cleanup")], "st": st,
-        "stop": False, "doors": [], "lifts": [], "people": [], "cam": None, "node": None, "position": lambda: end_part("position"),
+        "stop": [], "run": {"t0": None, "ask": None, "control": None}, "ask": None, "doors": [], "lifts": [], "people": [], "cam": None, "node": None, "position": lambda: end_part("position"),
         "robot": {"drive": {"left_joint": "l", "right_joint": "r", "wheel_radius": 0.1, "wheel_separation": 0.3}, "lidar": {}, "topics": {}},
         "bots": [types.SimpleNamespace(tracked=types.SimpleNamespace(GetPath=lambda: "/World/Robot"), tilt=0.0, scan_s=0.0, nscan=0)],
         "get_physx_simulation_interface": lambda: None, "stage": None,
@@ -182,7 +183,9 @@ def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=()
         "timeline": types.SimpleNamespace(play=lambda: None, is_playing=lambda: now() == "playing", is_stopped=lambda: now() == "stopped"),
         "app": types.SimpleNamespace(update=update, close=lambda: closed.append(1))}
     with pytest.raises(Exit) as e:
-        exec(compile(ast.Module([*ends, *part], []), str(PATH), "exec"), ns)  # noqa: S102
+        world = ast.parse("def world(): pass\nworld()").body  # play_world() has a return
+        world[0].body = part
+        exec(compile(ast.Module([*ends, *world], []), str(PATH), "exec"), ns)  # noqa: S102
     assert left or not ns["hang"].on  # over: a late thread must not write the result again
     return (*e.value.args, len(closed))
 
@@ -281,7 +284,7 @@ def test_the_first_update_fails(rr, monkeypatch, tmp_path, joints, state, dies_a
 
 def test_position_is_not_a_number():
     """A robot that blew up: JSON has no NaN, and the result is written with allow_nan=False."""
-    body = main_body()
+    body = body_of("play_world")
     m = types.SimpleNamespace(ExtractTranslation=lambda: (1.23456, math.nan, math.inf))
     usd = types.SimpleNamespace(XformCache=lambda t: types.SimpleNamespace(GetLocalToWorldTransform=lambda p: m))
     ns = {"UsdGeom": usd, "Usd": types.SimpleNamespace(TimeCode=types.SimpleNamespace(Default=lambda: 0)), "me": types.SimpleNamespace(tracked=None), "math": math}
