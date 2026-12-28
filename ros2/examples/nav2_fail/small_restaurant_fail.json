@@ -1,0 +1,133 @@
+{
+ "name": "small_restaurant_fail",
+ "actors": true,
+ "room": {
+  "name": "小さな飲食店",
+  "place": "restaurant",
+  "width": 4.7,
+  "depth": 4.7,
+  "height": 2.6,
+  "floor": "wood_light",
+  "walls": "paint_white",
+  "lighting": "home",
+  "openings": [
+   {
+    "id": "door",
+    "kind": "door",
+    "wall": "south",
+    "offset": 2.6,
+    "width": 0.9
+   }
+  ]
+ },
+ "objects": [
+  {
+   "id": "t4",
+   "label": "卓",
+   "query": "dining table",
+   "min_size": [
+    1,
+    0.6,
+    0.65
+   ],
+   "max_size": [
+    1.4,
+    0.9,
+    0.85
+   ],
+   "position": [
+    3.9,
+    3.9
+   ],
+   "yaw_deg": 0,
+   "fixed": true
+  },
+  {
+   "id": "c_t4_1",
+   "label": "椅子",
+   "query": "dining chair",
+   "max_size": [
+    0.65,
+    0.65,
+    1.1
+   ],
+   "position": [
+    3.9,
+    2.958
+   ],
+   "layout": {
+    "facing": "t4"
+   },
+   "seat": {}
+  }
+ ],
+ "purpose": {
+  "name": "amr",
+  "robot_radius": 0.105
+ },
+ "nav2_fail": {
+  "place": "dock:t4",
+  "repeat": 3,
+  "robot": "",
+  "from": "small_restaurant.json",
+  "parameters": {
+   "scale": 0.65,
+   "furniture": 7,
+   "seed": 0,
+   "objects": 2,
+   "room": [
+    4.7,
+    4.7
+   ]
+  },
+  "found": {
+   "stage": "loopback",
+   "drives": 47,
+   "assets": {
+    "t4": "polyhaven:wooden_table_02",
+    "c_t4_1": "simready:ForgeCAD/simready-assets/dining_chair"
+   },
+   "goals": [
+    {
+     "id": "dock:t4",
+     "status": "stuck",
+     "elapsed_s": 35.7,
+     "length_m": 3.71,
+     "dist_to_goal_m": 0.418,
+     "end": [
+      3.482,
+      3.325
+     ],
+     "error_code": 0,
+     "error_msg": ""
+    },
+    {
+     "id": "dock:t4",
+     "status": "off_goal",
+     "elapsed_s": 26.8,
+     "length_m": 3.71,
+     "dist_to_goal_m": 0.41,
+     "end": [
+      3.491,
+      3.317
+     ],
+     "error_code": 0,
+     "error_msg": ""
+    },
+    {
+     "id": "dock:t4",
+     "status": "off_goal",
+     "elapsed_s": 41.2,
+     "length_m": 3.71,
+     "dist_to_goal_m": 0.415,
+     "end": [
+      3.485,
+      3.329
+     ],
+     "error_code": 0,
+     "error_msg": ""
+    }
+   ]
+  }
+ }
+}

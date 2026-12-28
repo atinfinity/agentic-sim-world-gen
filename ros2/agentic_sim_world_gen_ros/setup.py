@@ -25,6 +25,7 @@ setup(
             "nav2_sensor_eval = agentic_sim_world_gen_ros.sensor_eval:main",
             "nav2_moved_eval = agentic_sim_world_gen_ros.moved_eval:main",
             "nav2_language_eval = agentic_sim_world_gen_ros.language_eval:main",
+            "nav2_fail_search = agentic_sim_world_gen_ros.fail_search:main",
             "generate_world_server = agentic_sim_world_gen_ros.generate_world_server:main",
         ],
     },

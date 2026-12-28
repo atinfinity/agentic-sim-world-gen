@@ -1,5 +1,6 @@
 """One bringup, one nav2_eval, stop: what the commands that compare a scene at several levels repeat for each level
-(nav2_people_eval, nav2_moved_eval, nav2_sensor_eval), and the bringup alone for nav2_language_eval."""
+(nav2_people_eval, nav2_moved_eval, nav2_sensor_eval) or each scene (nav2_fail_search), and the bringup alone for
+nav2_language_eval."""
 
 from __future__ import annotations
 
@@ -54,11 +55,12 @@ def bringup(pkg: dict[str, Any], scene: str, isaac_python: str, what: str = "", 
             *, make_client: Callable[[str], Any] = nav2_client, wait: Callable[..., None] = wait_clock,
             clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> Iterator[tuple[Any, float]]:
     """The package pkg (outputs.ros2_package) started on `scene`, and stopped at the end: (client, the clock() by which
-    Nav2 has to be ready). EvalError when it ended by itself meanwhile."""
+    Nav2 has to be ready). EvalError when it ended by itself meanwhile. isaac_python "": args say what runs instead of
+    Isaac Sim."""
     d = str(outputs.resolve_scene(scene))
     try:
         procs.start(d, pkg["name"], {"sim": "true", "nav2": "true", "rviz": "false", "scene_dir": d, "seconds": "0",
-                                     "isaac_python": isaac_python, **(args or {})})
+                                     **({"isaac_python": isaac_python} if isaac_python else {}), **(args or {})})
         deadline = clock() + START_WAIT_S
         with make_client(scene) as c:
             wait(c, deadline, clock, sleep)

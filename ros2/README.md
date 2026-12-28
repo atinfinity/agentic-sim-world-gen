@@ -135,6 +135,28 @@ to the object (`object`, `which`), or 2 m or less from the object with it in the
 kind counts, unless the instruction singles one out (`which`). The answers are in `<scene>/language_tasks/answers.json`:
 this command does not read them, but an agent could. The rules in full: `docs/en/use-ros2-experiments.md`.
 
+## `nav2_fail_search`
+
+Varies a scene until Nav2 fails in it, makes that scene as small as it can while Nav2 still fails, and runs it again as
+a test:
+
+```bash
+ros2 run agentic_sim_world_gen_ros nav2_fail_search search <spec.json> -o <folder> --cli-command <venv>/bin/agentic-sim-world-gen
+ros2 run agentic_sim_world_gen_ros nav2_fail_search test <folder>/<name>_fail.json -o <folder> \
+  --cli-command <venv>/bin/agentic-sim-world-gen [--isaac-python <venv>/bin/python]
+```
+
+`search` drives in `loopback:=true` (no simulator, no GPU) and writes `<name>_fail.json`: a spec with the parameter
+values in `nav2_fail`. Both need colcon and `nav2_loopback_sim`. Exit codes:
+
+| | 0 | 1 | 2 |
+|---|---|---|---|
+| `search` | found a failing scene and wrote it | no place was missed repeatedly | could not run |
+| `test` | Nav2 arrives | it still fails | could not run |
+
+The scenes that it makes under `-o` are replaced by the next run; a scene of the same name that it did not make is left
+alone (exit code 2). `ros2/examples/nav2_fail/` has a scene that it found.
+
 ## Action `/generate_world`
 
 `generate_world_server` makes a world on request, for test frameworks and other ROS 2 nodes. The action

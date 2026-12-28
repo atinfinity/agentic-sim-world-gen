@@ -31,7 +31,8 @@ except ImportError:  # rclpy only exists in a ROS 2 environment; ci.sh runs this
         raise
     pytest.skip("rclpy/nav2_msgs is not installed", allow_module_level=True)
 
-from agentic_sim_world_gen_ros.nav2_client import Nav2Client
+from agentic_sim_world_gen_ros.nav2_client import LoopbackClient, Nav2Client
+from agentic_sim_world_gen_ros.nav2_eval import _reset_start
 
 GOAL = {"x": 3.0, "y": 4.0, "yaw_deg": 0.0}
 FIXTURE = Path(__file__).parent / "fixtures" / "scene_v1"
@@ -386,3 +387,37 @@ def test_true_pose_from_ground_truth_when_there_is_one(client):
         pub.publish(m)
         time.sleep(0.05)
     assert c.true_pose()[:2] == pytest.approx((2.0, 1.0), abs=1e-6)
+
+
+def test_reset_in_the_loopback(client):
+    """nav2_loopback_sim: no /reset_pose, and an /initialpose moves map->odom, not odom->base."""
+    from geometry_msgs.msg import TransformStamped
+    from tf2_msgs.msg import TFMessage
+
+    fake, _ = client
+    m = TransformStamped()
+    m.header.frame_id = "map"
+    m.transform.translation.x = m.transform.translation.y = 5.0
+    m.transform.rotation.w = 1.0
+    m.child_frame_id = "odom"
+    base = TransformStamped()
+    base.header.frame_id, base.child_frame_id = "odom", "base_footprint"
+    base.transform.translation.x = base.transform.rotation.w = 1.0
+    fake.stop.set()  # it stands: no /odom
+    fake.p.join()
+
+    def initialpose(_msg):  # the start (2, 1, 90 deg) with odom -> base at (1, 0, 0)
+        m.transform.translation.x, m.transform.translation.y = 2.0, 0.0
+        m.transform.rotation.z = m.transform.rotation.w = 0.5**0.5
+
+    pub = fake.node.create_publisher(TFMessage, "/tf", 10)
+    fake.node.create_subscription(PoseWithCovarianceStamped, "/initialpose", initialpose, 1)
+    fake.node.create_timer(0.1, lambda: pub.publish(TFMessage(transforms=[m, base])))
+    with LoopbackClient("s1", server_timeout_s=5.0) as c:
+        deadline = time.monotonic() + 8
+        while c.true_pose() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert c.true_pose() == pytest.approx((6.0, 5.0, 0.0), abs=1e-4)
+        assert _reset_start(c, time.monotonic, time.sleep) is None
+        assert c.true_pose() == pytest.approx((2.0, 1.0, 90.0), abs=1e-4)
+        assert c.amcl_pose() == pytest.approx((2.0, 1.0), abs=1e-4) and len(fake.cleared) == 2
