@@ -122,6 +122,7 @@ filters to `nav/` and `ros2-pkg` puts them in the launch. A scene with neither s
 ![The map in rviz2: the blue-violet band at the top has a speed limit, the upright pink band is a keepout area, and the green path goes around the pink band](../images/ros2_masks.png)
 
 The masks in rviz2: a speed limit of 0.1 m/s (blue-violet) and a keepout area (pink). The path (green) goes around the keepout area.
+The rviz2 config of the package does not show the masks: add `/keepout_filter_mask` and `/speed_filter_mask` as Map displays.
 
 | File | What |
 |---|---|

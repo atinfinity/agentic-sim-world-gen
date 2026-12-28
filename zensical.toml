@@ -20,7 +20,7 @@ nav = [
     { "ssh先のGPU機で使う" = "use-ssh.md" },
     { "クラウドのGPU機で使う" = "use-cloud.md" },
     { "ROS 2 で使う" = [
-      "use-ros2.md",
+      { "概要" = "use-ros2.md" },
       { "ロボットとパッケージ" = "use-ros2-robot.md" },
       { "ビルドと起動" = "use-ros2-launch.md" },
       { "ドア・エレベーター・区域" = "use-ros2-facility.md" },

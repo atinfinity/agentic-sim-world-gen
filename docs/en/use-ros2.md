@@ -38,7 +38,7 @@ flowchart LR
   class I isaac
 ```
 
-Writing the files needs neither Isaac Sim nor ROS 2.
+Writing the files needs neither Isaac Sim nor ROS 2 (only the first conversion of your own URDF needs Isaac Sim's Python).
 
 ## Quick start
 
@@ -55,14 +55,17 @@ source install/setup.bash
 ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:=true
 ```
 
-Then give a goal in rviz2 and the robot drives there. `<name>` is by default the name of the scene folder, made fit for a
-ROS 2 package name. Without a GPU or Isaac Sim, make the last line
-`ros2 launch <name> bringup.launch.py loopback:=true rviz:=true`.
+Then give a goal in rviz2 and the robot drives there. For the environment variables on the ROS 2 side
+(`FASTDDS_BUILTIN_TRANSPORTS`, `ROS_DOMAIN_ID`) see [Build and launch](use-ros2-launch.md). `<name>` is by default the
+name of the scene folder, made fit for a ROS 2 package name. Without a GPU or Isaac Sim, make the last line
+`ros2 launch <name> bringup.launch.py loopback:=true rviz:=true`
+([needs `ros-jazzy-nav2-loopback-sim`](use-ros2-launch.md#nav2-without-a-simulator)).
 
 ![rviz2 seen from above: on the grey map a green path leads to the goal](../images/ros2_masks.png)
 
-What rviz2 shows: the map (grey), `/scan` (red dots), Nav2's path (green) and the goal (pink arrow). The blue-violet band has a
-speed limit and the pink band is a [keepout area](use-ros2-facility.md#keepout-areas-and-speed-limits).
+What rviz2 shows: the map (grey), `/scan` (red dots), and Nav2's path (green). The pink arrow is a goal sent by the MCP
+server's `nav2_eval`; a goal given in rviz2 has none. The bands, a speed limit (blue-violet) and a
+[keepout area](use-ros2-facility.md#keepout-areas-and-speed-limits) (pink), are displays of the masks added by hand.
 
 ## Pages
 

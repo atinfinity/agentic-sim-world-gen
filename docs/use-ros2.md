@@ -37,7 +37,7 @@ flowchart LR
   class I isaac
 ```
 
-ファイルを書くところまでは、Isaac Sim も ROS 2 も要らない。
+ファイルを書くところまでは、Isaac Sim も ROS 2 も要らない(自分の URDF を使うときだけは、最初の変換に Isaac Sim の Python が要る)。
 
 ## 最短の手順
 
@@ -54,11 +54,11 @@ source install/setup.bash
 ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:=true
 ```
 
-起動したら、rviz2 で目的地を指定すると走り出す。`<name>`は既定ではシーンのフォルダ名(ROS 2 のパッケージ名に使える形に直したもの)。GPU や Isaac Sim が無いときは、最後の行を`ros2 launch <name> bringup.launch.py loopback:=true rviz:=true`にする。
+起動したら、rviz2 で目的地を指定すると走り出す。ROS 2 側に付ける環境変数(`FASTDDS_BUILTIN_TRANSPORTS`・`ROS_DOMAIN_ID`)は[ビルドと起動](use-ros2-launch.md)を参照。`<name>`は既定ではシーンのフォルダ名(ROS 2 のパッケージ名に使える形に直したもの)。GPU や Isaac Sim が無いときは、最後の行を`ros2 launch <name> bringup.launch.py loopback:=true rviz:=true`にする([`ros-jazzy-nav2-loopback-sim`が要る](use-ros2-launch.md#シミュレーター無しで-nav2-を動かす))。
 
 ![rviz2 の画面を上から見たところ。灰色の地図の中を、緑の線の経路が目的地へ伸びている](images/ros2_masks.png)
 
-rviz2 での見え方。灰色が地図、赤い点が`/scan`、緑の線が Nav2 の経路、桃色の矢印が目的地。青紫と桃色の帯は、速度制限と[立ち入り禁止の区域](use-ros2-facility.md#立ち入り禁止と速度制限)。
+rviz2 での見え方。灰色が地図、赤い点が`/scan`、緑の線が Nav2 の経路。桃色の矢印は MCP サーバーの`nav2_eval`が送った目的地で、rviz2 で指定した目的地には出ない。青紫の帯(速度制限)と桃色の帯([立ち入り禁止の区域](use-ros2-facility.md#立ち入り禁止と速度制限))は、マスクの表示を手で足したもの。
 
 ## ページ
 

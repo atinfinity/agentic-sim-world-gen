@@ -62,7 +62,8 @@ top speed still at 0.5 m/s and not at the 0.22 m/s used now:
 
 The three cases side by side, at 2x speed. A: default, B: `optics:=true`, C: `optics:=true` with the keepout mask. Top: a camera
 above the room. Bottom: the points of `/scan` (red) and the way driven (green). The upright line is the glass, the purple line the
-mirror; the red points below the purple line are mirror images.
+mirror; the red points below the purple line are mirror images. The video was taken in separate runs, so its
+times differ a little from the table.
 
 | `/scan` | Remedy | Arrived | Time (sim) | Closest the robot's center came to the glass | Largest AMCL error |
 |---|---|---|---|---|---|

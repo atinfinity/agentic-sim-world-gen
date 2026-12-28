@@ -101,7 +101,7 @@ ros2 service call /doors/entry_1/auto std_srvs/srv/Trigger
 
 ![rviz2 の地図。上の青紫の帯が速度制限、縦の桃色の帯が立ち入り禁止で、緑の経路は桃色の帯を避けている](images/ros2_masks.png)
 
-rviz2 で見たマスク。青紫の帯が速度制限(0.1 m/s)、桃色の帯が立ち入り禁止。経路(緑)は桃色の帯を避けて通る。
+rviz2 で見たマスク。青紫の帯が速度制限(0.1 m/s)、桃色の帯が立ち入り禁止。経路(緑)は桃色の帯を避けて通る。書き出した rviz2 の設定にマスクの表示は無いので、見るときは`/keepout_filter_mask`と`/speed_filter_mask`を Map の表示として足す。
 
 | ファイル | 内容 |
 |---|---|

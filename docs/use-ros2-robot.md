@@ -2,7 +2,7 @@
 
 [ROS 2 で使う](use-ros2.md)の一部。シーンにロボットを置き、ROS 2 のパッケージを書き出す。
 
-ここまではファイルを書くだけで、Isaac Sim も ROS 2 も要らない(URDF の変換だけは別。下を参照)。
+このページの手順はファイルを書くだけで、Isaac Sim も ROS 2 も要らない(URDF の変換だけは別。下を参照)。
 
 ```bash
 uv run agentic-sim-world-gen nav-map <scene>            # nav/map.pgm, map.yaml, places.json, robot.json
