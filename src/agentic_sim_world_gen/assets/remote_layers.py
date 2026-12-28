@@ -104,6 +104,14 @@ class _Fetcher:
             if p.exists():  # a local mirror resolves its own relative references
                 self.done[url] = str(p)
                 return self.done[url]
+        from agentic_sim_world_gen import usdcraft
+
+        if usdcraft.parse_uri(url):  # its own fetch: only the dataset's files, checked against their sha256
+            try:
+                self.done[url] = str(usdcraft.local_usd(url))
+            except Exception as e:
+                print(f"agentic-sim-world-gen: cannot fetch {url}: {e}", file=sys.stderr)
+            return self.done[url]
         u = urlparse(url)
         p = self.cache / u.netloc / u.path.lstrip("/")
         if not p.exists():

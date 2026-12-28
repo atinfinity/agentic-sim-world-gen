@@ -560,7 +560,8 @@ pass no limits; keep the two in step (tests/test_sizes.py checks every row below
   the report if the world will be redistributed.
 - USDCraft-10K (`source: usdcraft`, NVIDIA, Apache-2.0) is searched only when AGENTIC_SIM_WORLD_GEN_SOURCES has `+usdcraft`:
   10,000 objects with working doors, drawers and lids (fridges, microwaves, dishwashers, kitchen base / wall cabinets,
-  wardrobes, chests of drawers, nightstands, ...). Each object's `physx/` folder is fetched when the scene is composed.
+  wardrobes, chests of drawers, nightstands, ...). Each object's `physx/` folder is fetched when the scene is composed
+  (earlier for a shelf to stock or a desk with a chair). Most sizes come from the dataset's text, so check them in the picture.
   About a third have no size in the index and are never returned (a zero box would be placed through walls).
   45 of them are corner pieces (`corner: true`): give them `against_wall` and they take a room corner.
 - USDCraft-Daily-10K comes with the same `+usdcraft`: 10,000 everyday objects, many of them soft (clothes, bedding,

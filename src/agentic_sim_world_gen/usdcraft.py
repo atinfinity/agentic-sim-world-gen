@@ -20,7 +20,8 @@ rev (the dataset commit the record points at), and, when the object was measured
 height) with size_source "prompt", or no size at all. agentic_sim_world_gen.assets.providers.usdcraft searches it; the
 records' uri is the Hugging Face resolve URL of physx/model.usdc at that commit (agentic_sim_world_gen.origin pins it).
 
-Files are fetched only when an object is composed (fetch): meta.json, then every file it lists under
+Files are fetched when an object is composed, or earlier when its shape is needed to place something (the shelves
+of a shelf to stock, the knee space of a desk: local_usd, which remote_layers calls for these URLs), always by fetch: meta.json, then every file it lists under
 assets.physx.files (model.usdc and its textures) into AGENTIC_SIM_WORLD_GEN_CACHE/usdcraft/<rev>/<path>/, model.usdc checked
 against its sha256, with manifest.json (the files' sha256, the measured bbox). compose copies the physx/ folder into
 the scene (assets/usdcraft/<category>/<object>/) and references it by a relative path, so a scene folder works
@@ -369,16 +370,28 @@ def proud(uri: str) -> float:
     return usdcraft_soft.proud_kept(f) if f and f.is_file() else 0.0
 
 
-def scene_ref(uri: str, scene_dir: Path, timeout: float = 120) -> str:
-    """Fetch the object of a resolve URL, copy its physx/ folder into <scene>/assets/usdcraft/<category>/<object>/
-    (when it is not there yet or changed) and return the relative reference compose writes into scene.usda: model.usdc,
-    or the layer that makes a soft object one rigid body (usdcraft_soft)."""
+def _fetch_uri(uri: str, timeout: float) -> tuple[str, str, dict[str, Any]]:
+    """(rev, path, manifest) of the object of a resolve URL, fetched and checked against the index's sha256."""
     p = parse_uri(uri)
     if p is None:
         raise ValueError(f"not a USDCraft model.usdc URL: {uri!r}")
     rev, path = p
     sha = next((r.get("sha256") for r in records() if r["path"] == path and r.get("rev") == rev), None)
-    man = fetch(rev, path, sha, timeout)
+    return rev, path, fetch(rev, path, sha, timeout)
+
+
+def local_usd(uri: str, timeout: float = 120) -> Path:
+    """The cached model.usdc of a resolve URL, fetched (checked) when it is not there yet: for the scans that need an
+    object's shape before the scene is composed."""
+    rev, path, _ = _fetch_uri(uri, timeout)
+    return _dir(rev, path) / ENTRY
+
+
+def scene_ref(uri: str, scene_dir: Path, timeout: float = 120) -> str:
+    """Fetch the object of a resolve URL, copy its physx/ folder into <scene>/assets/usdcraft/<category>/<object>/
+    (when it is not there yet or changed) and return the relative reference compose writes into scene.usda: model.usdc,
+    or the layer that makes a soft object one rigid body (usdcraft_soft)."""
+    rev, path, man = _fetch_uri(uri, timeout)
     rel = "/".join(path.split("/")[-2:])
     src, dst = _dir(rev, path), Path(scene_dir) / SCENE_DIR / rel
     if _manifest(dst) != man:

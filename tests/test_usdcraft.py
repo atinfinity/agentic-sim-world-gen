@@ -284,3 +284,44 @@ def test_stocked_products_are_read_from_the_scene(ds, tmp_path, monkeypatch):
     finally:
         service.set_provider(None)
     assert seen and all(Path(u).is_absolute() and Path(u).is_file() for u in seen), seen
+
+
+STOCKED = {**SPEC, "objects": SPEC["objects"] + [
+    {"id": "stock", "query": "compact mini fridge", "fill": {"on": "fridge"}}]}
+
+
+@pytest.mark.parametrize("tampered", [False, True])
+def test_shapes_needed_before_compose_are_checked_too(ds, tmp_path, monkeypatch, tampered):
+    """Stocking an object scans its shelves in create_scene, before compose: the file comes from the same checked
+    fetch, and one that does not match the index's sha256 is neither opened nor kept."""
+    from agentic_sim_world_gen.assets import remote_layers
+
+    monkeypatch.setattr(remote_layers, "_download", lambda *a: pytest.fail("fetched without the sha256 check"))
+    url = f"{uc.BASE}{REV}/{FRIDGE}/physx/model.usdc"
+    if tampered:
+        ds.data[url] += b"x"
+    service.set_provider(USDCraftProvider())
+    try:
+        service.create_scene(STOCKED, tmp_path / "scene")
+    finally:
+        service.set_provider(None)
+    assert url in ds.calls
+    assert bool(list(uc.cache_root().rglob("model.usdc"))) is not tampered
+
+
+def test_scans_of_a_scene_copy_follow_its_manifest(tmp_path):
+    """Another dataset commit replaces the files of an object at the same path in the scene: scanned again."""
+    from agentic_sim_world_gen.usd import reset_parts
+
+    d = tmp_path / uc.SCENE_DIR / "R002_refrigerator/03_compact_mini_fridge"
+    (d / "physx").mkdir(parents=True)
+    f = d / "physx/model.usdc"
+    _usdc(f)
+    (d / "manifest.json").write_text('{"rev": "a"}')
+    assert [b["path"] for b in reset_parts.scan_bodies(str(f), tmp_path / "c")] == ["Links/body"]
+    st = Usd.Stage.CreateNew(str(d / "new.usdc"))
+    st.SetDefaultPrim(st.DefinePrim("/Asset", "Xform"))
+    st.GetRootLayer().Save()
+    (d / "new.usdc").replace(f)
+    (d / "manifest.json").write_text('{"rev": "b"}')
+    assert reset_parts.scan_bodies(str(f), tmp_path / "c") == []

@@ -4,7 +4,8 @@ scripts/build_usdcraft_daily_index.py).
 
 Not a default source: AGENTIC_SIM_WORLD_GEN_SOURCES=+usdcraft adds it. Records are named by object_id ("ds_R002_03"), so
 CompositeProvider keeps them apart although every file is model.usdc; their uri is the Hugging Face resolve URL of
-physx/model.usdc, fetched only when a scene is composed (agentic_sim_world_gen.usdcraft.scene_ref). Set AGENTIC_SIM_WORLD_GEN_USDCRAFT_INDEX
+physx/model.usdc, fetched when a scene is composed, or
+earlier when its shape is needed to place something (agentic_sim_world_gen.usdcraft.scene_ref). Set AGENTIC_SIM_WORLD_GEN_USDCRAFT_INDEX
 to use another index file instead of both.
 """
 
@@ -30,7 +31,7 @@ class USDCraftProvider:
         return any(p.exists() for p in self.paths)
 
     def records(self) -> tuple[AssetRecord, ...]:
-        """The index's objects with a size (measured, from the prompt, or from a fetched copy). The 3,122 with
+        """The index's objects with a size (measured, from the prompt, or from a fetched copy). Those with
         none are left out: a zero box would be placed as a point, through walls and other objects."""
         files = tuple((str(p), p.stat().st_mtime) for p in self.paths if p.exists())
         return _built(files, str(uc.cache_root()), uc.fetched_stamp()) if files else ()
