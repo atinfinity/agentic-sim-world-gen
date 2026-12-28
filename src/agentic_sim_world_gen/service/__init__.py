@@ -72,10 +72,11 @@ def get_provider() -> AssetProvider:
     NVIDIA's ArchVis assets (offline indexes, skipped when missing). AGENTIC_SIM_WORLD_GEN_SOURCES selects/orders the sources (see source_names;
     +local:/path/to/usd adds a folder to the defaults; local:<dir> = third-party USD folder, see agentic_sim_world_gen.assets.providers.local_folder;
     polyhaven = agentic_sim_world_gen.assets.providers.polyhaven, files fetched when composed; usdcraft =
-    agentic_sim_world_gen.assets.providers.usdcraft, not a default: +usdcraft adds it)."""
+    agentic_sim_world_gen.assets.providers.usdcraft, not a default: +usdcraft adds it; artvip = agentic_sim_world_gen.assets.providers.artvip, +artvip)."""
     global _provider
     if _provider is None:
         from agentic_sim_world_gen.assets.providers.archvis import ArchVisProvider
+        from agentic_sim_world_gen.assets.providers.artvip import ArtVIPProvider
         from agentic_sim_world_gen.assets.providers.composite import CompositeProvider
         from agentic_sim_world_gen.assets.providers.isaac_index import IsaacIndexProvider
         from agentic_sim_world_gen.assets.providers.simready_central import SimReadyCentralProvider
@@ -86,7 +87,8 @@ def get_provider() -> AssetProvider:
         from agentic_sim_world_gen.assets.providers.usdcraft import USDCraftProvider
 
         make = {"simready-central": SimReadyCentralProvider, "isaac": IsaacIndexProvider, "polyhaven": PolyHavenProvider,
-                "archvis": ArchVisProvider, "usdcraft": USDCraftProvider}
+                "archvis": ArchVisProvider, "usdcraft": USDCraftProvider,
+                "artvip": ArtVIPProvider}
         unknown = {n for n in names if n not in make and not n.startswith("local:")}
         if unknown:
             raise ValueError(f"unknown AGENTIC_SIM_WORLD_GEN_SOURCES {sorted(unknown)}; choose from {sorted(make)} or local:<dir>")
@@ -1387,6 +1389,19 @@ def _fixed_warnings(stage) -> list[str]:
              "localize")]
 
 
+def _joint_warnings(stage) -> list[str]:
+    """ArtVIP objects compose could not read (customData agentic_sim_world_gen:joints_unscanned): their joints are as in the file."""
+    ids = []
+    objs = stage.GetPrimAtPath("/World/Objects")
+    for p in objs.GetChildren() if objs else []:
+        if any(q.GetCustomDataByKey("agentic_sim_world_gen:joints_unscanned") for q in [p, *p.GetChildren()]):
+            ids.append(p.GetName())
+    if not ids:
+        return []
+    return [(f"joints of {', '.join(ids)}: the asset could not be read (offline, not fetched yet), so on Play it is pulled "
+             "to the origin of the scene and its doors open; compose again online or localize")]
+
+
 def _screens_off(stage) -> list[str]:
     """Objects whose screen compose switched off because of room.place (customData agentic_sim_world_gen:screen off)."""
     objs = stage.GetPrimAtPath("/World/Objects")
@@ -1452,6 +1467,7 @@ def _compose_scene(scene: str | Path, out: str | Path | None, localize: bool, lo
     out_path = Path(out) if out else path.parent / "scene.usda"
     stage = compose(s, out_path, uri_map=uri_map)
     warnings += _tint_warnings(stage) + _screen_warnings(stage) + _fixed_warnings(stage)
+    warnings += _joint_warnings(stage)
     tints = _tint_report(stage)
     if out_path == path.parent / "scene.usda":
         mark(path.parent, "usd", made_from)

@@ -257,12 +257,14 @@ flowchart TD
     prov --> src4["PolyHavenProvider<br/>polyhaven_models.jsonl.gz"]
     prov --> src5["ArchVisProvider<br/>archvis.jsonl.gz"]
     prov --> src6["USDCraftProvider<br/>usdcraft.jsonl.gz, usdcraft_daily.jsonl.gz (+usdcraft)"]
+    prov --> src7["ArtVIPProvider<br/>artvip.jsonl.gz (+artvip)"]
     src1 --> merge["ソースの結果をまとめる<br/>同名ファイルは先のソースが勝つ"]
     src2 --> merge
     src3 --> merge
     src4 --> merge
     src5 --> merge
     src6 --> merge
+    src7 --> merge
     merge --> size["サイズの絞り込みfits<br/>min_size / max_size"]
     size --> qmerge["クエリごとの結果をまとめる<br/>同じアセットは順位の良い方"]
     qmerge --> rr["rerank：名詞の一致でスコア<br/>weak＝たぶん別物"]
@@ -277,7 +279,7 @@ flowchart TD
 ```
 
 1. **検索**：物ごとに`query`と`alt_queries`（英語の類義語）で、設定されたすべてのソースを検索します。
-   ソースは環境変数`AGENTIC_SIM_WORLD_GEN_SOURCES`で選びます（既定はSimReady Central・Isaac同梱・Poly Haven・Omniverse ArchVis。`+local:<dir>`・`+usdcraft`で既定に足す）。
+   ソースは環境変数`AGENTIC_SIM_WORLD_GEN_SOURCES`で選びます（既定はSimReady Central・Isaac同梱・Poly Haven・Omniverse ArchVis。`+local:<dir>`・`+usdcraft`・`+artvip`で既定に足す）。
    1回の呼び出し（`create_scene`・`add_objects`）で要る検索は先にまとめて並列に投げます（`service._searching`）。SimReady Centralは同梱の索引（NVIDIA公式のSimReadyリポジトリから作った、Apache-2.0、コミット固定）を読むので、通信も検索結果のキャッシュも要りません。
    索引の行には面数が無く（`polygons`はnull）、パッケージ内のUSDの合計バイト`usd_bytes`があります（HFのtree APIの`size`。メッシュはダウンロードしません）。読み込むとき`polygons`がnullなら、`usd_bytes`を`BYTES_PER_FACE`・`BYTES_PER_FACE_USDA`で割って面数の見積もりにし、`raw["polygons_from"]="usd_bytes"`を付けます。
    見積もりは陳列・描画の上限（`_light_stock`・`draw_load`）が使います。スキャンの重い物（ラケット約210万面、フットボール約150万面）にも効き、specに書いた商品も、最初から10万面以下の候補で始まります。`usd_bytes`の無い行は`UNKNOWN_FACES`（5000）のままです。
@@ -317,6 +319,7 @@ flowchart TD
 - [polyhaven.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/polyhaven.py)
 - [archvis.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/archvis.py)
 - [usdcraft.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/usdcraft.py)・[usdcraft_soft.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usdcraft_soft.py)：柔らかい物を1つの剛体にするレイヤー
+- [artvip.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/artvip.py)
 - [src/agentic_sim_world_gen/assets/sizes.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/sizes.py)：`TYPICAL`（種類ごとの標準サイズ）・[kinds.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/kinds.py)：種類の表
 - [src/agentic_sim_world_gen/assets/rerank.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rerank.py)：`rerank`・`score`・`noun_last`
 - [src/agentic_sim_world_gen/assets/cards.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/cards.py)：アセットごとのカード（`of`・`physics_issue`・`brief`）。データは`src/agentic_sim_world_gen/data/asset_cards.jsonl.gz`、作り直しは`scripts/build_asset_cards.py`

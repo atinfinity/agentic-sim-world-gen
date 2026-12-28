@@ -38,6 +38,8 @@ class AssetRecord:
     # Scanned assets have ~1 M: thousands of them on shelves run Isaac Sim out of memory
     # simready-central rows have none: the provider estimates it from usd_bytes (raw["polygons_from"])
     polygons: int | None = None
+    # joints by how the part moves (ArtVIP): {"hinged": 2, "sliding": 1, "spinning": 4, "buttons": 3}; None = not known
+    moving_parts: dict[str, int] | None = None
     thumbnail_url: str | None = None
     # variant set name -> selection to apply when referencing (e.g. {"PhysX": "Enabled"})
     variant_selections: dict[str, str] = field(default_factory=dict)
@@ -125,6 +127,7 @@ class AssetRecord:
             **({"corner": True} if self.corner else {}),
             **({"variants": self.variant_sets} if self.variant_sets else {}),
             **({"physics": False} if self.has_physics is False else {}),
+            **({"moving_parts": self.moving_parts} if self.moving_parts else {}),
             **({"faces": self.polygons} if self.polygons is not None else {}),
             **({"screens": [x["material"] for x in self.screens]} if self.screens else {}),
             "score": self.score,

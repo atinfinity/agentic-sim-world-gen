@@ -199,10 +199,12 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | `polyhaven` | Poly HavenのCC0 3Dモデル | 同梱の索引をオフラインで検索。シーンを合成するときだけ1kのUSDを取得し、シーンのフォルダにコピーする |
 | `archvis` | NVIDIA OmniverseのArchVisアセット（住宅の家具・食器・小物、オフィスの椅子・机、倉庫のラック） | 同梱の索引をオフラインで検索。USDはNVIDIAの公開S3のURLを参照する。物理は入っていないので箱のコライダーを付ける（※2） |
 | `usdcraft` | NVIDIAの[USDCraft-10K](https://huggingface.co/datasets/nvidia/USDCraft-10K)（扉・引き出しが動く家電・家具など1万点）と[USDCraft-Daily-10K](https://huggingface.co/datasets/nvidia/USDCraft-Daily-10K)（衣類・寝具・かばん・ケーブルなど日用品1万点。柔らかい物も形は変わらない）。どちらもApache-2.0 | 既定には入らない。`AGENTIC_SIM_WORLD_GEN_SOURCES=+usdcraft`で足す。同梱の索引をオフラインで検索し、シーンを合成するとき（商品を並べる棚など、配置に形が要る物はその前）にその物を取得し、シーンのフォルダにコピーする。USDCraft-10Kの寸法はほとんどがデータセットの説明文の値で、形状を測ったものではないため、大きさは画像で確かめる |
+| `artvip` | X-Humanoidの[ArtVIP](https://huggingface.co/datasets/X-Humanoid/ArtVIP)（扉・引き出し・ふた・ボタンが動く家具・家電・工具・医療機器など、540点）。Apache-2.0 | 既定には入らない。`AGENTIC_SIM_WORLD_GEN_SOURCES=+artvip`で足す。同梱の索引をオフラインで検索し、USDはHugging FaceのURL（コミット固定）を参照する（※3） |
 | `local:<dir>` | 手持ちのUSDフォルダ | `agentic-sim-world-gen index`で作った索引（下） |
 
 - ※ `simready-central`の索引はNVIDIA公式のSimReadyリポジトリのsubmissionsから作った（Apache-2.0、コミット固定）。非商用のライセンス（CC BY-NC など）のものは入れない。作り直し：`python scripts/build_simready_index.py --submissions <simready-centralのclone>/submissions --bbox --reuse src/agentic_sim_world_gen/data/simready_central.jsonl.gz`（`--reuse`は、コミットが変わっていない行を使い回す）。出所とライセンスは`NOTICE`
 - ※2 NVIDIAのダウンロードページには「自分のプロジェクトで自由に使える」とあるが、ファイルの再配布については書かれていない。シーンにアセットごと含めて配る前に確認する。作り直し：`python scripts/build_archvis_index.py`（USDを約8 GB取得する）
+- ※3 どれもデータセットの側で世界に固定してあり、小物も持ち上げられない（例外は、ベッドの枕など関節につながっていない付属品）。扉・引き出しは閉じて始まり、開けるには関節の目標値（`drive:…:targetPosition`）を変える（駆動の無い数点は目標値では動かない）。`fixed`の物、`fill`で中身を入れた棚（`fixed: false`を付ければ動く）、壁や天井に付けた物では、扉なども動かない。作り直し：`python scripts/build_artvip_index.py --cache <dir>`（USDを約5 GB取得する）
 - IsaacアセットをローカルやNucleusに置いている場合は`ISAAC_ASSETS_ROOT`にそのルート（`Isaac/`の親）を指定する。未設定なら公開のURLを参照する。
 - 床・壁の材質は、Isaac Sim同梱のMDLとCC0のPBR（ambientCG・Poly Haven）の索引から選ぶ。`AGENTIC_SIM_WORLD_GEN_MDL=0`でMDLを、`AGENTIC_SIM_WORLD_GEN_PBR=0`でPBRを検索しない。
 - 同梱の索引（`src/agentic_sim_world_gen/data/*.gz`）はアセットの名前・寸法・URLの一覧で、アセット本体は含まない（出どころは[NOTICE](NOTICE)）。

@@ -481,6 +481,8 @@ def _add_asset(stage: Usd.Stage, path: str, a, uri: str, o, inst) -> None:
             wants_mesh_collider(o.collider, a) and not add_mesh_colliders(stage, f"{path}/{ASSET_CHILD}")):
         add_box_collider(stage, path, a)
     _place_reset_parts(stage, path, a, uri)
+    _place_world_joints(stage, path, a, uri)
+    _shut_drives(stage, path, a, uri)
     _plain_looks(stage, path, a, uri)
 
     # provenance for later tools and license reports
@@ -528,6 +530,34 @@ def _place_reset_parts(stage: Usd.Stage, path: str, a, uri: str) -> None:
                           reset_parts.scan(_scanned(stage, uri), reset_parts.cache_dir()))
     if n:
         stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:reset_parts", n)
+
+
+def _place_world_joints(stage: Usd.Stage, path: str, a, uri: str) -> None:
+    """Joints that fasten a part to the world (ArtVIP's furniture), moved to where the asset is."""
+    from agentic_sim_world_gen.usd import reset_parts
+
+    if not reset_parts.wanted(a, uri):
+        return
+    joints = reset_parts.scan_world_joints(_scanned(stage, uri), reset_parts.cache_dir())
+    if joints:
+        reset_parts.place_world_joints(stage, path, f"{path}/{ASSET_CHILD}", joints)
+        stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:world_joints", len(joints))
+    elif (a.source == "artvip" and uri.startswith(("http://", "https://"))  # all of ArtVIP has them: it was not read
+          and not reset_parts.scanned("world_joints", uri, reset_parts.cache_dir())):
+        stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:joints_unscanned", True)
+
+
+def _shut_drives(stage: Usd.Stage, path: str, a, uri: str) -> None:
+    """ArtVIP's doors and drawers stay shut on Play: their drives have the open end as the target. Other sources
+    keep their targets, which may be meant."""
+    from agentic_sim_world_gen.usd import reset_parts
+
+    if a.source != "artvip" or not reset_parts.wanted(a, uri):
+        return
+    joints = reset_parts.scan_open_drives(_scanned(stage, uri), reset_parts.cache_dir())
+    if joints:
+        reset_parts.shut_drives(stage, f"{path}/{ASSET_CHILD}", joints)
+        stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:shut_drives", len(joints))
 
 
 def _plain_looks(stage: Usd.Stage, path: str, a, uri: str) -> None:

@@ -7,8 +7,8 @@ This is not an official NVIDIA product and is not sponsored or endorsed by NVIDI
 SimReady and Replicator are trademarks of NVIDIA Corporation.
 
 No 3D asset, material or texture of a third party is included. A generated world refers to assets by URL
-or path (SimReady Central, Isaac Sim bundled assets, Omniverse ArchVis, USDCraft, Poly Haven, ambientCG, the user's own
-folders); they keep their own licenses, which differ per asset (some are non-commercial). Each generated scene lists them in its
+or path (SimReady Central, Isaac Sim bundled assets, Omniverse ArchVis, USDCraft, ArtVIP, Poly Haven, ambientCG, the
+user's own folders); they keep their own licenses, which differ per asset (some are non-commercial). Each generated scene lists them in its
 LICENSES.md.
 
 Files in this repository under other terms or from other sources:
@@ -26,6 +26,10 @@ Files in this repository under other terms or from other sources:
   License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Made from the datasets' manifest.csv and the
   measured USD files, with titles shortened (scripts/build_usdcraft_index.py, scripts/build_usdcraft_daily_index.py).
   They contain no geometry or textures.
+- src/agentic_sim_world_gen/data/artvip.jsonl.gz: a table of names, sizes, counts of moving parts and URLs of the objects
+  of ArtVIP (https://huggingface.co/datasets/X-Humanoid/ArtVIP, commit 513d8958ce75772606490ce28d64139f14c65a42) by
+  X-Humanoid, licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Made from the
+  USD files (scripts/build_artvip_index.py). It contains no geometry or textures.
 - src/agentic_sim_world_gen/data/pbr_cc0.jsonl.gz, polyhaven_models.jsonl.gz: tables of CC0 materials and models from
   ambientCG (https://ambientcg.com) and Poly Haven (https://polyhaven.com), made with scripts/build_pbr_index.py
   and scripts/build_polyhaven_models_index.py. They contain no asset.
