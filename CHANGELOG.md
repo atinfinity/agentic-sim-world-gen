@@ -7,6 +7,55 @@ written by [release-please](https://github.com/googleapis/release-please) from t
 [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) titles of the merged pull requests;
 0.2.0 and 0.1.0 follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.2.0...v0.3.0) (2026-12-28)
+
+
+### Added
+
+* 3D map of a scene as a point cloud and an OctoMap ([#202](https://github.com/atinfinity/agentic-sim-world-gen/issues/202)) ([87a0d10](https://github.com/atinfinity/agentic-sim-world-gen/commit/87a0d10dad260c8216d3161321e242dd9ec55630))
+* a Gazebo world next to the nav map, and a nav map for each variant ([#203](https://github.com/atinfinity/agentic-sim-world-gen/issues/203)) ([266434a](https://github.com/atinfinity/agentic-sim-world-gen/commit/266434ac778120bed6c20db687d84e68128c3477))
+* **assets:** search NVIDIA's Omniverse ArchVis assets ([#210](https://github.com/atinfinity/agentic-sim-world-gen/issues/210)) ([865263f](https://github.com/atinfinity/agentic-sim-world-gen/commit/865263f886be9b44cb94eacfcb048375dafbd897))
+* Nav2 goal poses from the nav map and purpose checks in the Isaac Sim check ([#184](https://github.com/atinfinity/agentic-sim-world-gen/issues/184)) ([e55ea55](https://github.com/atinfinity/agentic-sim-world-gen/commit/e55ea5545e08d14028153bd94553e63322eff8e3))
+* outdoor lighting for morning, midday, evening and night ([#200](https://github.com/atinfinity/agentic-sim-world-gen/issues/200)) ([e3d31ea](https://github.com/atinfinity/agentic-sim-world-gen/commit/e3d31ea8558d39a05e9fbe185b7f4d2c2e8dff24))
+* **preview:** clearer, sturdier and more accessible preview page ([#183](https://github.com/atinfinity/agentic-sim-world-gen/issues/183)) ([7c31bdc](https://github.com/atinfinity/agentic-sim-world-gen/commit/7c31bdca8e3491cea1765c194ea2764aabfefc1f))
+* ROS 2 action /generate_world makes a world on request ([#206](https://github.com/atinfinity/agentic-sim-world-gen/issues/206)) ([373de4f](https://github.com/atinfinity/agentic-sim-world-gen/commit/373de4f55dcfbd9833156f977a61846e0e0bf4a3))
+* **ros2:** add ROS 2 bringup, Nav2 evaluation and the Use with ROS 2 guide ([#185](https://github.com/atinfinity/agentic-sim-world-gen/issues/185)) ([0da989d](https://github.com/atinfinity/agentic-sim-world-gen/commit/0da989d2c5955e69bc5b7a04334aac9942dacab9))
+* **ros2:** buildings with floors and an elevator the robot can ride ([#197](https://github.com/atinfinity/agentic-sim-world-gen/issues/197)) ([9fc4961](https://github.com/atinfinity/agentic-sim-world-gen/commit/9fc4961805b9127b932a4ec60cf54ccb9e0d40ef))
+* **ros2:** end when the physics stops, and say what is wrong with a topic ([#201](https://github.com/atinfinity/agentic-sim-world-gen/issues/201)) ([4b6b6b5](https://github.com/atinfinity/agentic-sim-world-gen/commit/4b6b6b5a647785200feaea3a9d7376a1ce8b1ae5))
+* **ros2:** keepout and speed masks, bag recording and reset_start for nav2_eval ([#194](https://github.com/atinfinity/agentic-sim-world-gen/issues/194)) ([a98fe87](https://github.com/atinfinity/agentic-sim-world-gen/commit/a98fe875e6c5614a8c08a5c45bd6b1727d4b31e8))
+* **ros2:** make a SLAM map and score it against the scene ([#196](https://github.com/atinfinity/agentic-sim-world-gen/issues/196)) ([4892fe7](https://github.com/atinfinity/agentic-sim-world-gen/commit/4892fe77c28e7c852cafb6cc230bc6e86b3b5f65))
+* **ros2:** Nova Carter, your own URDF, an RGB-D camera and a placement check for add-robot ([#191](https://github.com/atinfinity/agentic-sim-world-gen/issues/191)) ([03aafdd](https://github.com/atinfinity/agentic-sim-world-gen/commit/03aafdd11645fe8253b956f104bbb1e0c0082bf6))
+* **ros2:** open and shut automatic doors from ROS 2 ([#192](https://github.com/atinfinity/agentic-sim-world-gen/issues/192)) ([7d84b3b](https://github.com/atinfinity/agentic-sim-world-gen/commit/7d84b3bae7552015acf8d3c58dbf44e91ca96888))
+* **ros2:** optionally let /scan pass through glass and be reflected by mirrors ([#199](https://github.com/atinfinity/agentic-sim-world-gen/issues/199)) ([552107c](https://github.com/atinfinity/agentic-sim-world-gen/commit/552107c0f524e6ee4dfbaaa6fa9668044f4e247d))
+* **ros2:** polygon footprints, and robots that drive on large floors and stand still ([#195](https://github.com/atinfinity/agentic-sim-world-gen/issues/195)) ([eacedb0](https://github.com/atinfinity/agentic-sim-world-gen/commit/eacedb0cdf8856c9daef7093552c56a07034b0ca))
+* **ros2:** scenario_execution examples and Nav2 without a simulator ([#193](https://github.com/atinfinity/agentic-sim-world-gen/issues/193)) ([de326c3](https://github.com/atinfinity/agentic-sim-world-gen/commit/de326c3c133d6ff50d5e7826a9ba3a2e535ad99e))
+* **ros2:** test whether a robot gets over rugs and cables, and keep Nav2 to the robot's top speed ([#198](https://github.com/atinfinity/agentic-sim-world-gen/issues/198)) ([55d5340](https://github.com/atinfinity/agentic-sim-world-gen/commit/55d5340b759067e89859278926d1728057e0c46f))
+* turn synthetic data and the robot's camera into a rosbag2 ([#205](https://github.com/atinfinity/agentic-sim-world-gen/issues/205)) ([82559d5](https://github.com/atinfinity/agentic-sim-world-gen/commit/82559d508de530df439815103518b70800f47cd9))
+* write a scene as collision objects for MoveIt 2 ([#208](https://github.com/atinfinity/agentic-sim-world-gen/issues/208)) ([c6db9d9](https://github.com/atinfinity/agentic-sim-world-gen/commit/c6db9d9443e277bf74b75590ddc42eb065a1497a))
+* write a scene or a building as an Open-RMF building map ([#207](https://github.com/atinfinity/agentic-sim-world-gen/issues/207)) ([84a5362](https://github.com/atinfinity/agentic-sim-world-gen/commit/84a53621bd43bba894826c74c2310a18ad918216))
+
+
+### Fixed
+
+* **check:** judge a tilted object by its lowest point before calling it sunk ([#211](https://github.com/atinfinity/agentic-sim-world-gen/issues/211)) ([72e1ab7](https://github.com/atinfinity/agentic-sim-world-gen/commit/72e1ab763ffef9c8063a803cbe45a8ac9e31d2de))
+* **layout:** keep fill items' facing stable across re-solves ([#187](https://github.com/atinfinity/agentic-sim-world-gen/issues/187)) ([738c603](https://github.com/atinfinity/agentic-sim-world-gen/commit/738c6034bf84e7dbeea9d9924637d695d547fdc7))
+* merge each stocked product's colliders into one body-aligned box ([#181](https://github.com/atinfinity/agentic-sim-world-gen/issues/181)) ([1a2eef2](https://github.com/atinfinity/agentic-sim-world-gen/commit/1a2eef2c17975ddb1e0cc472b92b854e4ab21b84))
+* refuse --viz with seat-only people checks and fall back to sm_ names for asset cards ([#180](https://github.com/atinfinity/agentic-sim-world-gen/issues/180)) ([cae92f4](https://github.com/atinfinity/agentic-sim-world-gen/commit/cae92f41aca7f255a7762dc7afe3d00c6fb8b40f))
+* **ros2:** stop leftovers on restart and report already_running first ([#186](https://github.com/atinfinity/agentic-sim-world-gen/issues/186)) ([d45ca9d](https://github.com/atinfinity/agentic-sim-world-gen/commit/d45ca9d0a8264439824d4145ab2aea6d9d9adeb9))
+* stop stocked products from bursting into parts ([#209](https://github.com/atinfinity/agentic-sim-world-gen/issues/209)) ([6dc2b18](https://github.com/atinfinity/agentic-sim-world-gen/commit/6dc2b18ac459e56d0f636ce874906731b4272bee))
+
+
+### Documentation
+
+* how to change the time of day of a site, and a test for the skill's links ([#204](https://github.com/atinfinity/agentic-sim-world-gen/issues/204)) ([c0705e1](https://github.com/atinfinity/agentic-sim-world-gen/commit/c0705e11ec37825c1b61bff319a3dbc8e5016768))
+* retake the preview screenshot with the study_room example ([#178](https://github.com/atinfinity/agentic-sim-world-gen/issues/178)) ([339310d](https://github.com/atinfinity/agentic-sim-world-gen/commit/339310d89eb484bde3db60a018727707655d6579))
+
+
+### Dependencies
+
+* bump the actions group across 1 directory with 4 updates ([#189](https://github.com/atinfinity/agentic-sim-world-gen/issues/189)) ([b9e14b6](https://github.com/atinfinity/agentic-sim-world-gen/commit/b9e14b6d60d6690cba0da55fea33bb936b68e852))
+* bump the python group across 1 directory with 4 updates ([#190](https://github.com/atinfinity/agentic-sim-world-gen/issues/190)) ([1b4d60b](https://github.com/atinfinity/agentic-sim-world-gen/commit/1b4d60b4e0b3016b441d2b058d626b2d355cece4))
+
 ## [0.2.0] - 2026-12-13
 
 **Breaking**
