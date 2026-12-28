@@ -37,7 +37,7 @@ The exit code is 0 when the robot got to every goal and 1 when any run failed. `
 - A run may take 180 s (`timeout`). Raise it for a large world.
 - If you change the `.osc`, do not rely on `emit end` or `emit fail`. In scenario_execution 1.10.0 neither works when the parameter file has two or more documents: with `emit end` the run waits for the time limit after the robot arrived and then fails, and with `emit fail` a run that should fail succeeds. To fail, use `success_is_failure()` (see `door_closes.osc`).
 - At the end Nav2's `component_container_isolated` dies with `exit code -11` (in all 18 drives checked). The drive is over by then and the result does not change.
-- There is no physics. The example checks the map, the goals and what Nav2 does with them, [not more](../../../docs/en/use-ros2.md#nav2-without-a-simulator).
+- There is no physics. The example checks the map, the goals and what Nav2 does with them, [not more](../../../docs/en/use-ros2-launch.md#nav2-without-a-simulator).
 
 ## Add your own world
 
@@ -89,7 +89,7 @@ EOF
 ros2 run scenario_execution_ros scenario_execution_ros door_closes.osc -o out --scenario-parameter-file door.yaml
 ```
 
-`ros_launch` in the scenario starts Isaac Sim too. For Isaac Sim in a container see [use-ros2.md](../../../docs/en/use-ros2.md#in-a-container).
+`ros_launch` in the scenario starts Isaac Sim too. For Isaac Sim in a container see [use-ros2-launch.md](../../../docs/en/use-ros2-launch.md#in-a-container).
 
 - What it did (Isaac Sim 6.1, TurtleBot3 Burger, 3 of 3 runs succeeded, about 47 s each): the robot stops about 0.45 m before the door. Nav2's recovery turns it 90° on the spot, and it waits. It is through the door about 6 s after the door began to open.
 - If the door stays shut, Nav2 gives up and the run fails with `Goal aborted` (exit code 1; about 20 s after the door began to shut in one run). Try it with a longer `shut_for`. In a parameter file write whole seconds without the unit (`shut_for: 60`).

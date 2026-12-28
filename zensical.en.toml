@@ -19,7 +19,15 @@ nav = [
     { "Everything on one machine" = "use-local.md" },
     { "Over ssh" = "use-ssh.md" },
     { "In the cloud" = "use-cloud.md" },
-    { "Use with ROS 2" = "use-ros2.md" },
+    { "Use with ROS 2" = [
+      { "Overview" = "use-ros2.md" },
+      { "Robot and package" = "use-ros2-robot.md" },
+      { "Build and launch" = "use-ros2-launch.md" },
+      { "Doors, elevators and areas" = "use-ros2-facility.md" },
+      { "Maps and exports" = "use-ros2-maps.md" },
+      { "Driving experiments" = "use-ros2-experiments.md" },
+      { "MCP server and tests" = "use-ros2-tools.md" },
+    ] },
     { "CLI reference" = "cli.md" },
   ] },
   { "Developer" = [

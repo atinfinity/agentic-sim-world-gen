@@ -4,7 +4,7 @@ ROS 2 side of agentic-sim-world-gen. `agentic_sim_world_gen_ros` (ament_python) 
 `nav/` files from `nav_map`) and exposes it through a small MCP server (read tools, plus tools that start and stop a generated package). It does not import agentic_sim_world_gen
 itself; it only reads the JSON files, so it can run on a machine without Isaac Sim.
 
-Generated ROS 2 packages (`agentic-sim-world-gen ros2-pkg`) are described in `docs/en/use-ros2.md`; the tools below start them. Nav2 evaluation (`nav2_eval`) is described in the same file.
+Generated ROS 2 packages (`agentic-sim-world-gen ros2-pkg`) are described in `docs/en/use-ros2.md`; the tools below start them. Nav2 evaluation (`nav2_eval`) is described in `docs/en/use-ros2-tools.md`.
 
 ## Requirements
 
@@ -86,7 +86,7 @@ ros2 action send_goal -f /generate_world agentic_sim_world_gen_interfaces/action
 
 The server runs the agentic-sim-world-gen CLI in child processes (`resolve`, `compose`, `nav-map`, `add-robot`, `ros2-pkg`), so
 agentic-sim-world-gen must be installed on that machine; Isaac Sim is not needed. Defaults: `agentic-sim-world-gen` and `AGENTIC_SIM_WORLD_GEN_OUT`
-(`~/agentic_sim_world_gen_scenes`). How to use it: `docs/use-ros2.md`.
+(`~/agentic_sim_world_gen_scenes`). How to use it: `docs/en/use-ros2-tools.md`.
 
 ## Supported format_version
 

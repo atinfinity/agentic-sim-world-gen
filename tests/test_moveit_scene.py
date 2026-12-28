@@ -1,5 +1,5 @@
 """The scene as collision objects of MoveIt 2 (no network, no MoveIt). The reader here follows
-PlanningScene::loadGeometryFromStream; MoveIt 2 (Jazzy) itself read such files, see docs/use-ros2.md."""
+PlanningScene::loadGeometryFromStream; MoveIt 2 (Jazzy) itself read such files, see docs/use-ros2-maps.md."""
 
 import math
 

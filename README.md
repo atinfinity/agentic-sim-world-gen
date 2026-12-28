@@ -194,8 +194,8 @@ Main tools (arguments for all 69 are in [.claude/skills/world-gen/tools.md](.cla
 | fit_photos | With several photos of one room, solve the room size, openings and each camera from landmarks in the photos |
 | place_from_photos / measure_photo | Place objects whose positions were found from photos / compare a photo with dimensions |
 | nav_map | A 2D map for robots (Nav2 `map.pgm` + `map.yaml`) and the area reachable from the doors, and a Gazebo world (`world.sdf`). With `map_3d=true` also a 3D point cloud and an OctoMap |
-| slam_eval | Scores a map made by SLAM against the true map: the scene cut at the height of the LiDAR ([ROS 2](docs/en/use-ros2.md#make-a-slam-map-and-score-it)) |
-| make_building | Stacks finished scenes as floors and joins them with an elevator that a Nav2 robot can ride ([ROS 2](docs/en/use-ros2.md#take-an-elevator-to-another-floor)) |
+| slam_eval | Scores a map made by SLAM against the true map: the scene cut at the height of the LiDAR ([ROS 2](docs/en/use-ros2-maps.md#make-a-slam-map-and-score-it)) |
+| make_building | Stacks finished scenes as floors and joins them with an elevator that a Nav2 robot can ride ([ROS 2](docs/en/use-ros2-facility.md#take-an-elevator-to-another-floor)) |
 | make_variants | Make variants of a finished scene (assets, layout, materials, sizes) |
 | generate_data | Synthetic data with Replicator (RGB, 2D boxes, segmentation, depth; COCO / KITTI too), randomizing camera, lighting and floor/wall colors (Ubuntu only) |
 | license_report | Tally the licenses of the assets used, attribution and warnings; write LICENSES.md |
