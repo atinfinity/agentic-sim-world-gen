@@ -154,7 +154,10 @@ Here `/cmd_vel` moves the base sideways, `/joint_command` moves the arm and the 
   command, so `add-robot` turns off the contact between these two.
 
 In Isaac Sim 6.1, Nav2 drove it through two rooms (9 x 4.5 m) joined by a 1.2 m opening and reached three places: the other room, the
-desk and the shelf (once each). Several of these robots at once, and commands from MoveIt 2, have not been checked.
+desk and the shelf (once each). Several of these robots at once have not been checked.
+
+To move the arm with MoveIt 2 and have it carry a box from a shelf to a desk, see
+[Carry an object to another piece of furniture](use-ros2-experiments.md#carry-an-object-to-another-piece-of-furniture).
 
 ## Limits of the robot's motion
 

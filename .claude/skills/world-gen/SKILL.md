@@ -481,7 +481,8 @@ When `status` / `get_scene` carries one of these (the user acted on the preview 
    `skipped`, and `unverified` says what to tell the user. Use `check_in_isaac` alone for a quick re-check of
    physics only (`orbit=0`) or a GIF (`gif=true`). Look at `check.png` (and `check.gif`) and the report lists:
    - `no_collider`: the asset has no collision (things fall through it) → `set_collider(object_id, "box")` adds a static
-     box collider the size of the asset (invisible, never moves), or pick another candidate. Assets known to have no
+     box collider the size of the asset (invisible, never moves), or pick another candidate. The box is solid: when
+     something has to stand on a shelf's boards, use `"mesh"` (the shape that is seen). Assets known to have no
      physics (SimReady with `physics: false` in the candidate, e.g. Vertiv racks) get one automatically (`collider` in status).
    - `static`: colliders but no rigid body → it never moves; fine for furniture and fixtures.
    - `unstable`: it moved / tipped → it overlaps another object (check `issues`), has a thin or top-heavy shape

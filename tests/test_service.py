@@ -437,6 +437,13 @@ def test_set_collider(fake, tmp_path):
     st = service.set_collider(d, oid, "box")
     assert next(o for o in st["objects"] if o["id"] == oid)["collider"] == "box (set_collider)"
     with pytest.raises(ValueError):
+        service.set_collider(d, oid, "sphere")
+    f = tmp_path / "c" / "scene.resolved.json"
+    r = json.loads(f.read_text())
+    c = next(p for p in r["placements"] if p["object_id"] == oid)["candidates"][0]
+    c["uri"], c["has_physics"] = "https://example.com/shelf.usd", None
+    f.write_text(json.dumps(r))
+    with pytest.raises(ValueError, match="on this machine"):  # it would be a box, and nobody would know
         service.set_collider(d, oid, "mesh")
 
 

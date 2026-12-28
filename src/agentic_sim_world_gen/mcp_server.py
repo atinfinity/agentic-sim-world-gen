@@ -580,10 +580,11 @@ def set_tint(scene_dir: str, object_id: str, tint: list[dict[str, Any]] | dict[s
 
 
 @mcp.tool()
-def set_collider(scene_dir: str, object_id: str, collider: Literal["auto", "box", "none"]) -> dict[str, Any]:
+def set_collider(scene_dir: str, object_id: str, collider: Literal["auto", "box", "mesh", "none"]) -> dict[str, Any]:
     """Static box collider (the asset's bounding box, invisible, never moves) so robots and other objects do not
     pass through. auto (default): added only for assets known to have no physics (status shows "collider").
-    box: always, when check_in_isaac reports no_collider for an asset auto did not catch. none: never.
+    box: always, when check_in_isaac reports no_collider for an asset auto did not catch. mesh: the shape that is
+    seen instead of a solid box, so that things can stand on the boards of a shelf. none: never.
 
     A generic rug has a 1 mm collider (furniture stands in its pile); box gives it its real shape and thickness, to see
     whether a robot gets over its edge. Furniture that overlaps it is then reported (physics would push it up)."""

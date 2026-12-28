@@ -137,3 +137,8 @@ def wants_box_collider(collider: str, a: AssetRecord) -> bool:
     if a.uri.startswith("generic:rug"):
         return False
     return collider == "box" or (collider == "auto" and a.has_physics is False)
+
+
+def wants_mesh_collider(collider: str, a: AssetRecord) -> bool:
+    """ObjectSpec.collider = mesh, for an asset that does not bring its own physics."""
+    return collider == "mesh" and a.has_physics is not True and not a.uri.startswith("generic:rug")

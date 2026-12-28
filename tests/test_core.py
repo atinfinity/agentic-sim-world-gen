@@ -182,13 +182,15 @@ def test_box_collider_for_assets_without_physics(tmp_path):
 
     objs = [ObjectSpec(id="rack", query="rack", position=(1, 1)), ObjectSpec(id="chair", query="chair", position=(2, 1)),
             ObjectSpec(id="lamp", query="lamp", position=(2.5, 1.5), collider="box"),
-            ObjectSpec(id="rack2", query="rack", position=(0.5, 1.5), collider="none")]
-    recs = {"rack": rack, "chair": chair, "lamp": lamp, "rack2": rack}
+            ObjectSpec(id="rack2", query="rack", position=(0.5, 1.5), collider="none"),
+            ObjectSpec(id="rack3", query="rack", position=(1.5, 1.5), collider="mesh"),  # its file is not there: a box
+            ObjectSpec(id="chair2", query="chair", position=(2.5, 0.5), collider="mesh")]  # it has its own
+    recs = {"rack": rack, "chair": chair, "lamp": lamp, "rack2": rack, "rack3": rack, "chair2": chair}
     spec = SceneSpec(name="t", room=Room(width=3, depth=2, height=2.4), objects=objs)
     s = ResolvedScene(spec=spec, placements=[Placement(object_id=k, candidates=[record_to_dict(r)]) for k, r in recs.items()])
     stage = compose(s, tmp_path / "s.usda")
     has = {k: stage.GetPrimAtPath(f"/World/Objects/{k}/Collider").IsValid() for k in recs}
-    assert has == {"rack": True, "chair": False, "lamp": True, "rack2": False}
+    assert has == {"rack": True, "chair": False, "lamp": True, "rack2": False, "rack3": True, "chair2": False}
     col = stage.GetPrimAtPath("/World/Objects/rack/Collider")
     assert col.HasAPI(UsdPhysics.CollisionAPI) and not col.HasAPI(UsdPhysics.RigidBodyAPI)
     assert UsdGeom.Imageable(col).GetPurposeAttr().Get() == UsdGeom.Tokens.guide

@@ -16,6 +16,7 @@ from typing import Any
 from agentic_sim_world_gen import UA, missing
 from agentic_sim_world_gen import service as core
 from agentic_sim_world_gen.assets import generic_curtain
+from agentic_sim_world_gen.assets.record import wants_mesh_collider
 from agentic_sim_world_gen.layout.solver import solve
 from agentic_sim_world_gen.layout.validate import check
 from agentic_sim_world_gen.scene.spec import (
@@ -297,11 +298,16 @@ def set_tint(scene: str | Path, object_id: str, tint: list[dict[str, Any]] | dic
 
 def set_collider(scene: str | Path, object_id: str, collider: str) -> dict[str, Any]:
     """Static box collider for this object: auto (only for assets known to have no physics), box (always, e.g.
-    after check reported no_collider for an Isaac / local asset), none. A generic rug with box: its own shape."""
+    after check reported no_collider for an Isaac / local asset), mesh (the shape that is seen), none. A generic rug with box: its own shape."""
     s = core.load(scene)
-    core._placement(s, object_id)
-    if collider not in ("auto", "box", "none"):
-        raise ValueError(f"collider must be auto, box or none, not {collider!r}")
+    a = core._placement(s, object_id).asset
+    if collider not in ("auto", "box", "mesh", "none"):
+        raise ValueError(f"collider must be auto, box, mesh or none, not {collider!r}")
+    if collider == "mesh" and a is not None and not wants_mesh_collider(collider, a):
+        raise ValueError(f"{object_id}: mesh is for assets without colliders of their own, and {a.name} has them")
+    if collider == "mesh" and a is not None and a.uri.startswith(("http://", "https://")):
+        raise ValueError(f"{object_id}: mesh needs the asset's file on this machine, and {a.name} is only referenced by its URL; "
+                         "pick a Poly Haven or a local asset (select_asset), or use box")
     s.obj(object_id).collider = collider
     return core._save(s, core._resolved_path(scene).parent, f"{core._name(s, object_id)} の当たり判定を {collider} に", object_id)
 

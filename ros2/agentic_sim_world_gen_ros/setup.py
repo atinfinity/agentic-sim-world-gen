@@ -9,6 +9,7 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/" + package_name]),
         ("share/" + package_name, ["package.xml"]),
+        ("share/" + package_name + "/launch", ["launch/arm_moveit.launch.py"]),
     ],
     install_requires=["setuptools"],
     extras_require={"mcp": ["mcp>=2.3,<3"]},
@@ -27,6 +28,7 @@ setup(
             "nav2_sensor_eval = agentic_sim_world_gen_ros.sensor_eval:main",
             "nav2_moved_eval = agentic_sim_world_gen_ros.moved_eval:main",
             "nav2_language_eval = agentic_sim_world_gen_ros.language_eval:main",
+            "carry_eval = agentic_sim_world_gen_ros.carry_eval:main",
             "sim_interfaces_check = agentic_sim_world_gen_ros.sim_interfaces_check:main",
             "nav2_fail_search = agentic_sim_world_gen_ros.fail_search:main",
             "generate_world_server = agentic_sim_world_gen_ros.generate_world_server:main",
