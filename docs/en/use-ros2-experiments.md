@@ -1,6 +1,6 @@
 # Driving experiments
 
-Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, among walking people, and after furniture has moved, and score agents that follow instructions in words.
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, among walking people, and after furniture has moved, score agents that follow instructions in words, and search for scenes in which Nav2 fails.
 
 ## Try a LiDAR that is fooled by glass and mirrors
 
@@ -472,3 +472,85 @@ What to know when you read the numbers:
 - Whether an asset looks like its name is not checked.
 - After a change to the scene or `ros/robot.json`, start again from `language-tasks`. Another robot is refused before driving,
   another scene when the runs are scored.
+
+## Find a small scene in which Nav2 fails, and keep it as a test
+
+`nav2_fail_search` varies the width of the aisles and the amount of furniture of one spec and drives with Nav2 in each variant. When
+Nav2 misses a place again and again, it makes that scene smaller for as long as Nav2 still fails, and writes it as a spec file.
+
+```bash
+# search (needs neither Isaac Sim nor a GPU)
+ros2 run agentic_sim_world_gen_ros nav2_fail_search search examples/small_restaurant.json -o ~/fail \
+  --cli-command <venv>/bin/agentic-sim-world-gen --scales 1,0.7,0.65 --furniture 7,all
+# drive in the scene it found again (the test); with --isaac-python in Isaac Sim
+ros2 run agentic_sim_world_gen_ros nav2_fail_search test ~/fail/small_restaurant_fail.json -o ~/fail \
+  --cli-command <venv>/bin/agentic-sim-world-gen --isaac-python <venv>/bin/python
+```
+
+Run it in a terminal where `agentic_sim_world_gen_ros` is sourced. It needs `colcon` and `nav2_loopback_sim`. It makes, builds, starts
+and stops the scenes itself, so stop any other bringup first.
+
+| Option | Meaning |
+|---|---|
+| `--scales` | the size of the room, the places of its doors and the positions of the objects times this. The objects keep their size, so a smaller number means narrower aisles (default `1,0.85,0.7,0.65`) |
+| `--furniture` | how many objects stay (`all`: all of them). `--seed` decides which |
+| `--repeat` | runs to a place that was missed (default 3) |
+
+- Of two objects that overlap, one is left out. The automatic fixes that widen aisles (`auto_fix`) are off. A scale at which a door
+  or window does not fit in its wall is skipped.
+- A failure is a place that the robot can stand at according to the map (it is in `places.json`) and that Nav2 does not reach. Each
+  place gets one run, and those that were missed get up to `--repeat`. When most of them miss it, the search ends there. Runs in
+  which the localization was off do not count.
+- To make the scene smaller, it leaves out objects and then cuts the east and the north side of the room by 0.5 m at a time. Every
+  step gets the same number of runs and stays only if most of them fail.
+- `<name>_fail.json` is the spec of the small scene. Its `nav2_fail` holds the place, the parameter values, the runs in which it was
+  found and the assets used. `<name>_search.json` has everything that was tried.
+- The scenes it tries are made in the `-o` folder as `<name>_…` and are replaced by the next run. A scene of the same name that this
+  command did not make is left alone, and it ends with exit code 2.
+- `test` prints a note when the searches in the spec now pick other assets than when the scene was found.
+- The spec must be a single rectangular room given by width and depth (no floor plan, levels or columns).
+
+Exit code `1` is not an error, and it means something different for each command.
+
+| | 0 | 1 | 2 |
+|---|---|---|---|
+| `search` | found a failing scene and wrote it | no place was missed repeatedly | could not run |
+| `test` | Nav2 arrives | it still fails | could not run |
+
+### An example search
+
+The command above with `--seed 0 --repeat 3` (TurtleBot3 Burger):
+
+| scale | Room [m] | Objects | Places | Missed |
+|---|---|---|---|---|
+| 1 | 8 × 8 | 7 | 4 | none |
+| 1 | 8 × 8 | 14 | 5 | none |
+| 0.7 | 5.6 × 5.6 | 7 | 4 | none |
+| 0.7 | 5.6 × 5.6 | 12 | 5 | `dock:t2` 1/3 (not most of the runs, so it does not count) |
+| 0.65 | 5.2 × 5.2 | 7 | 4 | `dock:t4` 3/3 |
+
+From there it got down to one table and one chair in a room of 4.7 × 4.7 m (`ros2/examples/nav2_fail/small_restaurant_fail.json`).
+
+![The map of the scene it found: the robot stops short of the goal between the table and the chair](../images/ros2_fail_search.png)
+
+- The goal is between the table and the chair. The gap is about 0.30 m on the map; the robot is 0.21 m across. Without the chair,
+  Nav2 arrives in 3/3 runs in the loopback.
+- Run again with `test`, it failed in 5/5 runs both in the loopback and in Isaac Sim. The robot stopped 0.37 to 0.50 m from the goal.
+  Why Nav2 stops there was not looked into.
+- Every run is a little different, so the same `--seed` need not give the same scene. A second search from scale 0.65 with 7 objects
+  failed at the same place and kept the same table and chair, but ended with a room of 5.2 × 4.7 m. A third one
+  found no failure, because Nav2 reached `dock:t4` in the first run. When a search finds nothing, run it again or add scales.
+
+### Why it searches in the loopback
+
+The loopback runs only Nav2 and the map, without a simulator (`bringup.launch.py loopback:=true`). The ways were compared in a scene at
+scale 0.65 with 12 objects (not the one at 0.65 in the table above).
+
+| | `dock:t1` | `dock:t2` | `dock:t3` | `dock:t4` |
+|---|---|---|---|---|
+| Only planning a path | found | found | found | found |
+| Arrived in the loopback | 2/2 | 0/2 | 0/2 | 0/2 |
+| Arrived in Isaac Sim | 3/3 | 0/2 | 0/2 | 1/2 |
+
+Planning alone finds no failure. The loopback has no physics, no collisions and no localization error, so check the scene it found
+with `--isaac-python` at the end.

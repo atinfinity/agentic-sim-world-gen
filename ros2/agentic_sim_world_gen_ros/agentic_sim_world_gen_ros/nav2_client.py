@@ -427,3 +427,48 @@ class Nav2Client:
             time.sleep(0.05)
         self._stop_pub.publish(Twist())
         return True
+
+
+class LoopbackClient(Nav2Client):
+    """For bringup.launch.py loopback:=true. nav2_loopback_sim has neither /reset_pose nor AMCL, and moves map -> odom at
+    an /initialpose, not /odom: the true pose is where Nav2 has the robot, map -> odom -> base of /tf. It sends
+    /odom only while it drives, with the same pose as odom -> base."""
+
+    _odom_frame = ""
+
+    def _on_tf(self, msg: Any) -> None:
+        super()._on_tf(msg)
+        for t in msg.transforms:
+            if t.header.frame_id == "map":
+                self._odom_frame = t.child_frame_id
+            elif t.header.frame_id == self._odom_frame:
+                v = t.transform.translation
+                with self._lock:
+                    self._odom = (v.x, v.y, _yaw_of(t.transform.rotation))
+
+    def true_pose(self) -> tuple[float, float, float] | None:
+        p = self.localized_pose()
+        if p is None:
+            return None
+        with self._lock:
+            yaw = math.degrees(self._map_odom[2] + self._odom[2])
+        return (*p, (yaw + 180.0) % 360.0 - 180.0)
+
+    def odom_pose(self) -> tuple[float, float, float] | None:
+        """The true pose as seen from the start pose."""
+        p = self.true_pose()
+        if p is None:
+            return None
+        c, s, dx, dy = math.cos(self._yaw0), math.sin(self._yaw0), p[0] - self._x0, p[1] - self._y0
+        return (c * dx + s * dy, c * dy - s * dx, (p[2] - math.degrees(self._yaw0) + 180.0) % 360.0 - 180.0)
+
+    def amcl_pose(self) -> tuple[float, float] | None:
+        return self.localized_pose()
+
+    def clock_seen(self) -> bool:
+        """It also stands on its start pose (launch/loopback_pose.py)."""
+        return super().clock_seen() and self.true_pose() is not None
+
+    def request_reset(self) -> bool:
+        self.send_initial_pose()
+        return True
