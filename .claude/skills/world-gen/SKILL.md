@@ -569,6 +569,11 @@ pass no limits; keep the two in step (tests/test_sizes.py checks every row below
   towels, rugs, cushions, plush toys, bags, cables, ropes). A soft object is one rigid body: it keeps the shape it has
   in the picture, does not drape or bend, and nothing goes inside a bag. A garment or a mat of 2 cm or less lies flat on
   the floor as a static cover.
+- ArtVIP (`source: artvip`, X-Humanoid, Apache-2.0) is searched only when AGENTIC_SIM_WORLD_GEN_SOURCES has `+artvip`: furniture,
+  appliances, tools, medical and lab equipment made for robot learning. `moving_parts` counts the parts that move (hinged,
+  sliding, spinning, buttons). They start shut; a new drive target on the joint opens one (a few parts have no drive and
+  hang loose). Nothing moves on a cabinet that is `fixed`, stocked by another object's `fill` (give it `fixed: false`), or
+  hung on the wall or ceiling. All are fastened where they stand, small ones too: don't pick them for a robot to carry.
 - The user's own USD folders appear as `source: local:<folder>` when added to AGENTIC_SIM_WORLD_GEN_SOURCES (`+local:<dir>` = the
   defaults plus that folder; a plain list replaces the defaults). status `sources` shows what is searched and the
   `left_out` defaults. Never search a left-out source from Python outside the agentic-sim-world-gen tools: tell the user.

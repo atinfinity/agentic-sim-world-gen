@@ -1199,6 +1199,8 @@ def record_to_dict(r: AssetRecord) -> dict[str, Any]:
     d.pop("raw", None)
     if d.get("origin_delta") is None:  # absent unless a stocked product needed it: other scenes stay as they were
         d.pop("origin_delta", None)
+    if d.get("moving_parts") is None:
+        d.pop("moving_parts", None)
     return d
 
 

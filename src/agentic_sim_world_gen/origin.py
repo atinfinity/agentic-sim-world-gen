@@ -2,6 +2,7 @@
 release, and the path inside it. Used by the license report, LICENSES.md, the preview and the USD.
 
 - SimReady Central: Hugging Face dataset; the URL already carries the commit (…/resolve/<sha>/<path>).
+- ArtVIP, USDCraft: the same, one dataset each.
 - Isaac Sim bundled: release folder (Isaac/6.1/…); pinned to the release only, not to a file revision.
 - Omniverse ArchVis: files of NVIDIA's public bucket, without a version.
 - local folders: the asset's own version (asset.json "version", else the USD's assetInfo.version, e.g.

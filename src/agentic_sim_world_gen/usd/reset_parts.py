@@ -200,6 +200,92 @@ def disable_bodies(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
     return len(opened)
 
 
+def world_joint_paths(stage) -> list[dict[str, Any]]:
+    """Every joint with one side left empty, which means the world (see _part_paths), and that side."""
+    from pxr import UsdPhysics
+
+    def empty(p) -> str | None:
+        j = UsdPhysics.Joint(p)
+        sides = [n for n, rel in (("body0", j.GetBody0Rel()), ("body1", j.GetBody1Rel())) if not rel.GetTargets()] if j else []
+        return sides[0] if len(sides) == 1 else None
+
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    return [{**j, "side": empty(root.GetPrimAtPath(j["path"]))} for j in _part_paths(stage, empty)] if root else []
+
+
+def scan_world_joints(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """Joints of the asset at `uri` that hold a part to the world (world_joint_paths), cached by uri."""
+    return _scan_cached("world_joints", world_joint_paths, uri, cache_dir)
+
+
+def place_world_joints(stage, path: str, ref_path: str, joints: list[dict[str, Any]]) -> int:
+    """The empty side of each joint under ref_path becomes the prim `path` that places the asset. Empty = the world, where
+    the joint's frame is a point near the origin of the scene: the asset is pulled there, or its numbers become nan. The
+    space below `path` is the asset's own world, so the frame stays right. Written with Sdf like disable_bodies. Returns how
+    many instances were opened."""
+    from pxr import Sdf
+
+    layer = stage.GetEditTarget().GetLayer()
+    opened = {j["instance"] for j in joints if j.get("instance")}
+    for i in sorted(opened):
+        Sdf.CreatePrimInLayer(layer, f"{ref_path}/{i}").instanceable = False
+    for j in joints:
+        spec = Sdf.CreatePrimInLayer(layer, f"{ref_path}/{j['path']}")
+        name = f"physics:{j['side']}"
+        rel = spec.relationships.get(name) or Sdf.RelationshipSpec(spec, name, custom=False)
+        rel.targetPathList.explicitItems = [Sdf.Path(path)]
+    return len(opened)
+
+
+def open_drive_paths(stage) -> list[dict[str, Any]]:
+    """Every joint whose drive pulls it away from where the file shows it: a stiffness and a target that is not 0. ArtVIP's
+    doors and drawers have the open end as the target, so all of them open on Play. `drive` = linear / angular; `target` = 0,
+    or the nearest limit when 0 is outside them."""
+    from pxr import UsdPhysics
+
+    kinds = {"PhysicsPrismaticJoint": "linear", "PhysicsRevoluteJoint": "angular"}
+
+    def drive(p) -> str | None:
+        kind = kinds.get(p.GetTypeName())
+        if not kind or not p.HasAPI(UsdPhysics.DriveAPI, kind):
+            return None
+        d = UsdPhysics.DriveAPI(p, kind)
+        return kind if d.GetStiffnessAttr().Get() and d.GetTargetPositionAttr().Get() else None
+
+    root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
+    out = []
+    for j in _part_paths(stage, drive) if root else []:
+        p = root.GetPrimAtPath(j["path"])
+        lo, hi = (p.GetAttribute(f"physics:{n}Limit").Get() for n in ("lower", "upper"))
+        target = 0.0
+        if lo is not None and hi is not None and lo <= hi:
+            target = min(max(0.0, lo), hi)
+        out.append({**j, "drive": drive(p), "target": target})
+    return out
+
+
+def scan_open_drives(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """Joints of the asset at `uri` that open by themselves (open_drive_paths), cached by uri."""
+    return _scan_cached("open_drives", open_drive_paths, uri, cache_dir)
+
+
+def shut_drives(stage, ref_path: str, joints: list[dict[str, Any]]) -> int:
+    """The drive of each joint under ref_path holds it where the file shows it (or at `target`). Its stiffness stays, so a push still opens a
+    door, and a new target opens it for good. Returns how many instances were opened."""
+    from pxr import Sdf
+
+    layer = stage.GetEditTarget().GetLayer()
+    opened = {j["instance"] for j in joints if j.get("instance")}
+    for i in sorted(opened):
+        Sdf.CreatePrimInLayer(layer, f"{ref_path}/{i}").instanceable = False
+    for j in joints:
+        spec = Sdf.CreatePrimInLayer(layer, f"{ref_path}/{j['path']}")
+        name = f"drive:{j['drive']}:physics:targetPosition"
+        attr = spec.attributes.get(name) or Sdf.AttributeSpec(spec, name, Sdf.ValueTypeNames.Float)
+        attr.default = float(j["target"])
+    return len(opened)
+
+
 def two_look_paths(stage) -> list[dict[str, Any]]:
     """Every material with both a MaterialX and a universal (UsdPreviewSurface) surface; see _part_paths."""
     from pxr import UsdShade
