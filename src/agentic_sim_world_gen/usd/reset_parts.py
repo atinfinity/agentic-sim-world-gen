@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -123,14 +124,25 @@ def _copy_stamp(uri: str) -> str:
         return ""
 
 
+# What a scan gave while a file could not be fetched, and when: used again for a minute, so that an array of forty does
+# not wait for the network forty times, and never written to disk
+_unfetched: dict[Path, tuple[float, list[dict[str, Any]]]] = {}
+_RETRY_S = 60.0
+
+
 def _scan_cached(kind: str, fn, uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
     """fn(stage) of the asset at `uri` (local path or http URL; the USD layers of a URL are fetched into the cache),
-    cached by uri. [] when it cannot be opened (offline and not fetched yet: nothing is written)."""
+    cached by uri. [] when it cannot be opened. Nothing is written when a file of it could not be fetched."""
     cache = Path(cache_dir)
     key = cache_path(kind, uri, cache)
     if key.exists():
         return json.loads(key.read_text())
+    at, before = _unfetched.get(key, (0.0, []))
+    if key in _unfetched and time.monotonic() - at < _RETRY_S:
+        return before
     from pxr import Usd
+
+    fetcher = None
 
     path = uri.removeprefix("file://")
     if path.startswith(("polyhaven:", "generic:")):
@@ -138,8 +150,10 @@ def _scan_cached(kind: str, fn, uri: str, cache_dir: str | Path) -> list[dict[st
     if path.startswith(("http://", "https://")):
         from agentic_sim_world_gen.assets.remote_layers import _Fetcher
 
-        path = _Fetcher(cache / "remote").local_path(path)
+        fetcher = _Fetcher(cache / "remote")
+        path = fetcher.local_path(path)
         if not path:
+            _unfetched[key] = (time.monotonic(), [])
             return []
     elif not Path(path).exists():
         return []
@@ -149,6 +163,9 @@ def _scan_cached(kind: str, fn, uri: str, cache_dir: str | Path) -> list[dict[st
         path = str(openable_copy(path, cache) or path)
     stage = Usd.Stage.Open(path, load=Usd.Stage.LoadAll)
     out = fn(stage) if stage else []
+    if fetcher and fetcher.failed:  # a layer is missing: what it holds was not seen
+        _unfetched[key] = (time.monotonic(), out)
+        return out
     key.parent.mkdir(parents=True, exist_ok=True)
     key.write_text(json.dumps(out))
     return out
@@ -180,6 +197,39 @@ def disable_bodies(stage, ref_path: str, bodies: list[dict[str, Any]]) -> int:
         attr = spec.attributes.get("physics:rigidBodyEnabled") or Sdf.AttributeSpec(
             spec, "physics:rigidBodyEnabled", Sdf.ValueTypeNames.Bool)
         attr.default = False
+    return len(opened)
+
+
+def two_look_paths(stage) -> list[dict[str, Any]]:
+    """Every material with both a MaterialX and a universal (UsdPreviewSurface) surface; see _part_paths."""
+    from pxr import UsdShade
+
+    def both(p) -> bool:
+        m = UsdShade.Material(p)
+        return bool(m) and all(o and o.HasConnectedSource() for o in (m.GetSurfaceOutput("mtlx"), m.GetSurfaceOutput()))
+
+    return _part_paths(stage, both)
+
+
+def scan_two_looks(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """Materials of the asset at `uri` that can do without their MaterialX surface (two_look_paths), cached by uri."""
+    return _scan_cached("two_looks", two_look_paths, uri, cache_dir)
+
+
+def drop_mtlx(stage, ref_path: str, materials: list[dict[str, Any]]) -> int:
+    """Disconnect outputs:mtlx:surface of each material under ref_path, so the renderer takes its UsdPreviewSurface; written with
+    Sdf like disable_bodies. Returns how many instances were opened."""
+    from pxr import Sdf
+
+    layer = stage.GetEditTarget().GetLayer()
+    opened = {m["instance"] for m in materials if m.get("instance")}
+    for i in sorted(opened):
+        Sdf.CreatePrimInLayer(layer, f"{ref_path}/{i}").instanceable = False
+    for m in materials:
+        spec = Sdf.CreatePrimInLayer(layer, f"{ref_path}/{m['path']}")
+        out = spec.attributes.get("outputs:mtlx:surface") or Sdf.AttributeSpec(
+            spec, "outputs:mtlx:surface", Sdf.ValueTypeNames.Token)
+        out.connectionPathList.ClearEditsAndMakeExplicit()
     return len(opened)
 
 

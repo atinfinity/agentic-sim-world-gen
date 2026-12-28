@@ -334,6 +334,32 @@ def test_clean_run_records_zero_errors_and_a_normalized_license(monkeypatch, tmp
         assert json.loads(f.readline())["license"] == "CC-BY-4.0"
 
 
+def test_reuse_keeps_the_rows_of_an_unchanged_commit(monkeypatch, tmp_path):
+    import gzip
+
+    sub = _setup(monkeypatch, tmp_path)
+    full = tmp_path / "full" / "idx.jsonl.gz"
+    assert _run(sub, full, tmp_path) == 0
+    with gzip.open(full, "rt") as f:
+        row = json.loads(f.read())
+    asked = []
+    fetch = b.run_fetch
+    monkeypatch.setattr(b, "run_fetch", lambda h, pkgs, ck, w: asked.append(len(pkgs)) or (fetch(h, pkgs, ck, w) if pkgs else {}))
+    for name, commit, lic, reused in (("same", row["commit"], row["license"], 1), ("other", "0" * 40, row["license"], 0),
+                                      ("nc", row["commit"], "CC-BY-NC-4.0", 0)):  # judged again from the asset itself
+        old, out = tmp_path / f"{name}.jsonl.gz", tmp_path / name / "idx.jsonl.gz"
+        gone = {**row, "id": "simready:gone/gone/gone"}  # no longer listed: dropped
+        with gzip.open(old, "wt") as f:
+            f.write("".join(json.dumps(r) + "\n" for r in ({**row, "commit": commit, "license": lic, "caption": "old"}, gone)))
+        assert _run(sub, out, tmp_path, "--reuse", str(old)) == 0
+        with gzip.open(out, "rt") as f:
+            rows = [json.loads(line) for line in f]
+        assert [r["id"] for r in rows] == [row["id"]] and (rows[0]["caption"] == "old") == bool(reused)
+        meta = json.loads(out.with_name("simready_central.meta.json").read_text())
+        assert (meta["packages"], meta["rows"], meta["reused"]) == (1, 1, reused)
+    assert asked == [0, 1, 1]
+
+
 def test_source_commit_defaults_to_the_submissions_git_head(monkeypatch, tmp_path):
     import subprocess
 
@@ -377,16 +403,26 @@ def _shipped_rows():
 def test_shipped_meta_counts_add_up():
     meta = json.loads((ROOT / "src/agentic_sim_world_gen/data/simready_central.meta.json").read_text())
     rows = _shipped_rows()
-    assert meta["rows"] == len(rows) == 4958
+    assert meta["rows"] == len(rows) == 5155
     assert meta["packages"] == meta["rows"] + sum(meta["dropped"].values())
-    assert meta["packages"] == 4958 and meta["dropped"] == {}
+    assert meta["packages"] == 5205 and meta["dropped"] == {"non-commercial license": 50}
     assert meta["errors"] == 0
 
 
 def test_shipped_licenses_use_one_spelling_each():
     from collections import Counter
     c = Counter(r["license"] for r in _shipped_rows())
-    assert c == {"CC-BY-4.0": 4914, "Apache-2.0": 24, "BSD-3-Clause": 18, "BSD-2-Clause": 1, "other": 1}
+    assert c == {"CC-BY-4.0": 5111, "Apache-2.0": 28, "BSD-3-Clause": 14, "BSD-2-Clause": 1, "other": 1}
+
+
+@pytest.mark.parametrize("license, kept", [
+    ("CC-BY-NC-2.0", False), ("cc-by-nc-sa-4.0", False), ("CC BY-NC 4.0", False), ("Attribution-NonCommercial 4.0", False),
+    ("cc-by-4.0", True), ("Apache-2.0", True), ("other", True), (None, True)])
+def test_non_commercial_packages_are_left_out(license, kept):
+    pkg, _, root, info, files = _chair()
+    rec = {"status": "ok", "pkg": pkg, "packaging": {"license": license}, "root": root, "info": info, "files": files}
+    rows, dropped = b.build_index({pkg["id"]: rec}, [pkg], {}, {})
+    assert len(rows) == kept and dropped == ({} if kept else {"non-commercial license": 1})
 
 
 def test_build_row_carries_usd_bytes():

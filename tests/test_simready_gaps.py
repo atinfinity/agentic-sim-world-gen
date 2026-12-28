@@ -47,8 +47,9 @@ def test_gaps_file_lists_4_searches_and_26_kinds():
         "sedan", "glass partition", "ceiling cassette air conditioner", "ceiling air diffuser"]
     assert [e["query"] for e in GAPS["searches"] if e["status"] == "fixed"] == []
     assert [e["query"] for e in GAPS["kinds"] if e["status"] == "fixed"] == [
-        "nightstand", "cushion", "blackboard", "bento", "pillow", "pylon", "sofa pillow", "throw pillow"]
-    assert len([e for e in GAPS["kinds"] if e["status"] == "absent"]) == 18
+        "nightstand", "cushion", "blackboard", "bento", "pillow", "pylon", "showcase", "sofa pillow",
+        "throw pillow"]
+    assert len([e for e in GAPS["kinds"] if e["status"] == "absent"]) == 17
 
 
 @pytest.mark.parametrize("entry", FIXED, ids=[e["query"] for e in FIXED])

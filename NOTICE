@@ -31,7 +31,7 @@ Files in this repository under other terms or from other sources:
   and scripts/build_polyhaven_models_index.py. They contain no asset.
 - src/agentic_sim_world_gen/data/simready_central.jsonl.gz, simready_central.meta.json: an index of the SimReady Central
   assets made from the submission listings and asset metadata of
-  https://github.com/NVIDIA-Omniverse/simready-central (commit 0ecdd085cf4dc4de292399b107ae36965385f568),
+  https://github.com/NVIDIA-Omniverse/simready-central (commit f61add3cab3424b4bbaeb8a22f0941b99ccc9cef),
   Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES, licensed under the Apache License, Version 2.0
   (http://www.apache.org/licenses/LICENSE-2.0). Name, category, license and size are also read from each asset's
   dataset on Hugging Face (packaging.json and the metadata of the root USD layer). For each asset the index keeps

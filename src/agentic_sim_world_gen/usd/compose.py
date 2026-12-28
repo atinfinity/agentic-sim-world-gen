@@ -481,6 +481,7 @@ def _add_asset(stage: Usd.Stage, path: str, a, uri: str, o, inst) -> None:
             wants_mesh_collider(o.collider, a) and not add_mesh_colliders(stage, f"{path}/{ASSET_CHILD}")):
         add_box_collider(stage, path, a)
     _place_reset_parts(stage, path, a, uri)
+    _plain_looks(stage, path, a, uri)
 
     # provenance for later tools and license reports
     prim.SetCustomDataByKey("agentic_sim_world_gen:source", a.source)
@@ -527,6 +528,22 @@ def _place_reset_parts(stage: Usd.Stage, path: str, a, uri: str) -> None:
                           reset_parts.scan(_scanned(stage, uri), reset_parts.cache_dir()))
     if n:
         stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:reset_parts", n)
+
+
+def _plain_looks(stage: Usd.Stage, path: str, a, uri: str) -> None:
+    """physicl's materials come twice, as OpenPBR (MaterialX) and as UsdPreviewSurface. RTX takes the first and compiles
+    it for up to minutes the first time (Isaac Sim 6.1: a 0.5 MB sign 48 s, a scene of ten over 10 minutes and 22 GB; the
+    second 1 s), and draws its glass black, where the second is clear. So the first is disconnected. Lost: the
+    color of tinted glass, which only OpenPBR has (and which did not show either)."""
+    from agentic_sim_world_gen.layout.frame import is_physicl
+    from agentic_sim_world_gen.usd import reset_parts
+
+    if not is_physicl(a):
+        return
+    materials = reset_parts.scan_two_looks(_scanned(stage, uri), reset_parts.cache_dir())
+    if materials:
+        reset_parts.drop_mtlx(stage, f"{path}/{ASSET_CHILD}", materials)
+        stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:plain_looks", len(materials))
 
 
 def _add_tint(stage: Usd.Stage, paths: list[str], a, o) -> None:
