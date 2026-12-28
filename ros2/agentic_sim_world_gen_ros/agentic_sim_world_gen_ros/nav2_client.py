@@ -6,8 +6,10 @@ rclpy state of the server process. Calls are blocking. A goal is a dict {x, y, y
 Ground truth pose = the robot's start pose (ros/robot.json) composed with /odom, assuming the simulator's
 odom is the true pose relative to the start. When its sensors are made worse (ros_run.py --odom-drift, --scan-drop)
 the simulator publishes the true one on /ground_truth/odom, which is then used instead. /amcl_pose is what Nav2
-believes; the two may differ. `robot` is one of robot.json's "others" ("robot2"): its Nav2, tf and topics are under /robot2. AMCL sends it only now and then on the way: localized_pose() is what Nav2 believes at any
+believes; the two may differ. AMCL sends it only now and then on the way: localized_pose() is what Nav2 believes at any
 moment (its map->odom on /tf + /odom).
+
+`robot` is one of robot.json's "others" ("robot2"): its Nav2, tf and topics are under /robot2.
 """
 
 from __future__ import annotations

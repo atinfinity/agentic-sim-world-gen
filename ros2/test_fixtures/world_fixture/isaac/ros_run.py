@@ -1010,7 +1010,7 @@ def main() -> None:
             for body in bodies:
                 physx.wake_up(stage_id, body)
 
-        b.wake, b.cmd, b.reset = wake, {"v": 0.0, "w": 0.0}, {"req": False, "w0": None}  # reset:, applied in on_pre
+        b.wake, b.cmd, b.reset = wake, {"v": 0.0, "w": 0.0}, {"req": False, "w0": None}  # reset: applied in on_pre
         b.p0 = b.prev = b.targets = b.pos = None
         b.scan_s, b.nscan, b.tilt = 0.0, 0, 0.0
 
@@ -1072,13 +1072,6 @@ def main() -> None:
 
     for d in doors:
         _door_services(d)
-
-    reset = {"req": False, "w0": None}  #: back to the start pose, applied in on_pre
-
-    def _on_reset(_m) -> None:
-        reset["req"] = True
-
-    node.create_subscription(Empty, topics.get("reset_pose", "/reset_pose"), _on_reset, 10)
 
     def _lift_services(e: dict) -> None:
         def _call(k: int, res):
