@@ -299,7 +299,11 @@ def test_shapes_needed_before_compose_are_checked_too(ds, tmp_path, monkeypatch,
     monkeypatch.setattr(remote_layers, "_download", lambda *a: pytest.fail("fetched without the sha256 check"))
     url = f"{uc.BASE}{REV}/{FRIDGE}/physx/model.usdc"
     if tampered:
+        old = hashlib.sha256(ds.data[url]).hexdigest().encode()
         ds.data[url] += b"x"
+        meta = url.replace("physx/model.usdc", "meta.json")  # agrees with the changed file: only the index tells
+        assert old in ds.data[meta]
+        ds.data[meta] = ds.data[meta].replace(old, hashlib.sha256(ds.data[url]).hexdigest().encode())
     service.set_provider(USDCraftProvider())
     try:
         service.create_scene(STOCKED, tmp_path / "scene")
