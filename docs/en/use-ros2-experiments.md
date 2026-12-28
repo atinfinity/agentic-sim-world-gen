@@ -538,7 +538,8 @@ From there it got down to one table and one chair in a room of 4.7 × 4.7 m (`ro
 - Run again with `test`, it failed in 5/5 runs both in the loopback and in Isaac Sim. The robot stopped 0.37 to 0.50 m from the goal.
   Why Nav2 stops there was not looked into.
 - Every run is a little different, so the same `--seed` need not give the same scene. A second search from scale 0.65 with 7 objects
-  failed at the same place and kept the same table and chair, but ended with a room of 5.2 × 4.7 m.
+  failed at the same place and kept the same table and chair, but ended with a room of 5.2 × 4.7 m. A third one
+  found no failure, because Nav2 reached `dock:t4` in the first run. When a search finds nothing, run it again or add scales.
 
 ### Why it searches in the loopback
 
