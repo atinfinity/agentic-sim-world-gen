@@ -90,6 +90,19 @@ def test_corner_shows_in_the_summary():
     assert "corner" not in CATALOG["cabinet"][0].summary()
 
 
+def test_usdcraft_record_of_a_corner_piece():
+    from agentic_sim_world_gen import usdcraft as uc
+
+    r = {"id": "ds_R021_05", "rev": "0" * 40, "path": "rigid/kitchen_dining/R021_kitchen_wall_cabinet/05_corner",
+         "category": "Kitchen Wall Cabinet", "title": "Corner Wall Cabinet", "bbox": [[0, 0, 0], [0.6, 0.6, 0.7]],
+         "corner_deg": 45}
+    a = uc.to_asset_record(r)
+    assert a.corner and a.front_deg == 45.0
+    plain = uc.to_asset_record({**r, "corner_deg": None})
+    assert not plain.corner and plain.front_deg == uc.FRONT_DEG
+    assert uc.corner_named(r) and not uc.corner_named({"title": "Toy Box", "path": "rigid/toys/R1_toy_box/01_toy_box"})
+
+
 # ------------------------------------------------------------------ corner_deg from the geometry
 
 

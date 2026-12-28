@@ -253,11 +253,13 @@ flowchart TD
     prov --> src3["LocalFolderProvider<br/>index of local:dir"]
     prov --> src4["PolyHavenProvider<br/>polyhaven_models.jsonl.gz"]
     prov --> src5["ArchVisProvider<br/>archvis.jsonl.gz"]
+    prov --> src6["USDCraftProvider<br/>usdcraft.jsonl.gz, usdcraft_daily.jsonl.gz (+usdcraft)"]
     src1 --> merge["Merge results per query<br/>same file name: earlier source wins"]
     src2 --> merge
     src3 --> merge
     src4 --> merge
     src5 --> merge
+    src6 --> merge
     merge --> size["Size filter fits<br/>min_size / max_size"]
     size --> qmerge["Merge results per query<br/>same asset: better rank wins"]
     qmerge --> rr["rerank: score by noun match<br/>weak = probably something else"]
@@ -272,7 +274,7 @@ flowchart TD
 ```
 
 1. **Search**: for each object, it searches every configured source with `query` and `alt_queries` (English synonyms).
-   The environment variable `AGENTIC_SIM_WORLD_GEN_SOURCES` picks the sources (default: SimReady Central, Isaac bundled assets, Poly Haven, Omniverse ArchVis; `+local:<dir>` adds to the default).
+   The environment variable `AGENTIC_SIM_WORLD_GEN_SOURCES` picks the sources (default: SimReady Central, Isaac bundled assets, Poly Haven, Omniverse ArchVis; `+local:<dir>` and `+usdcraft` add to the default).
    All searches in one call (`create_scene`, `add_objects`) are sent up front in parallel (`service._searching`). SimReady Central is read from a shipped index (built from NVIDIA's official SimReady repository, Apache-2.0, pinned to a commit), so it needs no network and no search cache.
    The rows have no face count (`polygons` is null). They have `usd_bytes` instead: the total size of the USD files in the package (the `size` of the HF tree API; no mesh is downloaded). When a row has no `polygons` but has `usd_bytes`, the loader estimates the faces from `usd_bytes` using `BYTES_PER_FACE` and `BYTES_PER_FACE_USDA`, and marks the row with `raw["polygons_from"]="usd_bytes"`.
    The stocking and drawing limits (`_light_stock`, `draw_load`) use this estimate, so they catch heavy scanned assets (a racket of about 2.1 M faces, a football of about 1.5 M). A product written in the spec also starts from a candidate of 100 k faces or fewer. Rows without `usd_bytes` still count as `UNKNOWN_FACES` (5000).
@@ -310,6 +312,7 @@ Related files
 - [local_folder.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/local_folder.py)
 - [polyhaven.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/polyhaven.py)
 - [archvis.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/archvis.py)
+- [usdcraft.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/providers/usdcraft.py), [usdcraft_soft.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/usdcraft_soft.py): the layer that makes a soft object one rigid body
 - [src/agentic_sim_world_gen/assets/sizes.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/sizes.py): `TYPICAL` (typical size per kind), [kinds.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/kinds.py): the kind table
 - [src/agentic_sim_world_gen/assets/rerank.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/rerank.py): `rerank`, `score`, `noun_last`
 - [src/agentic_sim_world_gen/assets/cards.py](https://github.com/atinfinity/agentic-sim-world-gen/blob/main/src/agentic_sim_world_gen/assets/cards.py): per-asset cards (`of`, `physics_issue`, `brief`). Data is in `src/agentic_sim_world_gen/data/asset_cards.jsonl.gz`; rebuild with `scripts/build_asset_cards.py`

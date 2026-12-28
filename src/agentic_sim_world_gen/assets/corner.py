@@ -2,8 +2,8 @@
 
 A corner piece (a corner wall cabinet, an L desk, a corner sofa) has one bbox corner empty and the one across
 filled; the solver puts the filled corner into a room corner and turns the open one into the room
-(AssetRecord.corner, front_deg). An asset is measured once it is chosen (`find`, from service._ensure_corners),
-when its name says corner.
+(AssetRecord.corner, front_deg). USDCraft measures it when it builds its index or fetches an object; the other
+sources are measured once their asset is chosen (`find`, from service._ensure_corners), when the name says corner.
 """
 
 from __future__ import annotations

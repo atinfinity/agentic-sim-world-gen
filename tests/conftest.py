@@ -30,6 +30,18 @@ def _no_polyhaven_downloads(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_usdcraft_downloads(monkeypatch):
+    """USDCraft objects are never downloaded by the default test run; tests of agentic_sim_world_gen.usdcraft fake the
+    dataset."""
+    from agentic_sim_world_gen import usdcraft
+
+    def refuse(url, timeout):
+        raise usdcraft.FetchError(f"tests do not download ({url})")
+
+    monkeypatch.setattr(usdcraft, "_get", refuse)
+
+
+@pytest.fixture(autouse=True)
 def _no_browser(monkeypatch):
     """create_scene opens the preview page: never a real browser from a test."""
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_BROWSER", "true")

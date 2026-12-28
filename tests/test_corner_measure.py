@@ -43,7 +43,8 @@ def catalog(tmp_path, monkeypatch):
     d.mkdir()
     cat = {"corner desk": [rec(usd(d / "corner_desk.usda", L_DESK))],
            "desk": [rec(usd(d / "desk_l_shape.usda", L_DESK))],  # the name does not say corner: not measured
-           "corner box": [rec(usd(d / "corner_box.usda", BOX))]}
+           "corner box": [rec(usd(d / "corner_box.usda", BOX))],
+           "usdcraft corner": [rec(usd(d / "corner_uc.usda", L_DESK), source="usdcraft")]}
     service.set_provider(type("P", (), {"name": "f", "search": lambda self, q, limit=10, size=None: cat.get(q, [])})())
     yield cat
     service.set_provider(None)
@@ -71,11 +72,11 @@ def test_corner_named_asset_goes_into_the_corner(tmp_path, catalog):
     assert x + w / 2 == pytest.approx(4.0, abs=0.03) and y + d / 2 == pytest.approx(3.5, abs=0.03)  # NE corner
 
 
-@pytest.mark.parametrize("query", ["desk", "corner box"])
+@pytest.mark.parametrize("query", ["desk", "corner box", "usdcraft corner"])
 def test_not_measured_or_not_a_corner(tmp_path, catalog, query):
     _, c = chosen(tmp_path, query)
     assert not c.get("corner") and c["front_deg"] == 270.0
-    assert ("corner_v" in c) == (query == "corner box")  # measured: the name says corner
+    assert ("corner_v" in c) == (query == "corner box")  # measured: the name says corner, and not USDCraft's
 
 
 def test_measured_whatever_the_layout(tmp_path, catalog):
