@@ -133,6 +133,8 @@ def sim(rr, usd, monkeypatch):
         def _spin(self):
             order.append(("spin", self.executor.nodes, len(services)))
 
+    manager = Manager()
+
     class Base:
         def __init__(self):
             self.timeline = NS(is_stopped=lambda: state[0] == "stopped", is_playing=lambda: state[0] == "playing")
@@ -189,7 +191,7 @@ def sim(rr, usd, monkeypatch):
     async def state_of(path):
         return path
 
-    sc = NS(get_entity_state=state_of, ROS2ServiceManager=Manager, SimulationControl=Base, asyncio=asyncio,
+    sc = NS(get_entity_state=state_of, ROS2ServiceManager=lambda: manager, SimulationControl=Base, asyncio=asyncio,
             stage_utils=NS(get_current_stage=lambda: stage, get_stage_id=lambda s: 1, delete_prim=prims.pop))
     links = ["/World/Robot", "/World/Robot/base_link", "/World/Robot/base_scan", "/World/Robot/cam"]
 
@@ -227,6 +229,7 @@ def sim(rr, usd, monkeypatch):
     args, run, stop = NS(usd=str(usd), prim="/World/Robot", people=0), {"ask": None, "robots": {"/World/Robot": "/World/Robot/base_link", "/World/robot2": "/World/robot2/base_link"}}, []
     control = rr.sim_control(args, stop, run)
     assert not Manager.services and not Manager.action_servers  # the extension's own are gone
+    manager.executor_thread.join(10)
     # its thread would die, and no service answer, if it still ran when they go; the new one serves what is there now
     assert order == [("wake", True), "ended", "shutdown", "unregister", "unregister", ("spin", ["node"], len(services))]
     return NS(services=services, run=run, stop=stop, state=state, did=did, prims=prims, sc=sc, control=control, type=did_type, links=links, views=views, dropped=dropped)
