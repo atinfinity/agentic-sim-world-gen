@@ -722,7 +722,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ar = sub.add_parser("add-robot", help="a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)")
     ar.add_argument("scene", help="scene directory")
-    ar.add_argument("--model", default="turtlebot3_burger", help="built-in robot: turtlebot3_burger or nova_carter (default turtlebot3_burger); ignored with --urdf")
+    ar.add_argument("--model", default="turtlebot3_burger", help="built-in robot: turtlebot3_burger, nova_carter or ridgeback_franka (with an arm) (default turtlebot3_burger); ignored with --urdf")
     ar.add_argument("--urdf", help="your own robot as a URDF file (converted once by Isaac Sim; the model is its robot name)")
     ar.add_argument("--robot-spec", dest="robot_spec", help="JSON file with what the URDF cannot give (radius, footprint, height, max_speed, lidar, camera_mount ...)")
     arg = ar.add_mutually_exclusive_group()

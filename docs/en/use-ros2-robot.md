@@ -32,6 +32,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
   `nav-map`'s radius is below half the width (0.25 m). With `--radius 0.66` the map calls places behind a 0.9 m opening
   unreachable although the robot fits through. Nav2 was checked with it only back and forth between two rooms with a
   0.9 m opening, not in a furnished room.
+- `--model ridgeback_franka` puts a mobile base with an arm there (see [A robot with an arm](#a-robot-with-an-arm)).
 - `ros2-pkg` writes `<scene>/ros2_pkg/<name>/` (replaced whole on every run). `--name` defaults to the scene
   folder's name, made a valid ROS 2 package name. `--maintainer "Name <email>"` sets `package.xml`'s maintainer
   (the default is a placeholder). It warns when `nav/` or `scene.usda` was made from an earlier version of the
@@ -111,6 +112,49 @@ wheels start above the floor. Only the drive wheels count: a caster that reaches
 
 If the robot turns less than commanded, set `wheel_separation` to the distance between the outer edges of the wheels: a wide
 cylinder touches the floor there, not at the joint.
+
+## A robot with an arm
+
+`--model ridgeback_franka` is a Clearpath Ridgeback, a mobile base, with a 7-axis Franka arm and its two-finger hand on top.
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene> --radius 0.4
+uv run agentic-sim-world-gen add-robot <scene> --model ridgeback_franka
+uv run agentic-sim-world-gen ros2-pkg <scene>
+```
+
+![The base moves sideways, the arm reaches out, closes its fingers, swings to the side and goes back to its first pose](../images/ros2_arm.gif)
+
+Here `/cmd_vel` moves the base sideways, `/joint_command` moves the arm and the fingers, and `/reset_pose` puts everything back.
+
+- Move the arm with `/joint_command` (`sensor_msgs/JointState`). Only the joints in `name` move, to their `position` (rad, m for
+  the fingers). The joints are `panda_joint1` to `panda_joint7` and the fingers `panda_finger_joint1` and `panda_finger_joint2`.
+
+    ```bash
+    ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
+      "{name: [panda_joint2, panda_joint4, panda_joint6], position: [0.6, -1.9, 2.5]}"
+    ```
+
+- A command for one finger moves both (0.04 is open, 0 closed). A value beyond a joint's limit stops at the limit. An unknown name
+  is ignored, with one warning. `velocity` and `effort` are not used.
+- `/joint_states` (60 Hz) has the current angles. TF goes as far as the foot of the arm, `panda_link0`. For the links after it,
+  give `/joint_states` to `robot_state_publisher`.
+- `/reset_pose` puts the arm back into its first pose (folded, fingers open) together with the base. A node that keeps sending
+  `/joint_command` moves it away again at once, so stop it first.
+- The base does not roll on wheels: it slides on three joints between it and the floor (x, y, yaw). `/cmd_vel` takes `linear.y`
+  (sideways), too. It stays at the height it was placed at, so use it on flat floors only: not on steps, ramps or rugs. `building`
+  refuses it, as an elevator would not carry it.
+- Its radius is 0.62 m, its height 1.35 m with the arm folded. The check of the start and Nav2 use the rectangle of the base
+  (`footprint`: 0.466 m to the front and back, 0.397 m to each side). It is about 0.8 m wide, so it cannot reach many places in a
+  room full of furniture.
+- Nav2 drives it like a robot with two wheels and does not use the sideways motion. Nor does it know the pose of the arm. Only the
+  folded arm stays within the rectangle, so fold it before driving.
+- Speeding up to 0.5 m/s with the arm stretched out, it also moved sideways at up to 0.06 m/s.
+- In the asset, the collision shapes of the arm's foot and the base overlap by 10 mm. That can make the robot drive off without a
+  command, so `add-robot` turns off the contact between these two.
+
+In Isaac Sim 6.1, Nav2 drove it through two rooms (9 x 4.5 m) joined by a 1.2 m opening and reached three places: the other room, the
+desk and the shelf (once each). Several of these robots at once, and commands from MoveIt 2, have not been checked.
 
 ## Limits of the robot's motion
 

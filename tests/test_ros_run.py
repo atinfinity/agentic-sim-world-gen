@@ -107,18 +107,18 @@ def test_is_self_hit_ignores_siblings_with_the_same_prefix(rr):
 
 
 def test_odom_twist_forward_projection(rr):
-    v, w = rr.odom_twist((0.0, 0.0, math.pi / 2), (0.0, 0.2, math.pi / 2), 0.1)  # facing +Y, moved 0.2 m along +Y
-    assert (v, w) == pytest.approx((2.0, 0.0))
-    v, _ = rr.odom_twist((0.0, 0.0, math.pi / 2), (0.2, 0.0, math.pi / 2), 0.1)  # sideways: no forward speed
-    assert v == pytest.approx(0.0, abs=1e-12)
-    v, _ = rr.odom_twist((0.0, 0.0, 0.0), (-0.1, 0.0, 0.0), 0.1)
+    twist = rr.odom_twist((0.0, 0.0, math.pi / 2), (0.0, 0.2, math.pi / 2), 0.1)  # facing +Y, moved 0.2 m along +Y
+    assert twist == pytest.approx((2.0, 0.0, 0.0))
+    twist = rr.odom_twist((0.0, 0.0, math.pi / 2), (0.2, 0.0, math.pi / 2), 0.1)  # to its right: no forward speed
+    assert twist == pytest.approx((0.0, -2.0, 0.0))
+    v, _, _ = rr.odom_twist((0.0, 0.0, 0.0), (-0.1, 0.0, 0.0), 0.1)
     assert v == pytest.approx(-1.0)
 
 
 def test_odom_twist_yaw_wraps(rr):
-    _, w = rr.odom_twist((0.0, 0.0, math.pi - 0.05), (0.0, 0.0, -math.pi + 0.05), 0.1)
+    _, _, w = rr.odom_twist((0.0, 0.0, math.pi - 0.05), (0.0, 0.0, -math.pi + 0.05), 0.1)
     assert w == pytest.approx(1.0)
-    _, w = rr.odom_twist((0.0, 0.0, -math.pi + 0.05), (0.0, 0.0, math.pi - 0.05), 0.1)
+    _, _, w = rr.odom_twist((0.0, 0.0, -math.pi + 0.05), (0.0, 0.0, math.pi - 0.05), 0.1)
     assert w == pytest.approx(-1.0)
 
 

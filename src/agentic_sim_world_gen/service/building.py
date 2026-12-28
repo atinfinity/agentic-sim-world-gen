@@ -63,6 +63,9 @@ def make_building(path: str | Path, name: str | None = None, maintainer: str | N
         if robot.get("others"):
             return {"ok": False, "error": f"{rf} has {1 + len(robot['others'])} robots, a building takes one: run add_robot "
                                           f"on floor {b.start} again without others"}
+        if "x_joint" in (robot.get("drive") or {}):
+            return {"ok": False, "error": f"floor {b.start}: {robot['model']} stays at the height it was placed at, an elevator "
+                                          "does not carry it: run add_robot with a robot on wheels"}
         if bad := _pkg.bad_max_speed(robot):
             return {"ok": False, "error": f"floor {b.start}: {bad}"}
         if not rf.with_name("robot.usda").exists():

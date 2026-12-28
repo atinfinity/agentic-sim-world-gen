@@ -1451,7 +1451,7 @@ def add_robot(scene_dir: str, model: str = "turtlebot3_burger", place: str | Non
     Start: pose [x, y, yaw_deg], else place, else the first start place. Overwrites on rerun. A start in a wall,
     object or closed door is refused (blocked_by); force=true puts it there. camera: RGB-D topics.
     others: poses of more robots, named robot2, ... (/robot2/scan ...).
-    model: turtlebot3_burger or nova_carter (Nav2 checked in one scene only); ignored with urdf.
+    model: turtlebot3_burger, nova_carter or ridgeback_franka (with an arm); ignored with urdf.
     urdf: your own URDF (Isaac Sim converts it once). robot_spec: what the URDF cannot give (radius, footprint,
     height, max_speed, lidar, camera_mount ...), a dict or a JSON file path."""
     return service.with_language(scene_dir, service.add_robot(scene_dir, model, place, pose, camera=camera, force=force,

@@ -16,7 +16,7 @@ from .nav2_client import TRUTH_TOPIC
 from .outputs import OutputsError
 
 # Topics the robot subscribes to rather than publishes.
-SUBSCRIBED_BY_ROBOT = ("cmd_vel",)
+SUBSCRIBED_BY_ROBOT = ("cmd_vel", "joint_command")
 READ = ("clock", "tf", "tf_static", "scan")  # their content is looked at; one message is enough of the others
 WATCH_S = 1.5  # wall seconds of /clock before a result without a problem is final
 JUDGE_S = 0.7  # of listening between two judgements: more than FRESH_S, so a /clock that stopped during the first one shows

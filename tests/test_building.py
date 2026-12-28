@@ -331,6 +331,10 @@ def test_a_floor_without_a_usable_robot_is_an_answer(made, tmp_path):
             f'{{"pose": {{"z": 0}}, "radius": 0.1, "model": "m", "max_speed": {top}}}')
         r = service.make_building(root)
         assert not r["ok"] and "max_speed" in r["error"]
+    (root / "f1" / "ros" / "robot.json").write_text(
+        '{"pose": {"z": 0}, "radius": 0.6, "model": "m", "drive": {"x_joint": "x", "y_joint": "y", "yaw_joint": "w"}}')
+    r = service.make_building(root)
+    assert not r["ok"] and "an elevator does not carry it" in r["error"]
     assert not (root / "building.usda").exists()  # nothing written
     (root / "f1" / "ros" / "robot.json").unlink()
     r = service.make_building(root)

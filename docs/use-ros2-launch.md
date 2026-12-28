@@ -85,9 +85,10 @@ flowchart LR
 | `/tf_static` | `base_link`→`base_scan` |
 | `/scan` | 5 Hz、360 本、0.16〜8.0 m(LDS-02 相当)。コリジョンへのレイキャスト |
 | `/cmd_vel` | 入力(Twist)。次の指令が来るまで最後の指令を続ける |
+| `/joint_states`、`/joint_command` | [腕のあるロボット](use-ros2-robot.md#腕のあるロボット)だけ。関節の角度の出力(60 Hz)と、入力(どちらも JointState) |
 | `/people/poses` | `people:=N`のとき、人の位置(PoseArray、`map`フレーム、10 Hz) |
 
-これは TurtleBot3 Burger の値。Nova Carter のスキャンは 10 Hz、0.05〜30 m、フレームは`front_2d_lidar`。URDF のロボットは spec の`lidar`の値になる。レイはロボットのヨーだけに従うので、本体が傾いても床をスキャンしない。
+これは TurtleBot3 Burger の値。Nova Carter のスキャンは 10 Hz、0.05〜30 m、フレームは`front_2d_lidar`。`ridgeback_franka`は 10 Hz、0.06〜10 m、フレームは`front_laser`。URDF のロボットは spec の`lidar`の値になる。レイはロボットのヨーだけに従うので、本体が傾いても床をスキャンしない。
 
 `add-robot --camera`のときはさらに次が出る。
 
