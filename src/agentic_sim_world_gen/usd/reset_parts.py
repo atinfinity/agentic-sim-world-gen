@@ -107,7 +107,20 @@ def sdf_paths(stage) -> list[dict[str, Any]]:
 
 def cache_path(kind: str, uri: str, cache_dir: str | Path) -> Path:
     """Where the scan `kind` of `uri` is cached (the one place the key is computed)."""
-    return Path(cache_dir) / kind / f"{hashlib.sha1(f'{VERSION}:{uri}'.encode()).hexdigest()[:16]}.json"
+    return Path(cache_dir) / kind / f"{hashlib.sha1(f'{VERSION}:{uri}{_copy_stamp(uri)}'.encode()).hexdigest()[:16]}.json"
+
+
+def _copy_stamp(uri: str) -> str:
+    """The manifest of a USDCraft object copied into a scene folder: another dataset commit puts other files at the
+    same path, which are scanned again. "" for anything else."""
+    from agentic_sim_world_gen import usdcraft
+
+    if f"/{usdcraft.SCENE_DIR}/" not in uri:
+        return ""
+    try:
+        return ":" + (Path(uri).parent.parent / "manifest.json").read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
 def _scan_cached(kind: str, fn, uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:

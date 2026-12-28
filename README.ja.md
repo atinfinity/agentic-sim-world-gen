@@ -196,6 +196,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | `isaac` | Isaac Sim同梱アセット | 同梱の索引`src/agentic_sim_world_gen/data/isaac_6.1.jsonl.gz`をオフラインで検索（作り直し：`python scripts/build_isaac_index.py --bbox-props`） |
 | `polyhaven` | Poly HavenのCC0 3Dモデル | 同梱の索引をオフラインで検索。シーンを合成するときだけ1kのUSDを取得し、シーンのフォルダにコピーする |
 | `archvis` | NVIDIA OmniverseのArchVisアセット（住宅の家具・食器・小物、オフィスの椅子・机、倉庫のラック） | 同梱の索引をオフラインで検索。USDはNVIDIAの公開S3のURLを参照する。物理は入っていないので箱のコライダーを付ける（※2） |
+| `usdcraft` | NVIDIAの[USDCraft-10K](https://huggingface.co/datasets/nvidia/USDCraft-10K)（扉・引き出しが動く家電・家具など1万点）と[USDCraft-Daily-10K](https://huggingface.co/datasets/nvidia/USDCraft-Daily-10K)（衣類・寝具・かばん・ケーブルなど日用品1万点。柔らかい物も形は変わらない）。どちらもApache-2.0 | 既定には入らない。`AGENTIC_SIM_WORLD_GEN_SOURCES=+usdcraft`で足す。同梱の索引をオフラインで検索し、シーンを合成するとき（商品を並べる棚など、配置に形が要る物はその前）にその物を取得し、シーンのフォルダにコピーする。USDCraft-10Kの寸法はほとんどがデータセットの説明文の値で、形状を測ったものではないため、大きさは画像で確かめる |
 | `local:<dir>` | 手持ちのUSDフォルダ | `agentic-sim-world-gen index`で作った索引（下） |
 
 - ※ `simready-central`の索引はNVIDIA公式のSimReadyリポジトリのsubmissionsから作った（Apache-2.0、コミット固定）。作り直し：`python scripts/build_simready_index.py`。出所とライセンスは`NOTICE`

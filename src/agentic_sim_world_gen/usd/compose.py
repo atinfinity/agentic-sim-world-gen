@@ -393,15 +393,18 @@ def _mute_asset_scenes(stage: Usd.Stage, ref_path: str) -> None:
         stage.OverridePrim(f"{ref_path}/{rel}").SetActive(False)
 
 
-def add_box_collider(stage: Usd.Stage, path: str, a) -> None:
+def add_box_collider(stage: Usd.Stage, path: str, a, lower: float = 0.0) -> None:
     """<path>/Collider: a cube the size of the asset's bbox with PhysicsCollisionAPI and no rigid body, so the
     object stays put and things rest on it / bump into it. It sits under the placement ops (in asset units,
-    like the reference), purpose=guide keeps it out of renders and bounding boxes."""
+    like the reference), purpose=guide keeps it out of renders and bounding boxes. lower: this much (m) below the top
+    of a Z-up asset."""
     cube = UsdGeom.Cube.Define(stage, f"{path}/{COLLIDER_CHILD}")
     cube.CreateSizeAttr(2.0)
     cube.CreatePurposeAttr(UsdGeom.Tokens.guide)
     mn, mx = a.bbox_min, a.bbox_max
+    mx = (mx[0], mx[1], mx[2] - lower / float(a.meters_per_unit))
     xf = UsdGeom.Xformable(cube)
+    xf.ClearXformOpOrder()
     xf.AddTranslateOp().Set(Gf.Vec3d(*((lo + hi) / 2 for lo, hi in zip(mn, mx))))
     xf.AddScaleOp().Set(Gf.Vec3f(*(max((hi - lo) / 2, 1e-4) for lo, hi in zip(mn, mx))))
     UsdPhysics.CollisionAPI.Apply(cube.GetPrim())
@@ -480,13 +483,22 @@ def _add_asset(stage: Usd.Stage, path: str, a, uri: str, o, inst) -> None:
     prim.SetCustomDataByKey("agentic_sim_world_gen:facing_deg", round(norm_deg(inst.yaw_deg + front_local_deg(a, o)), 3))
 
 
+def _scanned(stage: Usd.Stage, uri: str) -> str:
+    """The file reset_parts reads for a reference: one written into the scene ("./assets/...", Poly Haven, USDCraft) is
+    opened from the scene folder, not from the process's working directory (and cached by that path)."""
+    if uri.startswith("./"):
+        return str((Path(stage.GetRootLayer().realPath).parent / uri).resolve())
+    return uri
+
+
 def _place_reset_parts(stage: Usd.Stage, path: str, a, uri: str) -> None:
     """Parts with !resetXformStack! (ForgeCAD's knobs, doors, ATM keys) moved to where the asset is."""
     from agentic_sim_world_gen.usd import reset_parts
 
     if not reset_parts.wanted(a, uri):
         return
-    n = reset_parts.place(stage, path, f"{path}/{ASSET_CHILD}", reset_parts.scan(uri, reset_parts.cache_dir()))
+    n = reset_parts.place(stage, path, f"{path}/{ASSET_CHILD}",
+                          reset_parts.scan(_scanned(stage, uri), reset_parts.cache_dir()))
     if n:
         stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:reset_parts", n)
 
@@ -518,6 +530,15 @@ def _floor_cover(o, a, inst) -> bool:
             and (o.layout is None or (o.layout.on is None and not o.layout.ceiling and o.layout.wall_height is None)))
 
 
+def _cover_collider(stage: Usd.Stage, path: str, a, raised: float) -> None:
+    """A floor cover seen higher than COVER_TOP: its own colliders would push up what stands on it, so they are off and
+    one box takes their place, up to COVER_TOP."""
+    for p in Usd.PrimRange(stage.GetPrimAtPath(f"{path}/{ASSET_CHILD}")):
+        if p.HasAPI(UsdPhysics.CollisionAPI):
+            UsdPhysics.CollisionAPI(p).CreateCollisionEnabledAttr().Set(False)
+    add_box_collider(stage, path, a, lower=raised)
+
+
 def _hung(o) -> bool:
     # layout/usability.py _static mirrors this and _floor_cover: keep them in sync
     """Hung from the ceiling or on a wall (layout.ceiling / wall_height), or in front of a window (covers: a curtain
@@ -534,7 +555,7 @@ def _make_static(stage: Usd.Stage, path: str, uri: str | None = None, key: str =
 
     ref = stage.GetPrimAtPath(f"{path}/{ASSET_CHILD}")
     ref.CreateAttribute("physics:rigidBodyEnabled", Sdf.ValueTypeNames.Bool).Set(False)
-    bodies = reset_parts.scan_bodies(uri, reset_parts.cache_dir()) if uri else []
+    bodies = reset_parts.scan_bodies(_scanned(stage, uri), reset_parts.cache_dir()) if uri else []
     if bodies:
         opened = reset_parts.disable_bodies(stage, ref.GetPath().pathString, bodies)
         stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:static_bodies", len(bodies))
@@ -555,9 +576,9 @@ def _make_fixed(stage: Usd.Stage, path: str, uri: str | None = None, mixed: bool
     from agentic_sim_world_gen.usd import reset_parts
     ref = stage.GetPrimAtPath(f"{path}/{ASSET_CHILD}")
     ref_path = ref.GetPath().pathString
-    bodies = reset_parts.scan_bodies(uri, reset_parts.cache_dir()) if uri else []
-    joints = reset_parts.scan_joints(uri, reset_parts.cache_dir()) if uri else []
-    unscanned = bool(uri) and not reset_parts.scanned("bodies", uri, reset_parts.cache_dir())
+    bodies = reset_parts.scan_bodies(_scanned(stage, uri), reset_parts.cache_dir()) if uri else []
+    joints = reset_parts.scan_joints(_scanned(stage, uri), reset_parts.cache_dir()) if uri else []
+    unscanned = bool(uri) and not reset_parts.scanned("bodies", _scanned(stage, uri), reset_parts.cache_dir())
     known = {b["path"] for b in bodies}
     known_joints = {j["path"] for j in joints}
     root = ref.GetPath()
@@ -642,7 +663,7 @@ def _stock_com(stage: Usd.Stage, path: str, uri: str | None) -> None:
         return
     from agentic_sim_world_gen.usd import reset_parts
 
-    bodies = reset_parts.scan_com(uri, reset_parts.cache_dir())
+    bodies = reset_parts.scan_com(_scanned(stage, uri), reset_parts.cache_dir())
     if bodies:
         reset_parts.set_com(stage, f"{path}/{ASSET_CHILD}", bodies)
 
@@ -861,6 +882,10 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
             from agentic_sim_world_gen import polyhaven_models
 
             uri = polyhaven_models.scene_ref(uri, out_path.parent)
+        elif a.source == "usdcraft" and uri.startswith("https://"):  # physx/ fetched on first use, into the scene
+            from agentic_sim_world_gen import usdcraft
+
+            uri = usdcraft.scene_ref(uri, out_path.parent)
         elif uri.startswith("generic:curtain"):  # pleated fabric on a rail, written into the scene
             from agentic_sim_world_gen.usd import curtain
 
@@ -880,8 +905,15 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
                 prim = stage.GetPrimAtPath(f"/World/Objects/{o.id}")
                 op = UsdGeom.Xformable(prim).GetOrderedXformOps()[0]  # translate
                 x, y, z = op.Get()
-                op.Set(Gf.Vec3d(x, y, z - (a.size_m[2] - COVER_TOP)))
+                sink, raised = a.size_m[2] - COVER_TOP, 0.0
+                if a.source == "usdcraft" and uri.startswith("./"):  # only a rivet would be left above the floor
+                    from agentic_sim_world_gen import usdcraft
+
+                    raised = min(max(sink, 0.0), usdcraft.proud(a.uri))
+                op.Set(Gf.Vec3d(x, y, z - (sink - raised)))
                 _make_static(stage, f"/World/Objects/{o.id}", uri, "agentic_sim_world_gen:floor_cover")
+                if raised:
+                    _cover_collider(stage, f"/World/Objects/{o.id}", a, raised)
             if scene.is_fixed(o):
                 _make_fixed(stage, f"/World/Objects/{o.id}", uri, mixed)
             _note_seat(seats, o, a, f"/World/Objects/{o.id}", insts[0], scene)
@@ -898,15 +930,15 @@ def _compose(scene: ResolvedScene, out_path: Path, uri_map: dict[str, str] | Non
         else:
             group.SetCustomDataByKey("agentic_sim_world_gen:fill", {"on": o.fill.on, "count": len(insts)})
         paths = [f"/World/Objects/{o.id}/{inst.id.replace('.', '_')}" for inst in insts]
-        sdf = _stock_sdf(uri) if o.fill is not None else []
+        sdf = _stock_sdf(_scanned(stage, uri)) if o.fill is not None else []
         if sdf and paths:
             group.SetCustomDataByKey("agentic_sim_world_gen:box_colliders", len(sdf))
-        merge = _stock_merge(uri) if o.fill is not None else []
+        merge = _stock_merge(_scanned(stage, uri)) if o.fill is not None else []
         if merge and paths:
             group.SetCustomDataByKey("agentic_sim_world_gen:merged_colliders", len(merge))
         no_physics = any(k.lower() == "physics" and v.lower() == "none"
                          for k, v in {**a.variant_selections, **o.variants}.items())  # a body without colliders falls
-        whole = [] if o.fill is None or no_physics or scene.is_fixed(o) else _stock_one_body(uri)
+        whole = [] if o.fill is None or no_physics or scene.is_fixed(o) else _stock_one_body(_scanned(stage, uri))
         for path, inst in zip(paths, insts):
             _add_asset(stage, path, a, uri, o, inst)
             if sdf:

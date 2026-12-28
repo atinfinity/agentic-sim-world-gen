@@ -24,6 +24,12 @@ def parse_hf_url(url: str) -> tuple[str, str, str] | None:
     return m["repo"], m["rev"], m["path"]
 
 
+def _fetched_by_localize(a) -> bool:
+    """A Hugging Face asset that localize downloads (and that pxr cannot open before). USDCraft's objects are fetched
+    by compose itself (agentic_sim_world_gen.usdcraft.scene_ref), so their tints and screens apply there."""
+    return a.source != "usdcraft" and parse_hf_url(a.uri) is not None
+
+
 def localize(scene: ResolvedScene, cache_dir: str | Path | None = None,
              only: set[str] | None = None, cached_only: bool = False) -> dict[str, str]:
     """Download the selected asset of every placement (or of the objects in `only`). Returns {url: local_path}.
@@ -37,8 +43,8 @@ def localize(scene: ResolvedScene, cache_dir: str | Path | None = None,
         if a is None or (only is not None and p.object_id not in only) or a.uri in out:
             continue
         parsed = parse_hf_url(a.uri)
-        if not parsed:
-            continue
+        if not parsed or not _fetched_by_localize(a):  # USDCraft: compose fetches its one object; the
+            continue  # snapshot below would take the whole rigid/ folder (24 GB)
         repo, rev, path = parsed
         asset_dir = path.split("/", 1)[0]  # <logical-asset-name>/...
         kw = dict(repo_id=repo, repo_type="dataset", revision=rev, allow_patterns=[f"{asset_dir}/**"],
@@ -73,7 +79,7 @@ def screened_remote(scene: ResolvedScene, by_place: bool = False) -> set[str]:
 
     return {p.object_id for p in scene.placements
             if (o := objs.get(p.object_id)) is not None and p.asset is not None and not p.asset.screens
-            and wanted(o, p.asset) and parse_hf_url(p.asset.uri)}
+            and wanted(o, p.asset) and _fetched_by_localize(p.asset)}
 
 
 def tinted_remote(scene: ResolvedScene) -> set[str]:
@@ -81,4 +87,4 @@ def tinted_remote(scene: ResolvedScene) -> set[str]:
     materials are not there to repaint unless the asset is local (#31)."""
     tinted = {o.id for o in scene.spec.objects if o.tint}
     return {p.object_id for p in scene.placements
-            if p.object_id in tinted and p.asset is not None and parse_hf_url(p.asset.uri)}
+            if p.object_id in tinted and p.asset is not None and _fetched_by_localize(p.asset)}

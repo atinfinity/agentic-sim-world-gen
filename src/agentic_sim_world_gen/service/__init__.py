@@ -71,7 +71,8 @@ def get_provider() -> AssetProvider:
     """Default: SimReady Central, then the Isaac Sim bundled-asset index, then Poly Haven's CC0 models and
     NVIDIA's ArchVis assets (offline indexes, skipped when missing). AGENTIC_SIM_WORLD_GEN_SOURCES selects/orders the sources (see source_names;
     +local:/path/to/usd adds a folder to the defaults; local:<dir> = third-party USD folder, see agentic_sim_world_gen.assets.providers.local_folder;
-    polyhaven = agentic_sim_world_gen.assets.providers.polyhaven, files fetched when composed)."""
+    polyhaven = agentic_sim_world_gen.assets.providers.polyhaven, files fetched when composed; usdcraft =
+    agentic_sim_world_gen.assets.providers.usdcraft, not a default: +usdcraft adds it)."""
     global _provider
     if _provider is None:
         from agentic_sim_world_gen.assets.providers.archvis import ArchVisProvider
@@ -82,9 +83,10 @@ def get_provider() -> AssetProvider:
         names = source_names()
         from agentic_sim_world_gen.assets.providers.local_folder import LocalFolderProvider
         from agentic_sim_world_gen.assets.providers.polyhaven import PolyHavenProvider
+        from agentic_sim_world_gen.assets.providers.usdcraft import USDCraftProvider
 
         make = {"simready-central": SimReadyCentralProvider, "isaac": IsaacIndexProvider, "polyhaven": PolyHavenProvider,
-                "archvis": ArchVisProvider}
+                "archvis": ArchVisProvider, "usdcraft": USDCraftProvider}
         unknown = {n for n in names if n not in make and not n.startswith("local:")}
         if unknown:
             raise ValueError(f"unknown AGENTIC_SIM_WORLD_GEN_SOURCES {sorted(unknown)}; choose from {sorted(make)} or local:<dir>")
@@ -662,7 +664,8 @@ def _shift_to_catalog_pivot(c: dict[str, Any]) -> None:
 
 def _ensure_corners(scene: ResolvedScene) -> list[str]:
     """Measure whether a chosen asset is a corner piece (corner.find, once per asset and corner.VERSION, kept in the
-    candidate), whatever its layout. Only a name or file name with "corner". A corner piece gets corner: true and its
+    candidate), whatever its layout. Only a name or file name with "corner", and not USDCraft's
+    (measured in its index). A corner piece gets corner: true and its
     open corner as front_deg (the asset's own front is kept in front_deg_own to go back to); not when the object's
     front was corrected by hand (front_offset_deg). Unreadable (offline, no meshes fetched): measured again after
     KNEE_RETRY_S. Returns the objects made corner pieces now."""
@@ -676,7 +679,8 @@ def _ensure_corners(scene: ResolvedScene) -> list[str]:
         if p is None or not p.candidates:
             continue
         c = p.candidates[p.selected]
-        if c.get("corner_v") == corner.VERSION or time.time() - c.get("corner_failed", 0) < KNEE_RETRY_S:
+        if (c.get("source") == "usdcraft" or c.get("corner_v") == corner.VERSION
+                or time.time() - c.get("corner_failed", 0) < KNEE_RETRY_S):
             continue
         if not corner.named(f"{c.get('name') or ''} {Path(str(c.get('uri') or '')).name}"):
             continue

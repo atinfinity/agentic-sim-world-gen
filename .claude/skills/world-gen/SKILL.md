@@ -558,6 +558,16 @@ pass no limits; keep the two in step (tests/test_sizes.py checks every row below
   cookware, planters), office seating and warehouse racks. Render models like Poly Haven's: a static box collider,
   nothing stocked on their shelves. License `NVIDIA-Omniverse-ArchVis` = free in the user's own projects; flag it in
   the report if the world will be redistributed.
+- USDCraft-10K (`source: usdcraft`, NVIDIA, Apache-2.0) is searched only when AGENTIC_SIM_WORLD_GEN_SOURCES has `+usdcraft`:
+  10,000 objects with working doors, drawers and lids (fridges, microwaves, dishwashers, kitchen base / wall cabinets,
+  wardrobes, chests of drawers, nightstands, ...). Each object's `physx/` folder is fetched when the scene is composed
+  (earlier for a shelf to stock or a desk with a chair). Most sizes come from the dataset's text, so check them in the picture.
+  About a third have no size in the index and are never returned (a zero box would be placed through walls).
+  45 of them are corner pieces (`corner: true`): give them `against_wall` and they take a room corner.
+- USDCraft-Daily-10K comes with the same `+usdcraft`: 10,000 everyday objects, many of them soft (clothes, bedding,
+  towels, rugs, cushions, plush toys, bags, cables, ropes). A soft object is one rigid body: it keeps the shape it has
+  in the picture, does not drape or bend, and nothing goes inside a bag. A garment or a mat of 2 cm or less lies flat on
+  the floor as a static cover.
 - The user's own USD folders appear as `source: local:<folder>` when added to AGENTIC_SIM_WORLD_GEN_SOURCES (`+local:<dir>` = the
   defaults plus that folder; a plain list replaces the defaults). status `sources` shows what is searched and the
   `left_out` defaults. Never search a left-out source from Python outside the agentic-sim-world-gen tools: tell the user.
