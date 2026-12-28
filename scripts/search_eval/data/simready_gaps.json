@@ -82,7 +82,7 @@
         "generic"
       ],
       "match": "blackboard|chalkboard",
-      "note": "No SimReady blackboard; polyhaven standing_chalkboard_01 and the generic chalkboard are the same kind."
+      "note": "physicl chalkboard_721d96a4 (4.0 x 1.22 m) came with the index of 2026-12-29; polyhaven standing_chalkboard_01 and the generic chalkboard are the same kind."
     },
     {
       "query": "iv pole",
@@ -196,10 +196,13 @@
     },
     {
       "query": "showcase",
-      "status": "absent",
+      "alt_queries": [
+        "display case"
+      ],
+      "status": "fixed",
       "filled_by": null,
-      "match": "showcase|display case|vitrine",
-      "note": "No source has one."
+      "match": "showcase|display[ _]case|vitrine",
+      "note": "physicl display_case_* (three) came with the index of 2026-12-29; searched as display case."
     },
     {
       "query": "sofa pillow",

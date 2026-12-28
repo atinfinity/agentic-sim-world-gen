@@ -117,9 +117,12 @@ agentic-sim-world-gen moveit-scene <scene>
 ros2 run agentic_sim_world_gen_ros carry_eval <scene> --isaac-python <venv>/bin/python --from shelf --to desk --runs 10
 ```
 
+Before `compose`, give the two pieces of furniture the shape that is seen as their collider (MCP
+`set_collider(scene, "shelf", "mesh")`, and `"desk"`): with the plain box collider nothing can stand inside a shelf.
+
 Nav2 drives the base, MoveIt 2 plans the arm around the furniture, and the plans are played on `/joint_command`. The stages are
 `drive there`, `take`, `drive on` and `put`. The box starts at a slightly different place and angle each time (`--spread`,
-`--turn`, `--seed`). It counts as carried when it stands within 5 cm of its place on the second piece. Where the box and the robot
+`--turn`, `--seed`). It counts as carried when it stands within 5 cm of its place on the second piece, tilted by no more than 10 degrees. Where the box and the robot
 are comes from the simulator, not from a camera. Writes `<scene>/nav2_eval/carry.json`.
 
 ## `nav2_people_eval`

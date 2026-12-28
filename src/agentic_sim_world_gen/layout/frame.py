@@ -2,9 +2,10 @@
 
 Front convention (checked in Isaac Sim 6.1 with 4-side renders of ~40 assets):
 an asset's front points to +X of its own Z-up frame. This holds for most SimReady, Isaac Props and
-third-party store assets; known exceptions are listed in KNOWN_FRONTS, ForgeCAD's assets face -Y, the
-ArchVis index records one per asset, a local folder can declare its own with agentic-sim-world-gen.json
-{"front": ...}, and ObjectSpec.front_offset_deg corrects a single object (e.g. 180 if it ends up backwards). Directions: 0 = +X, 90 = +Y, 180 = -X, 270 = -Y.
+third-party store assets; known exceptions are listed in KNOWN_FRONTS, ForgeCAD's and physicl's
+assets face -Y, the ArchVis index records one per asset, a local folder can declare its own with agentic-sim-world-gen.json
+{"front": ...}, and ObjectSpec.front_offset_deg corrects a single object (e.g. 180 if it ends up backwards).
+Directions: 0 = +X, 90 = +Y, 180 = -X, 270 = -Y.
 A thing hung on a wall without any of these faces out along its thin side (FLAT_FRONT_DEG).
 """
 
@@ -39,6 +40,9 @@ KNOWN_FRONT_PATTERNS: list[tuple[str, float]] = [
 # office chair's backrest, a toilet's tank are at +Y and a kitchen base cabinet's countertop overhangs at -Y
 # (a classroom's dining chairs stood turned 90 degrees from their tables).
 FORGECAD_FRONT_DEG = 270.0
+# physicl's SimReady assets (huggingface.co/datasets/physicl/simready-assets) are modelled the same way: wide along X,
+# front to -Y (a 4 m chalkboard stood at right angles to its wall).
+PHYSICL_FRONT_DEG = 270.0
 # A thing hung on a wall (layout.wall_height, or a card's mount "wall") whose front is not recorded and whose
 # footprint is thin along Y (short side under FLAT_RATIO of the long side) faces -Y: the default +X stood a framed
 # picture (61 x 6 cm) at right angles to the wall. Which of the two faces is the picture is not known;
@@ -49,6 +53,10 @@ FLAT_FRONT_DEG = 270.0
 
 def _forgecad(a: AssetRecord) -> bool:
     return (a.author or "").strip().lower() == "forgecad" or "/forgecad/" in a.uri.lower()
+
+
+def is_physicl(a: AssetRecord) -> bool:
+    return "/datasets/physicl/" in a.uri.lower()
 
 
 def _stem(uri: str) -> str:
@@ -77,6 +85,8 @@ def _recorded_front(a: AssetRecord) -> float | None:
         return float(card["front_deg"])
     if _forgecad(a):
         return FORGECAD_FRONT_DEG
+    if is_physicl(a):
+        return PHYSICL_FRONT_DEG
     return None
 
 

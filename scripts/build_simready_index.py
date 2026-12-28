@@ -804,6 +804,10 @@ def run_bbox(http: Http, done: dict[str, dict[str, Any]], path: Path, workers: i
         list(ex.map(work_one, todo))
 
 
+# A search would put these first for plain words such as "dining table", and the scene could then not be used commercially
+_NON_COMMERCIAL = re.compile(r"(?:^|[-_ ])NC(?:[-_ ]|$)|non-?commercial", re.IGNORECASE)
+
+
 # --- build ------------------------------------------------------------------------------------------------------
 def build_index(
     done: dict[str, dict[str, Any]], order: list[dict[str, str]], qlabels: dict[str, str], boxes: dict[str, Any]
@@ -813,6 +817,9 @@ def build_index(
         r = done.get(p["id"])
         if not r or r.get("status") != "ok":
             dropped[(r or {}).get("reason", "not fetched").split(" (")[0]] += 1
+            continue
+        if _NON_COMMERCIAL.search(str((r.get("packaging") or {}).get("license") or "")):
+            dropped["non-commercial license"] += 1
             continue
         known = {f: v for f, v in (r.get("usd_sizes") or {}).items() if v is not None}
         row = build_row(
@@ -850,6 +857,15 @@ def unfetched(done: dict[str, dict[str, Any]], pkgs: list[dict[str, str]]) -> li
     return [p["id"] for p in pkgs if done.get(p["id"], {}).get("status") not in ("ok", "skip")]
 
 
+def reusable_rows(path: Path, pkgs: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """Rows of an existing index for the packages still listed at the same commit: a commit never changes its files."""
+    want = {p["id"]: p["commit"] for p in pkgs}
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f if line.strip()]
+    return {r["id"]: r for r in rows if r["id"] in want and r.get("commit") == want[r["id"]]
+            and not _NON_COMMERCIAL.search(r.get("license") or "")}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--submissions", type=Path, required=True, help="submissions/ of a simready-central checkout")
@@ -860,6 +876,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--bbox", action="store_true", help="compute missing bboxes from the USD layers (no textures)")
     ap.add_argument("--bbox-max-mb", type=float, default=50, help="skip --bbox when the USD layers total more than this")
     ap.add_argument("--source-commit", default="", help="simready-central commit of --submissions (default: its git HEAD)")
+    ap.add_argument("--reuse", type=Path, help="keep the rows of this index whose commit did not change, fetch only the rest "
+                    "(not after a change of the row building rules)")
     ap.add_argument("--allow-errors", action="store_true", help="write the index even when packages are unfetched (errors in meta)")
     a = ap.parse_args(argv)
     meta_name = "simready_central.meta.json"
@@ -875,7 +893,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     a.work.mkdir(parents=True, exist_ok=True)
     http = Http(os.environ.get("HF_TOKEN") or None)
-    pkgs, bad = collect_packages(a.submissions, a.limit_per_dataset or None)
+    listed, bad = collect_packages(a.submissions, a.limit_per_dataset or None)
+    kept = reusable_rows(a.reuse, listed) if a.reuse else {}
+    pkgs = [p for p in listed if p["id"] not in kept]
     t0 = time.time()
     done = run_fetch(http, pkgs, a.work / "fetched.jsonl", a.workers)
     if a.bbox:
@@ -889,7 +909,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(failed)} package(s) with error / not fetched, nothing written (rerun, or --allow-errors): "
               f"{failed[:5]}", file=sys.stderr)
         return 1
-    rows, dropped = build_index(done, pkgs, qlabels, load_checkpoint(a.work / "bbox.jsonl"))
+    fresh, dropped = build_index(done, pkgs, qlabels, load_checkpoint(a.work / "bbox.jsonl"))
+    by_id = {**kept, **{r["id"]: r for r in fresh}}
+    rows = [by_id[p["id"]] for p in listed if p["id"] in by_id]
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(a.out, "wt", encoding="utf-8", compresslevel=9) as f:
         for row in rows:
@@ -899,8 +921,9 @@ def main(argv: list[str] | None = None) -> int:
         "source": "https://github.com/NVIDIA-Omniverse/simready-central (Apache-2.0), submissions/",
         "source_commit": commit,
         "built": time.strftime("%Y-%m-%d"),
-        "packages": len(pkgs),
+        "packages": len(listed),
         "rows": len(rows),
+        "reused": len(kept),
         "dropped": dict(dropped),
         "errors": len(failed),
         "bbox_from": dict(Counter(r["bbox_from"] for r in rows)),

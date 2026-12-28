@@ -201,7 +201,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | `usdcraft` | NVIDIAの[USDCraft-10K](https://huggingface.co/datasets/nvidia/USDCraft-10K)（扉・引き出しが動く家電・家具など1万点）と[USDCraft-Daily-10K](https://huggingface.co/datasets/nvidia/USDCraft-Daily-10K)（衣類・寝具・かばん・ケーブルなど日用品1万点。柔らかい物も形は変わらない）。どちらもApache-2.0 | 既定には入らない。`AGENTIC_SIM_WORLD_GEN_SOURCES=+usdcraft`で足す。同梱の索引をオフラインで検索し、シーンを合成するとき（商品を並べる棚など、配置に形が要る物はその前）にその物を取得し、シーンのフォルダにコピーする。USDCraft-10Kの寸法はほとんどがデータセットの説明文の値で、形状を測ったものではないため、大きさは画像で確かめる |
 | `local:<dir>` | 手持ちのUSDフォルダ | `agentic-sim-world-gen index`で作った索引（下） |
 
-- ※ `simready-central`の索引はNVIDIA公式のSimReadyリポジトリのsubmissionsから作った（Apache-2.0、コミット固定）。作り直し：`python scripts/build_simready_index.py`。出所とライセンスは`NOTICE`
+- ※ `simready-central`の索引はNVIDIA公式のSimReadyリポジトリのsubmissionsから作った（Apache-2.0、コミット固定）。非商用のライセンス（CC BY-NC など）のものは入れない。作り直し：`python scripts/build_simready_index.py --submissions <simready-centralのclone>/submissions --bbox --reuse src/agentic_sim_world_gen/data/simready_central.jsonl.gz`（`--reuse`は、コミットが変わっていない行を使い回す）。出所とライセンスは`NOTICE`
 - ※2 NVIDIAのダウンロードページには「自分のプロジェクトで自由に使える」とあるが、ファイルの再配布については書かれていない。シーンにアセットごと含めて配る前に確認する。作り直し：`python scripts/build_archvis_index.py`（USDを約8 GB取得する）
 - IsaacアセットをローカルやNucleusに置いている場合は`ISAAC_ASSETS_ROOT`にそのルート（`Isaac/`の親）を指定する。未設定なら公開のURLを参照する。
 - 床・壁の材質は、Isaac Sim同梱のMDLとCC0のPBR（ambientCG・Poly Haven）の索引から選ぶ。`AGENTIC_SIM_WORLD_GEN_MDL=0`でMDLを、`AGENTIC_SIM_WORLD_GEN_PBR=0`でPBRを検索しない。

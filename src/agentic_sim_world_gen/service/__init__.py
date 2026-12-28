@@ -188,7 +188,7 @@ SMALL_M = 1.0
 def heavy_faces(r: AssetRecord) -> int | None:
     """The asset's face count when it is far more than its size needs (a 2-million-face scanned ball, a 2.1-million
     face woven basket that put the souvenir shop over decor.DRAW_BUDGET), else None."""
-    # a face count estimated from usd_bytes is not used here: 333 of the 4958 shipped rows would be reordered,
+    # a face count estimated from usd_bytes is not used here: 333 of the 4958 rows shipped then would be reordered,
     # shelves, racks, ovens and fences among them (their USD bytes include CAD detail and physics); only the
     # stock and draw guards (_faces) use the estimate
     # (the estimate itself: BYTES_PER_FACE in simready_central.py). Candidates of a scene saved before the estimate
