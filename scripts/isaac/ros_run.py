@@ -776,10 +776,20 @@ def sim_control(args, stop: list, run: dict):
     from isaacsim.ros2.sim_control.impl import simulation_control as sc
     from isaacsim.storage.native import get_assets_root_path
     from pxr import Sdf, Usd, UsdGeom
+    from rclpy.executors import MultiThreadedExecutor
     from simulation_interfaces import msg
     from simulation_interfaces.msg import Result, SimulationState, SimulatorFeatures, SpawnResult
 
     manager = sc.ROS2ServiceManager()
+    # Its executor spins in a thread, which ends when a service it waits for is destroyed: then no service answers any more.
+    # So stop it first, and start another one when the services below are there. shutdown() alone can hang: it destroys what
+    # wakes the thread without waiting for the thread to end. So it comes last.
+    manager.executor._is_shutdown = True
+    manager.executor.wake()
+    manager.executor_thread.join(10)
+    if manager.executor_thread.is_alive():
+        raise RuntimeError("the thread of isaacsim.ros2.sim_control did not end")
+    manager.executor.shutdown()
     for name in list(manager.services):
         manager.unregister_service(name)
     for name in list(manager.action_servers):
@@ -1039,7 +1049,12 @@ def sim_control(args, stop: list, run: dict):
             response.features.custom_info = "agentic_sim_world_gen's ros_run.py on Isaac Sim's isaacsim.ros2.sim_control"
             return response
 
-    return Control()
+    control = Control()
+    manager.executor = MultiThreadedExecutor()
+    manager.executor.add_node(manager.node)
+    manager.executor_thread = threading.Thread(target=manager._spin, daemon=True)
+    manager.executor_thread.start()
+    return control
 
 
 def main() -> None:

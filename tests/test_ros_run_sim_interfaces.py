@@ -110,12 +110,28 @@ ROBOT = {"frames": {"base_link": "base_link", "base_scan": "base_scan"}, "camera
 @pytest.fixture
 def sim(rr, usd, monkeypatch):
     """(services by name, run, the timeline's state in a list, what the extension did itself, the prims)."""
-    services, did, state, prims = {}, [], ["playing"], {"/World": False}
+    services, did, state, prims, order = {}, [], ["playing"], {"/World": False}, []
+
+    class Executor:
+        def __init__(self):
+            self.nodes = []
+            self.add_node = self.nodes.append
 
     class Manager:
-        services, action_servers = {"load_world": 1}, {"simulate_steps": 1}
-        unregister_service = services.pop
-        unregister_action_server = action_servers.pop
+        services, action_servers, node = {"load_world": 1}, {"simulate_steps": 1}, "node"
+        executor = NS(_is_shutdown=False, wake=lambda: order.append(("wake", Manager.executor._is_shutdown)), shutdown=lambda: order.append("shutdown"))
+        executor_thread = NS(join=lambda t: order.append("ended"), is_alive=lambda: "ended" not in order)
+
+        def unregister_service(self, name):
+            order.append("unregister")
+            self.services.pop(name)
+
+        def unregister_action_server(self, name):
+            order.append("unregister")
+            self.action_servers.pop(name)
+
+        def _spin(self):
+            order.append(("spin", self.executor.nodes, len(services)))
 
     class Base:
         def __init__(self):
@@ -196,6 +212,7 @@ def sim(rr, usd, monkeypatch):
             "isaacsim.core.simulation_manager": {"SimulationManager": views},
             "isaacsim.core.utils.extensions": {"enable_extension": lambda e: None},
             "isaacsim.ros2.sim_control.impl": {"simulation_control": sc},
+            "rclpy": {}, "rclpy.executors": {"MultiThreadedExecutor": Executor},
             "isaacsim.storage.native": {"get_assets_root_path": lambda: ROOT},
             "pxr": {"Sdf": NS(Path=NS(IsValidPathString=lambda p: p.startswith("/"))), "Usd": NS(Stage=NS(Open=open_asset), PrimRange=lambda p: [link(k) for k in links if k.startswith(p.GetPath())]),
                     "UsdGeom": NS(GetStageMetersPerUnit=lambda s: 1.0, GetStageUpAxis=lambda s: "Z")},
@@ -210,6 +227,8 @@ def sim(rr, usd, monkeypatch):
     args, run, stop = NS(usd=str(usd), prim="/World/Robot", people=0), {"ask": None, "robots": {"/World/Robot": "/World/Robot/base_link", "/World/robot2": "/World/robot2/base_link"}}, []
     control = rr.sim_control(args, stop, run)
     assert not Manager.services and not Manager.action_servers  # the extension's own are gone
+    # its thread would die, and no service answer, if it still ran when they go; the new one serves what is there now
+    assert order == [("wake", True), "ended", "shutdown", "unregister", "unregister", ("spin", ["node"], len(services))]
     return NS(services=services, run=run, stop=stop, state=state, did=did, prims=prims, sc=sc, control=control, type=did_type, links=links, views=views, dropped=dropped)
 
 
