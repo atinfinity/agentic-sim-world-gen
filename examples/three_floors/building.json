@@ -1,0 +1,17 @@
+{
+  "name": "three_floors",
+  "floors": [
+    {
+      "name": "F1",
+      "scene": "f1"
+    },
+    {
+      "name": "F2",
+      "scene": "f2"
+    },
+    {
+      "name": "F3",
+      "scene": "f3"
+    }
+  ]
+}

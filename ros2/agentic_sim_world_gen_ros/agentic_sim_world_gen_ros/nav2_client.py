@@ -102,7 +102,7 @@ class Nav2Client:
             from action_msgs.srv import CancelGoal
             from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped, Twist
             from nav2_msgs.action import ComputePathToPose, NavigateToPose
-            from nav2_msgs.srv import ClearEntireCostmap
+            from nav2_msgs.srv import ClearEntireCostmap, LoadMap
             from nav_msgs.msg import Odometry
             from rclpy.action import ActionClient
             from rclpy.context import Context
@@ -136,6 +136,7 @@ class Nav2Client:
             self._node.create_client(ClearEntireCostmap, f"{ns}/global_costmap/clear_entirely_global_costmap"),
             self._node.create_client(ClearEntireCostmap, f"{ns}/local_costmap/clear_entirely_local_costmap"),
         ]
+        self._map_client = self._node.create_client(LoadMap, f"{ns}/map_server/load_map")
         self._cancel_clients = {a: self._node.create_client(CancelGoal, f"{ns}/{a}/_action/cancel_goal") for a in MOVING_ACTIONS}
         self._stop_pub = self._node.create_publisher(Twist, self._cmd_vel_topic, 1)
         self._executor = SingleThreadedExecutor(context=self._ctx)
@@ -392,6 +393,15 @@ class Nav2Client:
         self._init_pub.publish(m)
         with self._lock:
             self._amcl = None  # a pose from AMCL's motion update at the jump predates this initialpose
+
+    def load_map(self, yaml_path: str) -> bool:
+        """Give the map server another map (the floors of a building). False if it is not there or refuses."""
+        from nav2_msgs.srv import LoadMap
+
+        if not self._map_client.wait_for_service(timeout_sec=self._server_timeout_s):
+            return False
+        fut = self._map_client.call_async(LoadMap.Request(map_url=yaml_path))
+        return self._wait(fut, self._server_timeout_s) and fut.exception() is None and fut.result().result == LoadMap.Response.RESULT_SUCCESS
 
     def clear_costmaps(self) -> bool:
         """Call ClearEntireCostmap on the global and local costmaps. False if a service is missing or fails."""

@@ -90,6 +90,22 @@ smallest gap to another robot, freezes) and writes `<scene>/nav2_eval/robots.jso
 `/scan`. Not included: dispatching (Open-RMF) and its fleet, door and lift adapters, and robots of different models.
 `nav2_eval`, `check_topics` and rviz2 look at the first robot only.
 
+## `nav2_floors_eval`
+
+Drives between the floors of a building (`agentic-sim-world-gen building`), one trip after the other, and says how many arrived, how long
+each stage took and in which stage a trip failed:
+
+```bash
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval <building> --isaac-python <venv>/bin/python --repeat 2
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval <building> --isaac-python <venv>/bin/python --goals F3:dock_cabinet,F1:dock_shelf
+```
+
+A trip is the package's own `go_to_floor.py`, and starts where the one before ended. Without `--goals` the trips go once from
+every floor to every other one. Stages: `to_elevator`, `call`, `get_in`, `ride`, `map`, `get_out`, `to_goal`. After a failed
+trip the robot goes back to its start pose and the sweep goes on. A trip that fails before its first stage says `start`. When the
+simulator or Nav2 ends, that is an error, not a failed trip. The exit code is 0 when all trips were driven, also with failed ones
+among them. Writes `<building>/nav2_eval/floors.json`. One robot only.
+
 ## `nav2_people_eval`
 
 Runs `nav2_eval` on one scene with different numbers of people walking about and prints one table:

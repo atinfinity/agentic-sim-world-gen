@@ -98,7 +98,8 @@ elevator.
     It needs `ros-jazzy-nav2-simple-commander` (`rosdep install` installs it).
 
 `go_to_floor.py` drives to the door, calls the car, gets in, asks for the floor, switches the map on arrival and drives to the
-goal. Its exit code is 0 when it got there.
+goal. Its exit code is 0 when it got there. To drive many trips and see how many arrive and how long they take, use
+[`nav2_floors_eval`](use-ros2-experiments.md#trips-between-the-floors-of-a-building).
 
 To do this from your own program:
 

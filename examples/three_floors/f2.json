@@ -1,0 +1,135 @@
+{
+  "name": "f2",
+  "room": {
+    "name": "2階 事務室",
+    "width": 7.0,
+    "depth": 6.0,
+    "height": 2.6,
+    "floor": "wood_light",
+    "walls": "paint_white",
+    "lighting": "office",
+    "openings": [
+      {
+        "id": "lift",
+        "kind": "door",
+        "wall": "east",
+        "offset": 2.5,
+        "width": 0.9,
+        "height": 2.1,
+        "style": "elevator"
+      }
+    ]
+  },
+  "objects": [
+    {
+      "id": "desk_a",
+      "label": "机A",
+      "query": "office desk",
+      "min_size": [
+        1.0,
+        0.5,
+        0.65
+      ],
+      "max_size": [
+        1.9,
+        1.0,
+        0.85
+      ],
+      "alt_queries": [
+        "writing desk",
+        "computer desk"
+      ],
+      "layout": {
+        "against_wall": "north"
+      }
+    },
+    {
+      "id": "chair_a",
+      "label": "椅子A",
+      "query": "office chair",
+      "min_size": [
+        0.45,
+        0.45,
+        0.8
+      ],
+      "max_size": [
+        0.8,
+        0.8,
+        1.3
+      ],
+      "alt_queries": [
+        "desk chair",
+        "swivel chair"
+      ],
+      "layout": {
+        "in_front_of": "desk_a"
+      }
+    },
+    {
+      "id": "desk_b",
+      "label": "机B",
+      "query": "office desk",
+      "min_size": [
+        1.0,
+        0.5,
+        0.65
+      ],
+      "max_size": [
+        1.9,
+        1.0,
+        0.85
+      ],
+      "alt_queries": [
+        "writing desk",
+        "computer desk"
+      ],
+      "layout": {
+        "against_wall": "south"
+      }
+    },
+    {
+      "id": "chair_b",
+      "label": "椅子B",
+      "query": "office chair",
+      "min_size": [
+        0.45,
+        0.45,
+        0.8
+      ],
+      "max_size": [
+        0.8,
+        0.8,
+        1.3
+      ],
+      "alt_queries": [
+        "desk chair",
+        "swivel chair"
+      ],
+      "layout": {
+        "in_front_of": "desk_b"
+      }
+    },
+    {
+      "id": "shelf",
+      "label": "本棚",
+      "query": "bookshelf",
+      "min_size": [
+        0.6,
+        0.25,
+        1.2
+      ],
+      "max_size": [
+        1.2,
+        0.5,
+        2.2
+      ],
+      "alt_queries": [
+        "bookcase",
+        "shelving unit"
+      ],
+      "layout": {
+        "against_wall": "west"
+      }
+    }
+  ]
+}

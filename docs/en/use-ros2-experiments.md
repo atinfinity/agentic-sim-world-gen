@@ -1,6 +1,6 @@
 # Driving experiments
 
-Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, next to other robots, among walking people, and after furniture has moved, score agents that follow instructions in words, and search for scenes in which Nav2 fails.
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, next to other robots, between floors, among walking people, and after furniture has moved, score agents that follow instructions in words, and search for scenes in which Nav2 fails.
 
 ## Try a LiDAR that is fooled by glass and mirrors
 
@@ -259,6 +259,68 @@ Not included:
 - Deciding which robot goes where (Open-RMF), and the fleet, door and lift adapters for it.
 - The camera, rviz2, rosbag recording, `nav2_eval` and `check_topics` cover the first robot only. With `slam:=true` and
   `loopback:=true` only the first robot runs. A building of joined floors refuses a floor with more than one robot.
+
+## Trips between the floors of a building
+
+In a [building joined by an elevator](use-ros2-facility.md#take-an-elevator-to-another-floor), `nav2_floors_eval` drives from
+floor to floor, one trip after the other, and prints how many arrived, how long each stage took and in which stage a trip failed.
+
+![A three-floor building cut open and cameras at the elevator: a TurtleBot3 goes from F1 to F3 and back](../images/ros2_floors.gif)
+
+The video runs at 4x speed. The yellow text at the top left is the current stage.
+
+Finish the building up to colcon build as in [the elevator steps](use-ros2-facility.md#take-an-elevator-to-another-floor). For
+the three-floor example `examples/three_floors/`, replace `two_floors` with `three_floors` in those steps and loop over all floors:
+`for f in f1 f2 f3`. Pass the building as an absolute path (run these from the root of the repository):
+
+```bash
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval "$PWD/out/three_floors" --isaac-python <venv>/bin/python --repeat 2
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval "$PWD/out/three_floors" --isaac-python <venv>/bin/python --goals F3:dock_cabinet,F1:dock_shelf
+```
+
+- It goes to each `floor:place` of `--goals` in turn. A trip starts where the one before ended. The names of the places are those of
+  the floor's `nav/places.json`.
+- Without `--goals` the trips go once from every floor to every other one (six trips for three floors), to the first object of each
+  floor (`dock_…`).
+- A trip is the package's own `go_to_floor.py`. `go_to_floor.py --json <file>` alone also writes the stages and their times.
+- Whether the robot arrived is checked with its true position in the simulator: more than 0.35 m from the goal is `off_goal`.
+- A trip that is not over after 900 s of sim time is stopped and counts as failed.
+- After a trip that did not arrive, the robot goes back to its start pose and the next trip starts there. The pairs of floors that
+  this leaves out are listed below the table. If the robot cannot be put back, the rest is `not run` and the exit code is 1.
+- When the simulator or Nav2 ends, that is an error (exit code 1), not a failed trip.
+- The exit code is 0 when all trips were driven, also with failed ones among them.
+
+The result is `<building>/nav2_eval/floors.json`. The command prints a row per trip, and the arrivals and the median time per pair of
+floors.
+
+| Stage | What happens |
+|---|---|
+| `to_elevator` | drives to the elevator door |
+| `call` | calls the car and waits for the door to open |
+| `get_in` | drives into the car |
+| `ride` | asks for the floor and waits until the door opens there |
+| `map` | switches the map |
+| `get_out` | from the start of the drive to the goal until it has left the car |
+| `to_goal` | from there to the goal |
+
+A trip that fails before its first stage says `start`.
+
+Results with Isaac Sim 6.1.0, a TurtleBot3 Burger and the three-floor example with `--repeat 4`. All 24 trips arrived:
+
+| From | To | Arrived | Median time [sim s] |
+|---|---|---|---|
+| F1 | F2 | 4/4 | 76 |
+| F1 | F3 | 4/4 | 77 |
+| F2 | F1 | 4/4 | 85 |
+| F2 | F3 | 4/4 | 91 |
+| F3 | F1 | 4/4 | 85 |
+| F3 | F2 | 4/4 | 95 |
+
+- The median of each stage: `to_elevator` 37 s, `get_in` 14 s, `ride` 7 s, `get_out` 4 s, `to_goal` 28 s. `call` and `map` took 1 s or
+  less (the car is still on the floor where the trip before left it).
+- The robot stopped at most 0.28 m from the goal, and its localization error was at most 0.16 m.
+- Floors with a lot of furniture and buildings with more than one elevator were not tried. Several robots and the keepout and speed
+  masks of the floors are not supported.
 
 ## Nav2 among walking people
 
