@@ -639,7 +639,7 @@ flowchart TD
     rs --> out["sdg/basic, coco, kitti<br/>summary.json, sheet.jpg"]
 ```
 
-The Python side (`sdg.plan`) decides camera positions, lighting and material assignments from a seed and writes them to `sdg/plan.json`. On the Isaac side, `scripts/isaac/sdg.py` only applies them and runs the Replicator writer. Labels use the UsdSemantics that compose put on the prims.
+The Python side (`sdg.plan`) decides camera positions, lighting and material assignments from a seed and writes them to `sdg/plan.json`. On the Isaac side, `scripts/isaac/sdg.py` only applies them and runs the Replicator writer. Labels use the UsdSemantics that compose put on the prims. Before the frames are taken, the glass of generated windows and automatic doors gets `primvars:doNotCastShadows` (`sdg_glass.py`): the images still show it, and the objects behind it get their boxes, segmentation and depth. Glass inside window and door assets is not covered.
 
 `check_orbit` orbit images:
 

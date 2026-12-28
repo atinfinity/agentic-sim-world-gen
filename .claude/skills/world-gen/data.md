@@ -8,6 +8,10 @@ Part of the world-gen skill ([SKILL.md](SKILL.md)); read it when the request nee
 (in free floor space, aimed at objects) and the light intensity / color temperature (optionally floor / wall
 colors). It writes RGB, tight 2D boxes, semantic + instance segmentation and depth (BasicWriter; add
 `"writers": ["coco"]` or `"kitti"`). It returns a contact sheet (RGB with boxes | segmentation): look at it.
+Objects behind the panes compose makes (windows no asset fills, automatic doors) are labelled as if the glass were
+not there (boxes, segmentation, depth); the `window` / `door` label is then only on the frame. Not so for glass inside
+assets (window assets, display cases, hinged glass doors): what is behind it has no tight box. Reflections in mirrors
+get no labels.
 
 1. Settle the scene first (compose + check_in_isaac OK). Classes come from the asset's class
    (SimReady `wikidata_class`), else the query. Fix odd ones per object with `sdg.classes`
