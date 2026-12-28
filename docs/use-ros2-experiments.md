@@ -249,7 +249,7 @@ Isaac Sim 6.1.0、TurtleBot3 Burger、`examples/small_restaurant.json`で、4 �
 - 欠けとずれを同時に付けた場合は測っていない。カメラは悪くしない(ここの Nav2 は使わない)。
 - 同じ`--seed`でも結果はまったく同じにはならない。`--repeat`と番号を増やす。
 
-センサーを悪くして起動だけするときは、launch の`scan_drop:=P odom_drift:=D sensor_seed:=S`を使う。このとき、出発点から測った正しい姿勢が`/ground_truth/odom`に出る。`nav2_eval`と`check_topics`は、ロボットの実際の位置をここから取る。
+センサーを悪くして起動だけするときは、launch の`scan_drop:=P odom_drift:=D sensor_seed:=S`を使う(`bringup_start`には無い)。このとき、出発点から測った正しい姿勢が`/ground_truth/odom`に出る。`nav2_eval`と`check_topics`は、ロボットの実際の位置をここから取る。
 
 ## 家具が動いた後に古い地図で Nav2 を評価する
 

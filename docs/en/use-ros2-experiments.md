@@ -308,7 +308,7 @@ What to know when you read the numbers:
 - Lost rays and drift at the same time are not measured. The camera is not made worse: Nav2 does not use it here.
 - The same `--seed` does not give exactly the same result. Use more `--repeat` and seeds.
 
-For the worse sensors alone, start with `scan_drop:=P odom_drift:=D sensor_seed:=S`. The true pose, measured from the start, is then on
+For the worse sensors alone, start `bringup.launch.py` with `scan_drop:=P odom_drift:=D sensor_seed:=S` (`bringup_start` does not take them). The true pose, measured from the start, is then on
 `/ground_truth/odom`; `nav2_eval` and `check_topics` take the robot's true place from there.
 
 ## Nav2 with an old map after furniture has moved
