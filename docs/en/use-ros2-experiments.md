@@ -269,12 +269,13 @@ floor to floor, one trip after the other, and prints how many arrived, how long 
 
 The video runs at 4x speed. The yellow text at the top left is the current stage.
 
-Finish the building up to colcon build as in [the elevator steps](use-ros2-facility.md#take-an-elevator-to-another-floor). This is
-for the three-floor example `examples/three_floors/` (floors `f1`, `f2` and `f3`):
+Finish the building up to colcon build as in [the elevator steps](use-ros2-facility.md#take-an-elevator-to-another-floor). For
+the three-floor example `examples/three_floors/`, replace `two_floors` with `three_floors` in those steps and loop over all floors:
+`for f in f1 f2 f3`. Pass the building as an absolute path (run these from the root of the repository):
 
 ```bash
-ros2 run agentic_sim_world_gen_ros nav2_floors_eval three_floors --isaac-python <venv>/bin/python --repeat 2
-ros2 run agentic_sim_world_gen_ros nav2_floors_eval three_floors --isaac-python <venv>/bin/python --goals F3:dock_cabinet,F1:dock_shelf
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval "$PWD/out/three_floors" --isaac-python <venv>/bin/python --repeat 2
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval "$PWD/out/three_floors" --isaac-python <venv>/bin/python --goals F3:dock_cabinet,F1:dock_shelf
 ```
 
 - It goes to each `floor:place` of `--goals` in turn. A trip starts where the one before ended. The names of the places are those of

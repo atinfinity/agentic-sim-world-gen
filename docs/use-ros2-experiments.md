@@ -214,11 +214,11 @@ Isaac Sim 6.1.0、TurtleBot3 Burger での結果(通路は、部屋 2 つを長�
 
 動画は 4 倍速。左上の黄色い字が、いまの段階。
 
-建物は[エレベーターの手順](use-ros2-facility.md#エレベーターで別の階へ行く)で colcon build まで済ませる。下は 3 階建ての例`examples/three_floors/`の場合(階は`f1`・`f2`・`f3`)。
+建物は[エレベーターの手順](use-ros2-facility.md#エレベーターで別の階へ行く)で colcon build まで済ませる。3 階建ての例`examples/three_floors/`なら、手順の`two_floors`を`three_floors`に、`for f in f1 f2`を`for f in f1 f2 f3`に読み替える。建物は、フォルダの絶対パスで渡す(下はリポジトリの直下で実行する)。
 
 ```bash
-ros2 run agentic_sim_world_gen_ros nav2_floors_eval three_floors --isaac-python <venv>/bin/python --repeat 2
-ros2 run agentic_sim_world_gen_ros nav2_floors_eval three_floors --isaac-python <venv>/bin/python --goals F3:dock_cabinet,F1:dock_shelf
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval "$PWD/out/three_floors" --isaac-python <venv>/bin/python --repeat 2
+ros2 run agentic_sim_world_gen_ros nav2_floors_eval "$PWD/out/three_floors" --isaac-python <venv>/bin/python --goals F3:dock_cabinet,F1:dock_shelf
 ```
 
 - `--goals`の`階:場所`へ順に行く。前の走行が終わった所が、次の走行の出発点になる。場所の名前は、階の`nav/places.json`と同じ。
