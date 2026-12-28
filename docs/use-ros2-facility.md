@@ -4,12 +4,19 @@
 
 ## 自動ドア
 
-シーンに自動ドア(`style: "auto_sliding"`の開口)があると、Isaac Sim がドアごとに次を出す。`<id>`はドアの prim 名で、開口の id の記号を`_`に替えたもの(`entry-1`なら`entry_1`)。開口の id は英字で始まる ASCII にする。それ以外は名前が`_`で始まり、`ros2 service list`に出なくなる。
+シーンに自動ドア(`style: "auto_sliding"`の開口)があると、**既定では、ロボットが約 3 m まで近づくと自動で開き、離れると閉まる**。ROS 2 から何も呼ばなくてよい。
+
+- 開くのは、ドアのセンサー(開口の`sensor`、既定は両側 1.0 m)に人や物が入ったときと、ロボットが出入口から`door_range`(既定 3 m)以内にいるとき。`door_range`は launch の引数で、ロボットだけを見る。通り抜けない場合も、近くにいる間は開いたままになる。
+- `door_range`があるのは、センサーだけだと Nav2 が通れないため。Nav2 は 2.5 m 以内の障害物を地図に入れる(`obstacle_max_range`)ので、閉じたドアを壁とみなし、センサーに届く前に「経路が無い」と言って止まる。`obstacle_max_range`を変えるときは、`door_range`をそれより大きくする。
+- `door_range:=0`で、センサーだけで開く動きになる。
+- 家具などがセンサーの範囲に置いてあると、ドアは開いたままになる。
+
+ROS 2 から開け閉めしたいときのために、Isaac Sim がドアごとに次を出す。`<id>`はドアの prim 名で、開口の id の記号を`_`に替えたもの(`entry-1`なら`entry_1`)。開口の id は英字で始まる ASCII にする。それ以外は名前が`_`で始まり、`ros2 service list`に出なくなる。
 
 | 名前 | 型 | 内容 |
 |---|---|---|
-| `/doors/<id>/open` | サービス`std_srvs/srv/SetBool` | `true`で開けたまま、`false`で閉めたままにする。センサーの前に何があっても変わらない |
-| `/doors/<id>/auto` | サービス`std_srvs/srv/Trigger` | センサーで開く動き(起動したときの状態)に戻す |
+| `/doors/<id>/open` | サービス`std_srvs/srv/SetBool` | `true`で開けたまま、`false`で閉めたままにする。近くに何があっても変わらない |
+| `/doors/<id>/auto` | サービス`std_srvs/srv/Trigger` | 近づくと開く動き(起動したときの状態)に戻す |
 | `/doors/<id>/position` | トピック`std_msgs/msg/Float32` | シミュレーションの時刻で 10 Hz。0 が全閉、1 が全開。2 枚のうち開きの小さいほう |
 
 ![TurtleBot3 が自動ドアへ走り、目の前でドアが閉まって手前で待ち、開くと通り抜ける](images/ros2_door.gif)
