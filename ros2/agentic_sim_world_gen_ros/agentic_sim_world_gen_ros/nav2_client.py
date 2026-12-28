@@ -8,6 +8,8 @@ odom is the true pose relative to the start. When its sensors are made worse (ro
 the simulator publishes the true one on /ground_truth/odom, which is then used instead. /amcl_pose is what Nav2
 believes; the two may differ. AMCL sends it only now and then on the way: localized_pose() is what Nav2 believes at any
 moment (its map->odom on /tf + /odom).
+
+`robot` is one of robot.json's "others" ("robot2"): its Nav2, tf and topics are under /robot2.
 """
 
 from __future__ import annotations
@@ -52,20 +54,26 @@ def _pose_msg(goal: dict[str, float], stamp: Any) -> Any:
 
 
 class Nav2Client:
-    def __init__(self, scene: str, root: str | None = None, server_timeout_s: float = 10.0):
+    def __init__(self, scene: str, root: str | None = None, server_timeout_s: float = 10.0, robot: str = ""):
         d = outputs.resolve_scene(scene, root)
         row = outputs._robot_row(d)
         if not row["ok"]:
             raise OutputsError(f"robot.json is not usable: {row['problem']} ({row['hint'] or 'run agentic-sim-world-gen add-robot'})")
+        if robot:
+            others = {o["name"]: o for o in row.get("others", [])}
+            if robot not in others:
+                raise OutputsError(f"no {robot!r} in robot.json; it has: {', '.join(others) or 'one robot only'} (agentic-sim-world-gen add-robot --also)")
+            row = others[robot]
+        self._ns = ns = f"/{robot}" if robot else ""
         pose = row.get("pose") or {}
         self._x0 = float(pose.get("x", 0.0))
         self._y0 = float(pose.get("y", 0.0))
         self._yaw0 = math.radians(float(pose.get("yaw_deg", 0.0)))
         topics = row.get("topics") or {}
-        self._odom_topic = topics.get("odom", "/odom")
+        self._odom_topic = topics.get("odom", f"{ns}/odom")
         self._clock_topic = topics.get("clock", "/clock")
-        self._cmd_vel_topic = topics.get("cmd_vel", "/cmd_vel")
-        self._reset_topic = topics.get("reset_pose", "/reset_pose")
+        self._cmd_vel_topic = topics.get("cmd_vel", f"{ns}/cmd_vel")
+        self._reset_topic = topics.get("reset_pose", f"{ns}/reset_pose")
         self._server_timeout_s = server_timeout_s
         self._lock = threading.Lock()
         self._odom: tuple[float, float, float] | None = None
@@ -106,28 +114,29 @@ class Nav2Client:
         except ImportError as e:
             raise OutputsError(f"rclpy/nav2_msgs is not available ({e}): source /opt/ros/<distro>/setup.bash before starting the server") from None
 
+        ns = self._ns
         self._ctx = Context()
         rclpy.init(context=self._ctx)
-        self._node = rclpy.create_node("agentic_sim_world_gen_ros_nav2", context=self._ctx, enable_rosout=False, start_parameter_services=False)
+        self._node = rclpy.create_node("agentic_sim_world_gen_ros_nav2", namespace=ns or None, context=self._ctx, enable_rosout=False, start_parameter_services=False)
         # amcl_pose is published transient-local, reliable
         amcl_qos = QoSProfile(depth=1, reliability=QoSReliabilityPolicy.RELIABLE, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
         self._node.create_subscription(Odometry, self._odom_topic, self._on_odom, qos_profile_sensor_data)
-        self._node.create_subscription(Odometry, TRUTH_TOPIC, self._on_truth, qos_profile_sensor_data)
-        self._node.create_subscription(PoseWithCovarianceStamped, "/amcl_pose", self._on_amcl, amcl_qos)
-        self._node.create_subscription(TFMessage, "/tf", self._on_tf, qos_profile_sensor_data)
+        self._node.create_subscription(Odometry, ns + TRUTH_TOPIC, self._on_truth, qos_profile_sensor_data)
+        self._node.create_subscription(PoseWithCovarianceStamped, f"{ns}/amcl_pose", self._on_amcl, amcl_qos)
+        self._node.create_subscription(TFMessage, f"{ns}/tf", self._on_tf, qos_profile_sensor_data)
         self._node.create_subscription(Clock, self._clock_topic, self._on_clock, qos_profile_sensor_data)
         self._node.create_subscription(PoseArray, PEOPLE_TOPIC, self._on_people, qos_profile_sensor_data)
         self._plan_client = ActionClient(self._node, ComputePathToPose, "compute_path_to_pose")
         self._nav_client = ActionClient(self._node, NavigateToPose, "navigate_to_pose")
         # the goal being tried, for rviz (not /goal_pose: bt_navigator would start its own navigation)
-        self._goal_pub = self._node.create_publisher(PoseStamped, "/nav2_eval/goal", 1)
+        self._goal_pub = self._node.create_publisher(PoseStamped, f"{ns}/nav2_eval/goal", 1)
         self._reset_pub = self._node.create_publisher(Empty, self._reset_topic, 1)
-        self._init_pub = self._node.create_publisher(PoseWithCovarianceStamped, "/initialpose", 1)
+        self._init_pub = self._node.create_publisher(PoseWithCovarianceStamped, f"{ns}/initialpose", 1)
         self._costmap_clients = [
-            self._node.create_client(ClearEntireCostmap, "/global_costmap/clear_entirely_global_costmap"),
-            self._node.create_client(ClearEntireCostmap, "/local_costmap/clear_entirely_local_costmap"),
+            self._node.create_client(ClearEntireCostmap, f"{ns}/global_costmap/clear_entirely_global_costmap"),
+            self._node.create_client(ClearEntireCostmap, f"{ns}/local_costmap/clear_entirely_local_costmap"),
         ]
-        self._cancel_clients = {a: self._node.create_client(CancelGoal, f"/{a}/_action/cancel_goal") for a in MOVING_ACTIONS}
+        self._cancel_clients = {a: self._node.create_client(CancelGoal, f"{ns}/{a}/_action/cancel_goal") for a in MOVING_ACTIONS}
         self._stop_pub = self._node.create_publisher(Twist, self._cmd_vel_topic, 1)
         self._executor = SingleThreadedExecutor(context=self._ctx)
         self._executor.add_node(self._node)

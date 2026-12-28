@@ -1,6 +1,6 @@
 # 走行の試験
 
-[ROS 2 で使う](use-ros2.md)の一部。ガラスや鏡、ラグやケーブルのある場所や、人が歩く中、家具が動いた後に、ロボットがどう動くかを試す。言葉の指示で走るエージェントの採点と、Nav2 が失敗するシーンの探索もここにある。
+[ROS 2 で使う](use-ros2.md)の一部。ガラスや鏡、ラグやケーブルのある場所や、2 台以上で同時に走るとき、人が歩く中、家具が動いた後に、ロボットがどう動くかを試す。言葉の指示で走るエージェントの採点と、Nav2 が失敗するシーンの探索もここにある。
 
 ## ガラスと鏡を LiDAR が見誤る場合を試す
 
@@ -161,6 +161,50 @@ Nova Carter の結果(1 条件 5 回)。12 mm のラグ(1.2 × 1.8 m、5.6 kg)�
 - 摩擦係数は実際の床やラグで測った値ではない。境目の近く(TurtleBot3 で 6〜9 mm、Nova Carter で 30〜45 mm)は、実機で確かめる。
 - TurtleBot3 の結果は、車体の重心の位置で変わる。実機の重心は測っていない。重心を 4 cm 後ろ・高さ 7 cm にすると、0.2 m/s で 6 mm の縁を越えたのは 10 回中 3 回、5 mm のケーブルは 0 回だった(アセットの値ではどちらも 10 回)。
 - `rug:<mm>`は硬い板で、毛足は沈まず縁もめくれない。ケーブルや服が車軸に巻き付くことは再現しない。
+
+## 2 台以上のロボットを同時に走らせる
+
+同じモデルのロボットを 1 つのシーンに何台か置き、それぞれの Nav2 で別々の目的地へ同時に走らせる。
+
+```bash
+uv run agentic-sim-world-gen add-robot <scene> --pose=1.15,1.25,0 --also=5.95,1.25,180   # --also をくり返すと 3 台目、4 台目
+uv run agentic-sim-world-gen ros2-pkg <scene>                                           # この後 colcon build
+ros2 run agentic_sim_world_gen_ros nav2_robots_eval <scene> --isaac-python <venv>/bin/python --goals dock:t1,dock:t2 --goals robot2,robot1 --repeat 4
+```
+
+![幅 1.2 m の通路で 2 台の TurtleBot3 が片側ずつに寄ってすれ違う](images/ros2_two_robots.gif)
+
+2 台が場所を入れ替えるところ(2 倍速、真上から)。青い丸が`robot1`、赤い丸が`robot2`。
+
+- 1 台目の名前は 1 台だけのときと同じで、表では`robot1`と呼ぶ。2 台目からは`robot2`、`robot3`、… で、トピックは`/robot2/scan`・`/robot2/odom`・`/robot2/cmd_vel`・`/robot2/reset_pose`、TF は`/robot2/tf`・`/robot2/tf_static`、Nav2 は`/robot2/navigate_to_pose`のように名前空間に入る。フレーム名は全部のロボットで同じ(`map`・`odom`・`base_link`)で、TF のトピックが違う。`/clock`は 1 つ。
+- `--also`の位置も 1 台目と同じように調べる。ほかのロボットとの間が 0.05 m 未満でも断る(`--force`で置ける)。
+- Isaac Sim は 1 つで、`bringup.launch.py`が 2 台目からの Nav2 も一緒に起動する(パラメータは`params/nav2_params_robot2.yaml`)。
+- 手で目的地を送るとき: `ros2 action send_goal /robot2/navigate_to_pose nav2_msgs/action/NavigateToPose ...`
+
+`nav2_robots_eval`の`--goals`1 つが 1 ケース。`robot1`から順に、ロボットの数だけ目的地をカンマで並べる。目的地は`places.json`の id か、ロボットの名前(そのロボットの出発点)。`robot2,robot1`なら場所を入れ替えるので、途中ですれ違う。ケースごとに全部のロボットを出発点に戻して、同時に走らせる。結果は`<scene>/nav2_eval/robots.json`。表は 1 台 1 行で、`gap`はそのケースの間の、ほかのロボットとの最短のすき間、`freezes`は途中で 3 秒止まっていた回数。
+
+Isaac Sim 6.1.0、TurtleBot3 Burger での結果(通路は、部屋 2 つを長さ 2.6 m の通路でつないだシーン):
+
+| シーン | 目的地 | 台数 | 全部着いた | 最短の`gap` [m] |
+|---|---|---|---|---|
+| 通路の幅 0.8 m | 入れ替え | 2 | 0/5 | 0.15 |
+| 通路の幅 1.2 m | 入れ替え | 2 | 9/10 | -0.01 |
+| `small_restaurant` | 入れ替え | 2 | 5/5 | 0.01 |
+| `small_restaurant` | 別々(`dock:t1`と、1 台目の出発点) | 2 | 4/4 | 1.81 |
+| `small_restaurant` | 別々、入れ替え(1 回ずつ) | 3 | 2/2 | 0.12 |
+
+数字を読むときの注意:
+
+- **狭い所で向き合うと、どちらも譲らず止まることがある。** Nav2 は相手の行き先を知らず、`/scan`に映る障害物としてよけるだけ。幅 0.8 m の通路では 5 回とも両方が`stuck`になった。
+- `gap`は、ロボットを半径`robot_radius`の円とみなした値。丸いロボットなら 0 前後でほぼ触れている。Nova Carter のように丸くないロボットでは、触れていなくても負になる。TurtleBot3 Burger の LiDAR は 0.16 m より近い物を返さないので、触れるほど近い相手は`/scan`から消える。
+- `small_restaurant`で 2 台目を`room`や`dock:t4`へ行かせた 5 回は、どれも`stuck`だった。同じ出発点に 1 台だけ置いても 9 回中 6 回は着かなかったので、2 台にしたせいとは言えない。
+- 実時間に対する速さは、1 台と 2 台で 1.0(これが上限)、3 台で 0.93。GPU のメモリは 1〜3 台のどれも約 4.2 GB(RTX 2080 Ti)。
+
+していないこと:
+
+- 違うモデルを混ぜること。
+- どのロボットをどこへ行かせるかの割り振り(Open-RMF)と、そのためのフリート・ドア・エレベーターのアダプター。
+- カメラ・rviz2 の表示・rosbag の記録・`nav2_eval`・`check_topics`は 1 台目だけ。`slam:=true`と`loopback:=true`でも 1 台目だけが動く。フロアをつないだ建物は、ロボットが 2 台以上のフロアを断る。
 
 ## 人が歩く中で Nav2 を評価する
 

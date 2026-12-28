@@ -11,7 +11,7 @@ from agentic_sim_world_gen import mcp_schema
 from agentic_sim_world_gen.mcp_server import mcp
 
 ROOT = Path(__file__).resolve().parents[1]
-TOTAL = 75_000  # characters of every listed description + input schema
+TOTAL = 75_500  # characters of every listed description + input schema
 PER_TOOL = {"create_scene": 13_200, "set_room": 7_000}
 OTHER = 5_000
 DESCRIPTION = 1_700  # set_room's summary is the longest

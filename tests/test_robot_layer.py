@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 
 import pytest
 from pxr import Sdf
@@ -490,3 +491,45 @@ def test_a_refusal_with_a_broken_places_file(room, text):
 def test_a_pose_that_is_not_finite(room, bad):
     r = service.add_robot(room, pose=(bad, 0.0, 0.0), force=True)
     assert not r["ok"] and "finite" in r["error"] and not (room / "ros").exists()
+
+
+def test_others(scene, capsys):
+    """copies of the robot with their own pose and topics; nothing changes without them."""
+    assert service.add_robot(scene, camera=True)["ok"]
+    usd, js = (scene / "ros" / "robot.usda").read_text(), (scene / "ros" / "robot.json").read_text()
+    assert "others" not in js
+    assert cli.main(["add-robot", str(scene), "--camera", "--also", "3,2,45", "--also=-1,2,0"]) == 0
+    assert "robot2 at (3.00, 2.00), yaw 45 deg; robot3 at (-1.00, 2.00)" in capsys.readouterr().out
+    info = json.loads((scene / "ros" / "robot.json").read_text())
+    others = info.pop("others")
+    assert info == json.loads(js)
+    assert [(o["name"], o["prim"], o["pose"]["x"]) for o in others] == [("robot2", "/World/Robot2", 3.0), ("robot3", "/World/Robot3", -1.0)]
+    assert others[0]["topics"]["scan"] == "/robot2/scan" and others[0]["topics"]["tf"] == "/robot2/tf"
+    assert others[0]["topics"]["clock"] == "/clock" and not any(k.startswith("camera") for k in others[0]["topics"])
+    lay = _layer(scene)
+    a, b = (lay.GetPrimAtPath(p) for p in ("/World/Robot", "/World/Robot2"))
+    assert list(a.referenceList.GetAddedOrExplicitItems()) == list(b.referenceList.GetAddedOrExplicitItems())
+    assert dict(a.variantSelections) == dict(b.variantSelections)
+    assert tuple(lay.GetAttributeAtPath("/World/Robot2.xformOp:translate").default[:2]) == (3.0, 2.0)
+    assert lay.GetAttributeAtPath("/World/Robot2.xformOp:rotateZ").default == 45.0
+    copy = b.layer.ExportToString()
+    assert copy.count("</World/Robot/") == copy.count("</World/Robot2/") == copy.count("</World/Robot3/") > 0  # e.g. the friction
+    del a, b, lay  # the file cannot be written anew while its layer is held
+    assert service.add_robot(scene, camera=True)["ok"]  # one robot again
+    assert (scene / "ros" / "robot.usda").read_text() == usd and (scene / "ros" / "robot.json").read_text() == js
+
+
+@pytest.mark.parametrize(("others", "error"), [
+    ([(1.6, 2.0, 0.0)], "robot2 at .* would overlap robot1"),
+    ([(3.0, 2.0, 0.0), (3.1, 2.0, 0.0)], "robot3 at .* would overlap robot2"),
+    ([(float("nan"), 2.0, 0.0)], "robot2 must be three finite numbers"),
+    ([(1.0, 2.0)], "robot2 must be three finite numbers"),
+])
+def test_others_that_do_not_fit(scene, others, error):
+    r = service.add_robot(scene, others=others)
+    assert not r["ok"] and re.search(error, r["error"]) and not (scene / "ros" / "robot.json").exists()
+
+
+def test_others_forced(scene):
+    r = service.add_robot(scene, others=[(1.6, 2.0, 0.0)], force=True)
+    assert r["ok"] and any("overlaps robot1" in w for w in r["warnings"])

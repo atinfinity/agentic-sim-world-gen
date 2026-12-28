@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -191,10 +192,12 @@ def asset_ref(spec: dict[str, Any]) -> str:
 
 
 def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], ref: str, x: float, y: float,
-                yaw_deg: float, z: float = 0.01, camera: bool = False) -> Path:
+                yaw_deg: float, z: float = 0.01, camera: bool = False,
+                others: Sequence[tuple[str, float, float, float, float]] = ()) -> Path:
     """Write `out` (a .usda) over scene_usd with the robot `spec` (a ROBOTS row: variants, frictionless,
     camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
-    yaw_deg about +Z, with the camera of CAMERA when `camera`. scene_usd is only read. Overwrites out."""
+    yaw_deg about +Z, with the camera of CAMERA when `camera`. `others` (prim path, x, y, z, yaw_deg) are copies of it.
+    scene_usd is only read. Overwrites out."""
     scene_usd, out = Path(scene_usd), Path(out)
     src = Sdf.Layer.FindOrOpen(str(scene_usd))
     if src is None:
@@ -225,5 +228,9 @@ def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], re
     pspec.referenceList.Add(Sdf.Reference(ref))
     for name, value in spec["variants"].items():  # selected here; the variant sets come from the asset
         pspec.variantSelections[name] = value
+    for path, ox, oy, oz, oyaw in others:  # a copy, not a reference to ROBOT_PRIM: PhysX writes the poses of the links there
+        Sdf.CopySpec(layer, ROBOT_PRIM, layer, path)
+        layer.GetAttributeAtPath(f"{path}.xformOp:translate").default = Gf.Vec3d(ox, oy, oz)
+        layer.GetAttributeAtPath(f"{path}.xformOp:rotateZ").default = float(oyaw)
     layer.Save()
     return out

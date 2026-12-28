@@ -1,6 +1,6 @@
 # Driving experiments
 
-Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, among walking people, and after furniture has moved, score agents that follow instructions in words, and search for scenes in which Nav2 fails.
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, next to other robots, among walking people, and after furniture has moved, score agents that follow instructions in words, and search for scenes in which Nav2 fails.
 
 ## Try a LiDAR that is fooled by glass and mirrors
 
@@ -200,6 +200,65 @@ Results for Nova Carter (5 runs each) with a 12 mm rug (1.2 x 1.8 m, 5.6 kg) and
   (10 of 10 for both with the asset's value).
 - `rug:<mm>` is a hard plate: no pile that gives way, no edge that curls up. Cables or clothes winding around an axle are
   not simulated.
+
+## Several robots at once
+
+Put several robots of the same model in one scene and let each drive with its own Nav2 to its own goal, all at the same time.
+
+```bash
+uv run agentic-sim-world-gen add-robot <scene> --pose=1.15,1.25,0 --also=5.95,1.25,180   # repeat --also for a 3rd and 4th
+uv run agentic-sim-world-gen ros2-pkg <scene>                                           # then colcon build
+ros2 run agentic_sim_world_gen_ros nav2_robots_eval <scene> --isaac-python <venv>/bin/python --goals dock:t1,dock:t2 --goals robot2,robot1 --repeat 4
+```
+
+![Two TurtleBot3 pass each other in a 1.2 m wide corridor, each keeping to one side](../images/ros2_two_robots.gif)
+
+Two robots change places (2x speed, from above). Blue circle: `robot1`. Red circle: `robot2`.
+
+- The first robot has the same names as a single one; the table calls it `robot1`. The others are `robot2`, `robot3` and so on,
+  with their names in a namespace: `/robot2/scan`, `/robot2/odom`, `/robot2/cmd_vel`, `/robot2/reset_pose`, tf on `/robot2/tf`
+  and `/robot2/tf_static`, Nav2 at `/robot2/navigate_to_pose`. The frame names are the same for all robots (`map`, `odom`,
+  `base_link`); the tf topics differ. There is one `/clock`.
+- The pose of `--also` is checked like the first one. It is also refused less than 0.05 m from another robot (`--force` puts the
+  robot there anyway).
+- There is one Isaac Sim, and `bringup.launch.py` starts the Nav2 of the other robots too (parameters:
+  `params/nav2_params_robot2.yaml`).
+- To send a goal by hand: `ros2 action send_goal /robot2/navigate_to_pose nav2_msgs/action/NavigateToPose ...`
+
+Each `--goals` of `nav2_robots_eval` is one case: one goal per robot from `robot1` on, separated by commas. A goal is the id of a
+place in `places.json` or the name of a robot, which means that robot's start pose. `robot2,robot1` makes the two change places,
+so they meet on the way. For each case all robots go back to their start poses and then drive at the same time. The result is
+`<scene>/nav2_eval/robots.json`. The table has a row per robot: `gap` is the smallest gap to another robot during the case,
+`freezes` how often the robot stood still for 3 s on the way.
+
+Results with Isaac Sim 6.1.0 and TurtleBot3 Burgers (the corridor is 2.6 m long and joins two rooms):
+
+| scene | goals | robots | all arrived | smallest `gap` [m] |
+|---|---|---|---|---|
+| corridor, 0.8 m wide | change places | 2 | 0/5 | 0.15 |
+| corridor, 1.2 m wide | change places | 2 | 9/10 | -0.01 |
+| `small_restaurant` | change places | 2 | 5/5 | 0.01 |
+| `small_restaurant` | apart (`dock:t1` and the first robot's start) | 2 | 4/4 | 1.81 |
+| `small_restaurant` | apart, then change places (once each) | 3 | 2/2 | 0.12 |
+
+What to know when you read the numbers:
+
+- **Robots that meet in a narrow place may both stop, and neither gives way.** Nav2 does not know where the other one is going; it
+  only avoids it as an obstacle in `/scan`. In the 0.8 m corridor both were `stuck` in all five runs.
+- `gap` takes each robot as a circle of `robot_radius`. For a round robot, about 0 means they almost touched. For one that is not
+  round, such as Nova Carter, it can be negative without a touch. The LiDAR of the TurtleBot3 Burger returns nothing closer than
+  0.16 m, so a robot close enough to touch disappears from `/scan`.
+- In `small_restaurant`, the second robot was `stuck` in all five runs to `room` or `dock:t4`. A single robot from the same start
+  did not arrive in 6 of 9 runs either, so this does not show that the other robot was the cause.
+- The simulation ran at 1.0 times real time with one and two robots (it never runs faster) and at 0.93 with three. GPU memory was
+  about 4.2 GB with one, two and three robots (RTX 2080 Ti).
+
+Not included:
+
+- Robots of different models.
+- Deciding which robot goes where (Open-RMF), and the fleet, door and lift adapters for it.
+- The camera, rviz2, rosbag recording, `nav2_eval` and `check_topics` cover the first robot only. With `slam:=true` and
+  `loopback:=true` only the first robot runs. A building of joined floors refuses a floor with more than one robot.
 
 ## Nav2 among walking people
 

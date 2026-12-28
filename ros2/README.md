@@ -73,6 +73,23 @@ The first three only read files. The next four start, watch and stop a generated
 
 `scene` is a folder name under the root or an absolute path.
 
+## `nav2_robots_eval`
+
+Several robots of the same model in one scene drive at the same time, each with its own Nav2 and to its own goal:
+
+```bash
+agentic-sim-world-gen add-robot <scene> --pose=1.15,1.25,0 --also=5.95,1.25,180
+agentic-sim-world-gen ros2-pkg <scene>   # then colcon build
+ros2 run agentic_sim_world_gen_ros nav2_robots_eval <scene> --isaac-python <venv>/bin/python --goals dock:t1,dock:t2 --goals robot2,robot1
+```
+
+The first robot keeps its names; the second one's topics, tf and Nav2 are under `/robot2` (`/robot2/scan`, `/robot2/tf`,
+`/robot2/navigate_to_pose`), with the same frame names. Each `--goals` is one case with a goal per robot: a place's id, or a
+robot's name for its start pose, so `robot2,robot1` makes the two change places. It prints a row per robot (status, time,
+smallest gap to another robot, freezes) and writes `<scene>/nav2_eval/robots.json`. The robots see each other only in
+`/scan`. Not included: dispatching (Open-RMF) and its fleet, door and lift adapters, and robots of different models.
+`nav2_eval`, `check_topics` and rviz2 look at the first robot only.
+
 ## `nav2_people_eval`
 
 Runs `nav2_eval` on one scene with different numbers of people walking about and prints one table:

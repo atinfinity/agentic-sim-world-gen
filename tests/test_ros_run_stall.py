@@ -132,12 +132,12 @@ def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=()
     ends = [n for n in body if isinstance(n, ast.FunctionDef) and n.name in ("write_result", "leave", "hung", "finish")
             or ast.unparse(n).startswith("hang = ")]
     if joints:
-        part = [n for n in body[first(body, "timeline = ") + 1:first(body, "iL, iR = ")] if not isinstance(n, ast.ImportFrom)]
+        part = [n for n in body[first(body, "timeline = ") + 1:first(body, "for b in bots:\n    join(b)") + 1] if not isinstance(n, ast.ImportFrom)]
     else:
         part = [body[first(body, "hang.start()")], *body[first(body, "watch, dead"):]]
     closed, clock, left, updates = [], [0.0], [], [0]
     main, gone = threading.current_thread(), threading.Event()
-    st = {"t": 0.0, "tilt": 0.0, "scan_s": 0.0, "nscan": 0}
+    st = {"t": 0.0}
 
     def update():
         clock[0] += 0.02
@@ -170,8 +170,11 @@ def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=()
         "args": types.SimpleNamespace(seconds=60.0, out=str(out), render_hz=30, hang_seconds=hang_seconds),
         "result": {"frames": 0}, "cleanup": [lambda: end_part("cleanup")], "st": st,
         "stop": False, "doors": [], "lifts": [], "people": [], "cam": None, "node": None, "position": lambda: end_part("position"),
-        "robot": {"drive": {"left_joint": "l", "right_joint": "r"}, "lidar": {}, "topics": {}},
-        "tracked": types.SimpleNamespace(GetPath=lambda: "/World/Robot"),
+        "robot": {"drive": {"left_joint": "l", "right_joint": "r", "wheel_radius": 0.1, "wheel_separation": 0.3}, "lidar": {}, "topics": {}},
+        "bots": [types.SimpleNamespace(tracked=types.SimpleNamespace(GetPath=lambda: "/World/Robot"), tilt=0.0, scan_s=0.0, nscan=0)],
+        "get_physx_simulation_interface": lambda: None, "stage": None,
+        "UsdUtils": types.SimpleNamespace(StageCache=types.SimpleNamespace(Get=lambda: types.SimpleNamespace(
+            GetId=lambda s: types.SimpleNamespace(ToLongInt=lambda: 0)))),
         "Articulation": lambda path: types.SimpleNamespace(dof_names=joints()),
         "rclpy": types.SimpleNamespace(spin_once=lambda *a, **k: None),
         # HangWatch keeps the module's real clock
@@ -281,6 +284,6 @@ def test_position_is_not_a_number():
     body = main_body()
     m = types.SimpleNamespace(ExtractTranslation=lambda: (1.23456, math.nan, math.inf))
     usd = types.SimpleNamespace(XformCache=lambda t: types.SimpleNamespace(GetLocalToWorldTransform=lambda p: m))
-    ns = {"UsdGeom": usd, "Usd": types.SimpleNamespace(TimeCode=types.SimpleNamespace(Default=lambda: 0)), "tracked": None, "math": math}
-    exec(compile(ast.Module([body[first(body, "def position()")]], []), str(PATH), "exec"), ns)  # noqa: S102
+    ns = {"UsdGeom": usd, "Usd": types.SimpleNamespace(TimeCode=types.SimpleNamespace(Default=lambda: 0)), "me": types.SimpleNamespace(tracked=None), "math": math}
+    exec(compile(ast.Module([body[first(body, "def position(")]], []), str(PATH), "exec"), ns)  # noqa: S102
     assert ns["position"]() == [1.2346, None, None]

@@ -299,7 +299,7 @@ agentic-sim-world-gen slam-eval scene [--map MAP] [--scan-height SCAN_HEIGHT] [-
 a robot in the scene as a separate layer (ros/robot.usda, ros/robot.json)
 
 ```
-agentic-sim-world-gen add-robot scene [--model MODEL] [--urdf URDF] [--robot-spec ROBOT_SPEC] [--place PLACE] [--pose X,Y,YAW_DEG] [--camera] [--force] [--json]
+agentic-sim-world-gen add-robot scene [--model MODEL] [--urdf URDF] [--robot-spec ROBOT_SPEC] [--place PLACE] [--pose X,Y,YAW_DEG] [--also X,Y,YAW_DEG] [--camera] [--force] [--json]
 ```
 
 - `scene` — scene directory
@@ -308,6 +308,7 @@ agentic-sim-world-gen add-robot scene [--model MODEL] [--urdf URDF] [--robot-spe
 - `--robot-spec ROBOT_SPEC` — JSON file with what the URDF cannot give (radius, footprint, height, max_speed, lidar, camera_mount ...)
 - `--place PLACE` — name in nav/places.json (default: the first start)
 - `--pose X,Y,YAW_DEG` — x,y,yaw_deg instead of a place; write it as --pose=-1,2,0 when x is negative
+- `--also X,Y,YAW_DEG` — another robot of the same model starts here (robot2, robot3, ... in this order); its topics and its Nav2 are under /robot2 (repeatable; --also=-1,2,0 when x is negative)
 - `--camera` — add an RGB-D camera (640x480, 5 Hz, /camera/image_raw, /camera/depth/image_raw)
 - `--force` — put it there even if it overlaps a wall, an object or a door
 - `--json` — print the whole result

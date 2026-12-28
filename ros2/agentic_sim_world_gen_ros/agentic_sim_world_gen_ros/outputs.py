@@ -212,6 +212,8 @@ def _robot_row(d: Path) -> dict[str, Any]:
     row["ok"] = True
     for key in ("model", "pose", "topics"):
         row[key] = data.get(key)
+    if data.get("others"):  # further robots: [{name, prim, pose, topics}]
+        row["others"] = data["others"]
     return row
 
 

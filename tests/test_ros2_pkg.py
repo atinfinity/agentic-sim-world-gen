@@ -133,7 +133,7 @@ def _load_launch(path: Path, monkeypatch, share: Path):
             return context.get(self.a[0], "false") if self.a[0] == "loopback" else context[self.a[0]]
 
     names = {"launch": ["LaunchDescription"],
-             "launch.actions": ["DeclareLaunchArgument", "ExecuteProcess", "IncludeLaunchDescription", "LogInfo",
+             "launch.actions": ["DeclareLaunchArgument", "ExecuteProcess", "GroupAction", "IncludeLaunchDescription", "LogInfo",
                                 "OpaqueFunction", "RegisterEventHandler", "SetEnvironmentVariable", "Shutdown"],
              "launch.conditions": ["IfCondition"], "launch.event_handlers": ["OnProcessExit"],
              "launch.launch_description_sources": ["PythonLaunchDescriptionSource"],
@@ -273,6 +273,47 @@ def test_launch_loopback(scene, monkeypatch):
     assert params["loopback_simulator"]["ros__parameters"]["use_sim_time"] is False
     _, stop = ns["_localization"]({**on, "slam": "true"})
     assert type(stop).__name__ == "Shutdown" and "slam:=true" in stop.kw["reason"]
+
+
+OTHER = {"name": "robot2", "prim": "/World/Robot2", "pose": {"x": 3.0, "y": -1.0, "z": 0.01, "yaw_deg": 90.0},
+         "topics": {k: v if k == "clock" else f"/robot2{v}" for k, v in ROBOT["topics"].items()}}
+
+
+def test_another_robot(scene, monkeypatch):
+    """Nav2 of its own under /robot2, and nothing else of the package changes."""
+    service.ros2_package(scene)
+    pkg = scene / "ros2_pkg" / "cafe"
+    one = {str(p.relative_to(pkg)): p.read_bytes() for p in pkg.rglob("*") if p.is_file()}
+    (scene / "ros" / "robot.json").write_text(json.dumps({**ROBOT, "others": [OTHER]}))
+    service.ros2_package(scene)
+    two = {str(p.relative_to(pkg)): p.read_bytes() for p in pkg.rglob("*") if p.is_file()}
+    assert set(two) - set(one) == {"params/nav2_params_robot2.yaml"}
+    assert {k for k in one if one[k] != two[k]} == {"launch/bringup.launch.py"}
+    p = yaml.safe_load(two["params/nav2_params_robot2.yaml"])
+    assert p["amcl"]["ros__parameters"]["initial_pose"]["x"] == 3.0 and p["amcl"]["ros__parameters"]["scan_topic"] == "/robot2/scan"
+    assert p["bt_navigator"]["ros__parameters"]["odom_topic"] == "/robot2/odom"
+    assert p["collision_monitor"]["ros__parameters"]["FootprintApproach"]["footprint_topic"] == "/robot2/local_costmap/published_footprint"
+    ns = _load_launch(pkg / "launch" / "bringup.launch.py", monkeypatch, pkg)
+    acts = ns["generate_launch_description"]().a[0]
+    assert sum(type(a).__name__ == "OpaqueFunction" and a.kw["function"] is ns["_other_robots"] for a in acts) == 1
+    ctx = {"nav2": "true", "slam": "false"}
+    (group,) = ns["_other_robots"](ctx)
+    (inc,) = group.a[0]
+    args = dict(inc.kw["launch_arguments"])
+    assert (args["namespace"], args["use_namespace"], args["slam"]) == ("robot2", "true", "False")
+    assert args["params_file"] == str(pkg / "params" / "nav2_params_robot2.yaml")
+    assert ns["_other_robots"]({**ctx, "nav2": "false"}) == []
+    for only_first in ("slam", "loopback"):
+        assert [type(a).__name__ for a in ns["_other_robots"]({**ctx, only_first: "true"})] == ["LogInfo"]
+
+
+@pytest.mark.parametrize("filters", [[], ["keepout", "speed"]])
+def test_no_topic_of_the_first_robot_left(filters):
+    from agentic_sim_world_gen.ros2_pkg import nav2_params, other_robot
+
+    text = nav2_params(other_robot({**ROBOT, "others": [OTHER]}, OTHER), filters)
+    ours = [ln for ln in text.splitlines() if re.search(r'topic\w*: *"?/', ln) and "/robot2/" not in ln]
+    assert all("filter_info" in ln for ln in ours), ours  # the masks are the same for all
 
 
 def test_package_xml(scene):
