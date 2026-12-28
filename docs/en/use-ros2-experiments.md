@@ -1,6 +1,6 @@
 # Driving experiments
 
-Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, among walking people, and after furniture has moved.
+Part of [Use with ROS 2](use-ros2.md). Try what the robot does near glass and mirrors, on rugs and cables, among walking people, and after furniture has moved, and score agents that follow instructions in words.
 
 ## Try a LiDAR that is fooled by glass and mirrors
 
@@ -368,3 +368,107 @@ What to know when you read the numbers:
 - The furniture's old places are still on the map, so Nav2 keeps going around them.
 - In a copy, `check_topics` may say that `/scan` does not fit the map (`scan_map_mismatch`). Here that is right.
 - How much a new map (SLAM) would help is not measured.
+
+## Score an agent that follows instructions in words
+
+Make instructions such as "Go to the kitchen." or "Find the trash can." from a scene, with their answers, and score the model or
+agent you want to try. The agent is any external command; no LLM or VLM is included.
+
+1. Finish `compose` → `nav-map` → `add-robot --camera` → `ros2-pkg` → colcon build for the scene.
+2. Make the tasks.
+
+    ```bash
+    agentic-sim-world-gen language-tasks <scene> --seed 0 --count 5
+    ```
+
+3. In a terminal where the built package is sourced, let the agent do them one by one. Without `--agent`, a simple agent that comes
+   with the package (the baseline below) runs.
+
+    ```bash
+    ros2 run agentic_sim_world_gen_ros nav2_language_eval <scene> --isaac-python <venv>/bin/python --agent "python3 my_agent.py"
+    ```
+
+4. Score the runs. This prints a table by kind of task and writes `<scene>/nav2_eval/language_score.json`.
+
+    ```bash
+    agentic-sim-world-gen language-score <scene>
+    ```
+
+### The tasks
+
+There are four kinds. `--count` is the most tasks of each kind, `--seed` decides which ones (the same number gives the same tasks).
+The instructions are in English.
+
+| Kind | Example | What it takes |
+|---|---|---|
+| `place` | Go to the kitchen. | the name of a zone (it is in `places.json`) |
+| `object` | Go to the sofa. | the kind of an object (it is in `places.json`) |
+| `which` | Go to the dining table with a table lamp on it. | which one of a kind. What stands on it is not in `places.json`: look with the camera |
+| `find` | Find the trash can. | an object that is not in `places.json`: search with the camera |
+
+These tasks are not made; the reasons are printed and kept under `skipped` in `<scene>/language_tasks/answers.json`:
+
+- Ambiguous words: a name that is not English, a zone and an object with the same name ("stools" and "stool" count as the same),
+  another kind of object that the same name fits, and so on.
+- Tasks that cannot be done: the robot cannot get near, or its camera cannot see the object. For a robot without a
+  camera no `which` and `find` tasks are made.
+- Tasks that are done by standing on the start pose.
+
+### When a task counts as done
+
+The agent must say that it is done, and the robot's true position at that moment must fit:
+
+- `place`: the center of the robot is in the zone.
+- `object`, `which`: 0.5 m or less from the edge of the robot to the object, with no wall between. Any side of the object and any
+  heading will do. The edge is the `footprint` in `robot.json` if there is one, else a circle with the robot's radius.
+- `find`: 2.0 m or less from the center of the robot to the object, which is in the camera's view and not hidden by walls or other
+  objects. Standing near it with the back to it is a failure.
+- If there are several of a kind, any of them will do. Only for `which` it must be the one that the instruction singles out.
+
+The reasons of failures are `wrong_place` (another zone), `wrong_one` (at another object of the kind), `too_far`, `not_in_view`,
+`gave_up` and `timeout`. Tasks that the evaluation itself could not run (`not_run`), for example because the robot could not be put
+back on its start pose, are not scored and are listed apart.
+
+### What the agent can rely on
+
+- It is started once per task as `<command> --places <scene>/nav/places.json --instruction "<text>"`, with the robot on its start
+  pose and Nav2 running.
+- It may drive as it likes (`NavigateToPose`, `/cmd_vel` and so on) and read any topic, the camera's too.
+- Exit status 0 means "I am there" or "I found it", anything else "I give up". Past `--time-limit` (300 s of simulated time by
+  default) it gets SIGTERM, and SIGKILL 3 s later. If the simulation runs slower than 0.2 times real time, a limit in real time
+  (5 times `--time-limit` plus 30 s) comes first.
+- After each task the Nav2 goals that are left are cancelled and a zero velocity is sent.
+- Only children in the agent's own process group are stopped with it. A child in a session of its own, or a container started with
+  `docker run`, is the agent's to stop.
+- Its output is in `<scene>/nav2_eval/language_agent/<task>.log`, the results in `language_runs.json`. `--tasks t01,t03` runs only
+  these tasks.
+
+The baseline (without `--agent`) picks the longest name in `places.json` that is found in the instruction and goes there with Nav2.
+It does not use the camera.
+
+### A measured example
+
+Two rooms (kitchen and living room), a TurtleBot3 Burger, Isaac Sim 6.1.0, the 10 tasks of `--seed 0 --count 5`, one run each.
+
+| Kind | Baseline (no camera) | An agent that knows the answers |
+|---|---|---|
+| `place` | 1/1 | 1/1 |
+| `object` | 3/3 | 3/3 |
+| `which` | 0/1 (`wrong_one`) | 1/1 |
+| `find` | 0/5 (`gave_up`) | 5/5 |
+| all | 4/10 | 10/10 |
+
+The right column shows that the tasks can be done: that agent was given the places of the answers. It is not included.
+
+What to know when you read the numbers:
+
+- **The answers (`answers.json`) are in the scene folder.** `nav2_language_eval` does not read them or hand them to the agent, but
+  does not hide them either.
+- The names of objects come from their `query` in the scene, and so do the names in `places.json`: matching names is enough for
+  `object` tasks. Other words for the same thing ("couch") are not used.
+- Objects are judged by their bounding boxes. What is seen between the legs of a table counts as hidden. What stands on what
+  (`which`) is decided by the boxes too, so an object that reaches over a low table from beside it may count as standing on it.
+- Only the final position counts. An agent that stops there by chance passes.
+- Whether an asset looks like its name is not checked.
+- After a change to the scene or `ros/robot.json`, start again from `language-tasks`. Another robot is refused before driving,
+  another scene when the runs are scored.

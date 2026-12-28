@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import re
 import signal
 import subprocess
@@ -73,6 +74,42 @@ def test_base_link_away_from_the_root_link_goes_to_the_pose(env, tmp_path):
     assert (x, y) == pytest.approx((1.0 - 0.02, 2.0 + 0.1), abs=1e-6)  # the root is turned by -90 degrees
     pose = json.loads((d / "ros" / "robot.json").read_text())["pose"]
     assert (pose["x"], pose["y"], pose["yaw_deg"]) == (1.0, 2.0, 0.0)
+
+
+def test_the_camera_is_told_from_the_ground_and_base_link(env, tmp_path, monkeypatch):
+    """Its mount may be high up, turned and under a root link that is not base_link: robot.json has where it really is."""
+    d, _ = env
+    xml = DIFFBOT.read_text().replace("</robot>", '<link name="top"/><joint name="up" type="fixed"><parent link="top"/>'
+                                      '<child link="base_link"/><origin xyz="0.1 0.02 0" rpy="0 0 1.5707963"/></joint></robot>')
+    (tmp_path / "top.urdf").write_text(xml)
+    plain = globals()["_make_usd"]
+
+    def with_mast(usd_dir, robot):
+        rel = plain(usd_dir, robot)
+        stage = Usd.Stage.Open(str(usd_dir / rel))
+        mast = UsdGeom.Xform.Define(stage, f"/{robot}/mast_link")
+        UsdPhysics.RigidBodyAPI.Apply(mast.GetPrim())
+        api = UsdGeom.XformCommonAPI(mast)
+        api.SetTranslate((0.1, 0.32, 1.0))  # 0.3 m ahead of base_link, which looks along the root's +Y
+        api.SetRotate((0.0, 0.0, 180.0))
+        stage.Save()
+        return rel
+
+    monkeypatch.setitem(globals(), "_make_usd", with_mast)
+    spec = {**SPEC, "camera_mount": {"parent": "mast_link", "xyz": [0.0, 0.05, 0.2]}}
+    r = service.add_robot(d, pose=(1.0, 2.0, 30.0), urdf=tmp_path / "top.urdf", robot_spec=spec, camera=True)
+    assert r["ok"], r
+    lens = r["camera"]["lens"]
+    # against the layer itself: the camera prim's place and heading, seen from the pose
+    stage = Usd.Stage.Open(str(d / "ros" / "robot.usda"))
+    m = UsdGeom.XformCache().GetLocalToWorldTransform(stage.GetPrimAtPath(r["camera"]["prim"]))
+    c, s = math.cos(math.radians(30)), math.sin(math.radians(30))
+    x, y, z = lens["xyz"]
+    # 0.01: the robot is put down that much above the ground
+    assert tuple(m.ExtractTranslation()) == pytest.approx((1.0 + c * x - s * y, 2.0 + s * x + c * y, z + 0.01), abs=1e-3)
+    assert z > 1.15
+    for world, base in ((m.TransformDir((0, 0, -1)), lens["axes"][0]), (m.TransformDir((0, 1, 0)), lens["axes"][2])):
+        assert tuple(world) == pytest.approx((c * base[0] - s * base[1], s * base[0] + c * base[1], base[2]), abs=1e-3)
 
 
 def test_writes_layer_json_and_urdf_dir(env, tmp_path):

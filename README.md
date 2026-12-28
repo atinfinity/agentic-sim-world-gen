@@ -198,6 +198,7 @@ Main tools (arguments for all 69 are in [.claude/skills/world-gen/tools.md](.cla
 | make_building | Stacks finished scenes as floors and joins them with an elevator that a Nav2 robot can ride ([ROS 2](docs/en/use-ros2-facility.md#take-an-elevator-to-another-floor)) |
 | make_variants | Make variants of a finished scene (assets, layout, materials, sizes) |
 | `agentic-sim-world-gen moved-copies` (CLI) | Copies of a scene in which only the furniture moved and the map stayed, [to try Nav2 with an old map](docs/en/use-ros2-experiments.md#nav2-with-an-old-map-after-furniture-has-moved) |
+| `agentic-sim-world-gen language-tasks` / `language-score` (CLI) | Instructions such as "Go to the kitchen." made from a scene with their answers, [to score an agent that drives the robot](docs/en/use-ros2-experiments.md#score-an-agent-that-follows-instructions-in-words) |
 | generate_data | Synthetic data with Replicator (RGB, 2D boxes, segmentation, depth; COCO / KITTI too), randomizing camera, lighting and floor/wall colors (Ubuntu only) |
 | license_report | Tally the licenses of the assets used, attribution and warnings; write LICENSES.md |
 

@@ -370,6 +370,37 @@ def cmd_moved_copies(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_language_tasks(a: argparse.Namespace) -> int:
+    r = service.make_language_tasks(a.scene, a.seed, a.count)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+    for t in r["tasks"]:
+        print(f"{t['id']}  {t['kind']:<6}  {t['instruction']}")
+    for x in r["skipped"]:
+        print(f"  - left out ({x['kind']}): {x['name']} - {x['reason']}")
+    print(r["dir"])
+    return 0
+
+
+def cmd_language_score(a: argparse.Namespace) -> int:
+    r = service.score_language(a.scene, a.runs)
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False, indent=2))
+        return 0
+    for t in r["tasks"]:
+        far = f"  {t['distance_m']:.2f} m" if "distance_m" in t else ""
+        print(f"{t['id']}  {t['kind']:<6}  {'ok' if t['ok'] else t['reason']:<12} {t['instruction']}{far}")
+    for k, v in [*r["by_kind"].items(), ("total", r["total"])]:
+        print(f"{k:<6}  {v['ok']}/{v['n']}  " + ", ".join(f"{w} {n}" for w, n in v["failed"].items()))
+    if r["not_scored"]:
+        print("not run:", ", ".join(r["not_scored"]))
+    if r["not_selected"]:
+        print("not selected (--tasks):", ", ".join(r["not_selected"]))
+    print(r["file"])
+    return 0
+
+
 def cmd_measure_photo(a: argparse.Namespace) -> int:
     pairs = [[float(v) for v in p.split(",")] for p in a.pair or []]
     known = [{"pair": int(k.split(":")[0]), "m": float(k.split(":")[1]), "from": ":".join(k.split(":")[2:]) or None}
@@ -643,6 +674,20 @@ def build_parser() -> argparse.ArgumentParser:
     mc.add_argument("--no-compose", action="store_true", help="no scene.usda")
     mc.add_argument("--json", action="store_true")
     mc.set_defaults(fn=cmd_moved_copies)
+
+    lt = sub.add_parser("language-tasks", help="tasks in words with known answers (\"Go to the kitchen.\", \"Find the trash can.\") for an agent that "
+                        "drives the robot (<scene>/language_tasks/), for the ROS 2 command nav2_language_eval")
+    lt.add_argument("scene", help="scene directory (with nav/ and ros/)")
+    lt.add_argument("--seed", type=int, default=0, help="which tasks when there are more than --count, and their order")
+    lt.add_argument("-n", "--count", type=int, default=5, help="at most this many tasks of each kind (default 5)")
+    lt.add_argument("--json", action="store_true")
+    lt.set_defaults(fn=cmd_language_tasks)
+
+    ls = sub.add_parser("language-score", help="score what nav2_language_eval recorded against the answers, by kind of task")
+    ls.add_argument("scene", help="scene directory (with language_tasks/)")
+    ls.add_argument("--runs", help="the recorded runs (default <scene>/nav2_eval/language_runs.json)")
+    ls.add_argument("--json", action="store_true")
+    ls.set_defaults(fn=cmd_language_score)
 
     nm = sub.add_parser("nav-map", help="navigation map for a robot (Nav2 map.pgm + map.yaml, Gazebo world.sdf) and where it reaches")
     nm.add_argument("scene", help="scene directory")

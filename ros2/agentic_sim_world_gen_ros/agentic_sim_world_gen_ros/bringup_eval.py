@@ -1,14 +1,15 @@
 """One bringup, one nav2_eval, stop: what the commands that compare a scene at several levels repeat for each level
-(nav2_people_eval, nav2_moved_eval, nav2_sensor_eval)."""
+(nav2_people_eval, nav2_moved_eval, nav2_sensor_eval), and the bringup alone for nav2_language_eval."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import signal
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -48,11 +49,12 @@ def wait_clock(client: Any, deadline: float, clock: Callable[[], float], sleep: 
         sleep(1.0)
 
 
-def run(pkg: dict[str, Any], scene: str, ids: list[str], isaac_python: str, what: str, args: dict[str, str] | None = None,
-        *, make_client: Callable[[str], Any] = nav2_client, wait: Callable[..., None] = wait_clock,
-        clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
-    """Start the package pkg (outputs.ros2_package) on `scene`, drive to the places `ids` from the start pose each
-    time, and stop it. `what` names the level in the errors. Returns nav2_eval's result."""
+@contextlib.contextmanager
+def bringup(pkg: dict[str, Any], scene: str, isaac_python: str, what: str = "", args: dict[str, str] | None = None,
+            *, make_client: Callable[[str], Any] = nav2_client, wait: Callable[..., None] = wait_clock,
+            clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> Iterator[tuple[Any, float]]:
+    """The package pkg (outputs.ros2_package) started on `scene`, and stopped at the end: (client, the clock() by which
+    Nav2 has to be ready). EvalError when it ended by itself meanwhile."""
     d = str(outputs.resolve_scene(scene))
     try:
         procs.start(d, pkg["name"], {"sim": "true", "nav2": "true", "rviz": "false", "scene_dir": d, "seconds": "0",
@@ -60,16 +62,28 @@ def run(pkg: dict[str, Any], scene: str, ids: list[str], isaac_python: str, what
         deadline = clock() + START_WAIT_S
         with make_client(scene) as c:
             wait(c, deadline, clock, sleep)
-            while True:
-                r = evaluate(scene, c, pkg_map=Path(pkg["path"]) / "maps" / "map.pgm", places=ids, reset_start=True,
-                             max_goals=len(ids), budget_s=math.inf, clock=clock, sleep=sleep)
-                if r["goals"] or r["nav2"] == "ok" or clock() >= deadline:
-                    break
-        if (st := procs.status())["state"] != "running":  # its last goals say nothing about Nav2
-            raise EvalError(f"the bringup ended during the drives with {what}; log {st['log']}:\n{st['log_tail']}")
+            yield c, deadline
+        check_running(what)  # its last goals say nothing about Nav2
     finally:
         procs.stop()
-    return r
+
+
+def check_running(what: str = "") -> None:
+    if (st := procs.status())["state"] != "running":
+        raise EvalError(f"the bringup ended during the drives{f' with {what}' if what else ''}; log {st['log']}:\n{st['log_tail']}")
+
+
+def run(pkg: dict[str, Any], scene: str, ids: list[str], isaac_python: str, what: str, args: dict[str, str] | None = None,
+        *, make_client: Callable[[str], Any] = nav2_client, wait: Callable[..., None] = wait_clock,
+        clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """bringup(), and a drive to the places `ids` from the start pose each time. `what` names the level in the errors.
+    Returns nav2_eval's result."""
+    with bringup(pkg, scene, isaac_python, what, args, make_client=make_client, wait=wait, clock=clock, sleep=sleep) as (c, deadline):
+        while True:
+            r = evaluate(scene, c, pkg_map=Path(pkg["path"]) / "maps" / "map.pgm", places=ids, reset_start=True,
+                         max_goals=len(ids), budget_s=math.inf, clock=clock, sleep=sleep)
+            if r["goals"] or r["nav2"] == "ok" or clock() >= deadline:
+                return r
 
 
 def columns(head: tuple[str, ...], body: list[tuple[str, ...]]) -> str:

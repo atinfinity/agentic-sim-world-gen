@@ -112,6 +112,29 @@ The localization error is the distance between Nav2's pose (`map->odom` and `/od
 A place with moved furniture on it, or cut off by it, is left out and counted as `blocked places`, not as a failure.
 Results are in `<scene>/nav2_eval/moved.json`, written anew by each run. The simulator's `/odom` has no drift, so a real robot can be further off.
 
+## `nav2_language_eval`
+
+Gives an agent instructions such as "Go to the kitchen." or "Find the trash can.", one by one, and records where the robot
+ends up. `agentic-sim-world-gen language-tasks` makes the tasks and their answers from the scene, `agentic-sim-world-gen language-score` scores:
+
+```bash
+agentic-sim-world-gen language-tasks <scene> --seed 0 --count 5
+ros2 run agentic_sim_world_gen_ros nav2_language_eval <scene> --isaac-python <venv>/bin/python --agent "python3 my_agent.py"
+agentic-sim-world-gen language-score <scene>
+```
+
+The agent is any command. It is started once per task, with the robot on its start pose and Nav2 running, as
+`<command> --places <scene>/nav/places.json --instruction "<text>"`. It may drive and use topics (the camera's too) as it
+likes. Exit status 0 means "done", anything else "I give up"; past `--time-limit` (300 s of simulated time) it gets SIGTERM,
+and SIGKILL 3 s later. The agent's process group ends with it; a child in a session of its own, or a container it started
+with `docker run`, is the agent's to stop. Then every Nav2 goal that moves the robot is cancelled and the robot is halted.
+Without `--agent` a baseline runs: it goes to the place with the longest name found in the instruction and uses no camera.
+
+A task counts when the agent said "done" and the robot truly stands right: in the zone (`place`), 0.5 m or less from its edge
+to the object (`object`, `which`), or 2 m or less from the object with it in the camera's view (`find`). Any object of the
+kind counts, unless the instruction singles one out (`which`). The answers are in `<scene>/language_tasks/answers.json`:
+this command does not read them, but an agent could. The rules in full: `docs/en/use-ros2-experiments.md`.
+
 ## Action `/generate_world`
 
 `generate_world_server` makes a world on request, for test frameworks and other ROS 2 nodes. The action

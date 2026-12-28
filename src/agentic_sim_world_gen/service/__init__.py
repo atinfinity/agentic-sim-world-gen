@@ -1271,10 +1271,8 @@ def make_moved_copies(scene: str | Path, counts: list[int], distance: tuple[floa
     NN in counts, with that many pieces shifted by distance [m] (min, max) and the source's nav/ and ros/ as they
     are, so the map is the old one. 0 is the same layout. See agentic_sim_world_gen.moved for what moves and how. moved.json says
     what moved, and which places have furniture on them or are cut off. Running it again replaces the folder."""
-    from agentic_sim_world_gen import moved, nav, variants
-    from agentic_sim_world_gen.footprint import half_width
-    from agentic_sim_world_gen.preview.page import scene_hash
-    from agentic_sim_world_gen.service.robot import ROS_DIR
+    from agentic_sim_world_gen import moved, variants
+    from agentic_sim_world_gen.service.robot import ROS_DIR, mapped_robot
 
     lo, hi = float(distance[0]), float(distance[1])
     if not 0 < lo <= hi:
@@ -1286,23 +1284,9 @@ def make_moved_copies(scene: str | Path, counts: list[int], distance: tuple[floa
     d = _resolved_path(scene).parent
     if s.spec.layout_options:
         raise ValueError("layout options are still open: choose_layout first")
-    nav_dir, ros_dir = d / _isaac.NAV_DIR, d / ROS_DIR
-    try:
-        made = json.loads((nav_dir / "nav.json").read_text()).get("made_from")
-        places = json.loads((nav_dir / "places.json").read_text())["places"]
-        rb = json.loads((nav_dir / "robot.json").read_text())
-    except (OSError, ValueError, KeyError) as e:
-        raise ValueError(f"no usable map in {nav_dir} ({e}): run nav_map first") from None
-    if made != scene_hash(d):
-        raise ValueError("the scene changed after its map was made: run nav_map again first (0 moved pieces must fit the map)")
-    try:
-        robot = json.loads((ros_dir / "robot.json").read_text())
-        pose, radius, half = robot["pose"], float(robot["radius"]), half_width(robot)
-    except (OSError, ValueError, KeyError) as e:
-        raise ValueError(f"no usable robot in {ros_dir} ({e}): run add_robot first") from None
-    # half the width, as nav_map: a circle out to the corners calls places lost that a long robot does reach
-    body = nav.Robot(radius=half, height=rb["height"], min_height=rb["min_height"], step=rb["step"])
-    start = moved.Start(pose["x"], pose["y"], max(radius, rb["radius"]), rb["height"])
+    places, rb, robot, body = mapped_robot(d)
+    nav_dir, ros_dir, pose = d / _isaac.NAV_DIR, d / ROS_DIR, robot["pose"]
+    start = moved.Start(pose["x"], pose["y"], max(float(robot["radius"]), rb["radius"]), rb["height"])
 
     data = variants.absolute_paths(s.model_dump(mode="json"), d.resolve())
     base = ResolvedScene.model_validate(data)
@@ -1700,6 +1684,7 @@ from agentic_sim_world_gen.service.isaac import (  # noqa: F401
     urdf_cache_key,
     urdf_cache_root,
 )
+from agentic_sim_world_gen.service.lang_tasks import make_language_tasks, score_language  # noqa: F401
 from agentic_sim_world_gen.service.map3d import map_3d  # noqa: F401
 from agentic_sim_world_gen.service.moveit_scene import moveit_scene  # noqa: F401
 from agentic_sim_world_gen.service.mutate import (  # noqa: F401

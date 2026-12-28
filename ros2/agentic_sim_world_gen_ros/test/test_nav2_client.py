@@ -9,11 +9,19 @@ import pytest
 
 try:
     import rclpy
-    from geometry_msgs.msg import PoseWithCovarianceStamped
-    from nav2_msgs.action import ComputePathToPose, NavigateToPose
+    from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
+    from nav2_msgs.action import (
+        BackUp,
+        ComputePathToPose,
+        DriveOnHeading,
+        FollowWaypoints,
+        NavigateThroughPoses,
+        NavigateToPose,
+        Spin,
+    )
     from nav2_msgs.srv import ClearEntireCostmap
     from nav_msgs.msg import Odometry
-    from rclpy.action import ActionServer, CancelResponse
+    from rclpy.action import ActionClient, ActionServer, CancelResponse
     from rclpy.context import Context
     from rclpy.executors import MultiThreadedExecutor
     from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy, qos_profile_sensor_data
@@ -203,6 +211,96 @@ def test_go_cancel_from_feedback_and_timeout(client):
     assert r["status"] == "canceled"
     r = c.go(GOAL, 1.0)
     assert r["status"] == "timeout"
+
+
+def test_cancel_all_stops_another_clients_goal(client):
+    fake, c = client
+    fake.nav_mode = "hang"
+    other, got = Nav2Client("s1", server_timeout_s=5.0), {}
+    with other:
+        t = threading.Thread(target=lambda: got.update(other.go(GOAL, 30.0, lambda d, _t: got.update(on=True))))
+        t.start()
+        deadline = time.monotonic() + 8
+        while "on" not in got and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert c.cancel_all()
+        t.join(timeout=5)
+    assert got["status"] == "canceled"
+
+
+def _seen(c, action):
+    """The client knows the action server."""
+    deadline = time.monotonic() + 8
+    while not c._node.count_publishers(f"/{action}/_action/status") and time.monotonic() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.5)
+
+
+@pytest.mark.parametrize("name, kind", [("navigate_through_poses", NavigateThroughPoses), ("spin", Spin), ("backup", BackUp),
+                                        ("drive_on_heading", DriveOnHeading)])
+def test_cancel_all_stops_the_other_actions_that_move_the_robot(client, name, kind):
+    fake, c = client
+    on, ended = threading.Event(), threading.Event()
+
+    def run(handle):
+        on.set()
+        while not handle.is_cancel_requested and not fake.stop.is_set():
+            time.sleep(0.02)
+        handle.canceled()
+        ended.set()
+        return kind.Result()
+
+    srv = ActionServer(fake.node, kind, name, run, cancel_callback=lambda _req: CancelResponse.ACCEPT)
+    ac = ActionClient(fake.node, kind, name)
+    assert ac.wait_for_server(timeout_sec=8)
+    ac.send_goal_async(kind.Goal())
+    assert on.wait(8)
+    _seen(c, name)
+    assert c.cancel_all() and ended.wait(5)
+    ac.destroy()
+    srv.destroy()
+
+
+def test_cancel_all_stops_the_waypoints_before_the_goal_they_sent(client):
+    fake, c = client
+    order, on = [], threading.Event()
+
+    def run(handle):
+        on.set()
+        while not handle.is_cancel_requested and not fake.stop.is_set():
+            time.sleep(0.02)
+        handle.canceled()
+        return FollowWaypoints.Result()
+
+    srv = ActionServer(fake.node, FollowWaypoints, "follow_waypoints", run,
+                       cancel_callback=lambda _req: order.append("waypoints") or CancelResponse.ACCEPT)
+    fake.nav_srv.register_cancel_callback(lambda _req: order.append("pose") or CancelResponse.ACCEPT)
+    fake.nav_mode = "hang"
+    a, b = ActionClient(fake.node, FollowWaypoints, "follow_waypoints"), ActionClient(fake.node, NavigateToPose, "navigate_to_pose")
+    assert a.wait_for_server(timeout_sec=8) and b.wait_for_server(timeout_sec=8)
+    goal = b.send_goal_async(NavigateToPose.Goal())
+    a.send_goal_async(FollowWaypoints.Goal())
+    assert on.wait(8)
+    _seen(c, "follow_waypoints")
+    assert goal.done()
+    t0 = time.monotonic()
+    assert c.cancel_all() and order == ["waypoints", "pose"]
+    assert time.monotonic() - t0 < 2.0  # the servers that are not there are not waited for
+    for x in (a, b, srv):
+        x.destroy()
+
+
+def test_stop_publishes_a_zero_velocity(client):
+    fake, c = client
+    c._server_timeout_s = 0.3
+    assert c.stop() is False  # nobody listens
+    got, c._server_timeout_s = [], 5.0
+    fake.node.create_subscription(Twist, "/cmd_vel", got.append, 1)
+    assert c.stop() is True
+    deadline = time.monotonic() + 5
+    while not got and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert got == [Twist()]
 
 
 def test_request_reset_false_without_subscriber(client):

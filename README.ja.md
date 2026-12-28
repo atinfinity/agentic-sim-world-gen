@@ -182,6 +182,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 | make_building | できあがったシーンを階として積み、エレベーターでつなぐ。ロボットがNav2で乗って別の階へ行ける（[ROS 2](docs/use-ros2-facility.md#エレベーターで別の階へ行く)） |
 | make_variants | 完成したシーンのバリエーション（アセット・配置・素材・サイズ）を作る |
 | `agentic-sim-world-gen moved-copies`（CLI） | 地図はそのままで家具だけ動かした写しを作る（[古い地図で Nav2 を試す](docs/use-ros2-experiments.md#家具が動いた後に古い地図で-nav2-を評価する)） |
+| `agentic-sim-world-gen language-tasks` / `language-score`（CLI） | 「キッチンへ行って」のような指示（英語）を答えつきでシーンから作り、[ロボットを走らせるエージェントを採点する](docs/use-ros2-experiments.md#言葉の指示で走るエージェントを採点する) |
 | generate_data | Replicatorで合成データ（RGB・2D bbox・セグメンテーション・深度、COCO/KITTIも）。カメラ・照明・床壁色をランダム化（Ubuntuのみ） |
 | license_report | 使用アセットのライセンス集計・帰属表示・警告、LICENSES.md出力 |
 

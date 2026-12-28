@@ -236,6 +236,7 @@ classDiagram
   moveit/               `<名前>.scene`（MoveIt 2の衝突物、`moveit-scene`）
   variants/             シーンのバリエーション（make_variants。元のシーンに nav/ があれば1件ごとに nav/ も。isaac=true の地図は除く）
   moved/                地図を作った後に家具が動いた写し（moved-copies、NN = 動いた数。nav/・ros/ は元のまま、moved.json に動かした物と塞がった場所）
+  language_tasks/       言葉の指示の課題 tasks.json（指示だけ）と answers.json（答え。language-tasks）
   sdg/                  合成データ
 ```
 

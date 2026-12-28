@@ -25,6 +25,11 @@ from .outputs import OutputsError
 PEOPLE_TOPIC = "/people/poses"  # of ros_run.py --people
 TRUTH_TOPIC = "/ground_truth/odom"  # of ros_run.py --scan-drop and --odom-drift
 
+# Nav2's action servers that move the robot, those that send goals to others first: cancelled on its navigate_to_pose
+# goal, follow_waypoints would go on to its next waypoint. Not every Nav2 runs all of them.
+MOVING_ACTIONS = ("follow_waypoints", "follow_gps_waypoints", "navigate_through_poses", "navigate_to_pose", "follow_path",
+                  "spin", "backup", "drive_on_heading", "assisted_teleop", "dock_robot", "undock_robot")
+
 _STATUS = {4: "succeeded", 5: "canceled", 6: "aborted"}  # action_msgs/GoalStatus
 
 
@@ -59,6 +64,7 @@ class Nav2Client:
         topics = row.get("topics") or {}
         self._odom_topic = topics.get("odom", "/odom")
         self._clock_topic = topics.get("clock", "/clock")
+        self._cmd_vel_topic = topics.get("cmd_vel", "/cmd_vel")
         self._reset_topic = topics.get("reset_pose", "/reset_pose")
         self._server_timeout_s = server_timeout_s
         self._lock = threading.Lock()
@@ -85,7 +91,8 @@ class Nav2Client:
     def open(self) -> None:
         try:
             import rclpy
-            from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped
+            from action_msgs.srv import CancelGoal
+            from geometry_msgs.msg import PoseArray, PoseStamped, PoseWithCovarianceStamped, Twist
             from nav2_msgs.action import ComputePathToPose, NavigateToPose
             from nav2_msgs.srv import ClearEntireCostmap
             from nav_msgs.msg import Odometry
@@ -120,6 +127,8 @@ class Nav2Client:
             self._node.create_client(ClearEntireCostmap, "/global_costmap/clear_entirely_global_costmap"),
             self._node.create_client(ClearEntireCostmap, "/local_costmap/clear_entirely_local_costmap"),
         ]
+        self._cancel_clients = {a: self._node.create_client(CancelGoal, f"/{a}/_action/cancel_goal") for a in MOVING_ACTIONS}
+        self._stop_pub = self._node.create_publisher(Twist, self._cmd_vel_topic, 1)
         self._executor = SingleThreadedExecutor(context=self._ctx)
         self._executor.add_node(self._node)
         self._thread = threading.Thread(target=self._spin, daemon=True)
@@ -394,3 +403,27 @@ class Nav2Client:
         h = self._goal_handle
         if h is not None:
             h.cancel_goal_async()
+
+    def cancel_all(self) -> bool:
+        """Cancel every goal of MOVING_ACTIONS, whoever sent it, one server after the other. False if navigate_to_pose is
+        not there, or one that is there does not answer. It does not wait for the robot to stand still."""
+        from action_msgs.srv import CancelGoal
+
+        ok = self._cancel_clients["navigate_to_pose"].wait_for_service(timeout_sec=self._server_timeout_s)
+        for cl in self._cancel_clients.values():
+            # an all-zero goal id and stamp ask for all goals (action_msgs/srv/CancelGoal)
+            if cl.service_is_ready() and not self._wait(cl.call_async(CancelGoal.Request()), self._server_timeout_s):
+                ok = False
+        return ok
+
+    def stop(self) -> bool:
+        """Publish a zero /cmd_vel: the simulator keeps the last one it got. False if nobody listens to it."""
+        from geometry_msgs.msg import Twist
+
+        deadline = time.monotonic() + self._server_timeout_s
+        while self._stop_pub.get_subscription_count() == 0:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+        self._stop_pub.publish(Twist())
+        return True

@@ -221,6 +221,31 @@ agentic-sim-world-gen moved-copies scene [--pieces PIECES] [--distance DISTANCE]
 - `--no-compose` — no scene.usda
 - `--json`
 
+## agentic-sim-world-gen language-tasks
+
+tasks in words with known answers ("Go to the kitchen.", "Find the trash can.") for an agent that drives the robot (<scene>/language_tasks/), for the ROS 2 command nav2_language_eval
+
+```
+agentic-sim-world-gen language-tasks scene [--seed SEED] [-n COUNT] [--json]
+```
+
+- `scene` — scene directory (with nav/ and ros/)
+- `--seed SEED` — which tasks when there are more than --count, and their order (default: `0`)
+- `-n, --count COUNT` — at most this many tasks of each kind (default 5) (default: `5`)
+- `--json`
+
+## agentic-sim-world-gen language-score
+
+score what nav2_language_eval recorded against the answers, by kind of task
+
+```
+agentic-sim-world-gen language-score scene [--runs RUNS] [--json]
+```
+
+- `scene` — scene directory (with language_tasks/)
+- `--runs RUNS` — the recorded runs (default <scene>/nav2_eval/language_runs.json)
+- `--json`
+
 ## agentic-sim-world-gen nav-map
 
 navigation map for a robot (Nav2 map.pgm + map.yaml, Gazebo world.sdf) and where it reaches
