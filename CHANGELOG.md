@@ -7,6 +7,25 @@ written by [release-please](https://github.com/googleapis/release-please) from t
 [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) titles of the merged pull requests;
 0.2.0 and 0.1.0 follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.6.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+
+### Added
+
+* add ArtVIP as an asset source on request ([#231](https://github.com/atinfinity/agentic-sim-world-gen/issues/231)) ([29eb2ac](https://github.com/atinfinity/agentic-sim-world-gen/commit/29eb2acdf1467ec10213f37f12dbd3ee0804c7e0))
+* **ros2:** a robot with an arm clears a table and puts each thing in its place ([#238](https://github.com/atinfinity/agentic-sim-world-gen/issues/238)) ([cd28d5d](https://github.com/atinfinity/agentic-sim-world-gen/commit/cd28d5ddf39ac793932dab6dce7dc7d3a4ba5bec))
+* **ros2:** add iw.hub, an AGV that lifts carts ([#233](https://github.com/atinfinity/agentic-sim-world-gen/issues/233)) ([e5189d0](https://github.com/atinfinity/agentic-sim-world-gen/commit/e5189d05988427459b672b2bf08c4d1050e46c16))
+* **ros2:** bag_world, make a room from a rosbag2 and compare the same route in it ([#235](https://github.com/atinfinity/agentic-sim-world-gen/issues/235)) ([72d84b4](https://github.com/atinfinity/agentic-sim-world-gen/commit/72d84b47f373d6092132e9c1c0d26c2880777934))
+* **ros2:** cart_eval, an AGV carries a cart again and again ([#234](https://github.com/atinfinity/agentic-sim-world-gen/issues/234)) ([6292771](https://github.com/atinfinity/agentic-sim-world-gen/commit/62927714dbc75dbf337a2a3d70525f2e16cf5011))
+* **ros2:** open drawers and doors with a robot that has an arm ([#236](https://github.com/atinfinity/agentic-sim-world-gen/issues/236)) ([a380b2e](https://github.com/atinfinity/agentic-sim-world-gen/commit/a380b2e737f4e6b7f32427ea1936072b6a04e963))
+* **ros2:** take a box out of a refrigerator and put it on a table ([#237](https://github.com/atinfinity/agentic-sim-world-gen/issues/237)) ([55fffc0](https://github.com/atinfinity/agentic-sim-world-gen/commit/55fffc0f0e5eb23fe2604b693dd0c1e0def5c319))
+* update the SimReady Central index to the listing of 2026-12-29 ([#229](https://github.com/atinfinity/agentic-sim-world-gen/issues/229)) ([1733ad0](https://github.com/atinfinity/agentic-sim-world-gen/commit/1733ad0b756f39776f9260494554c058eb1b679e))
+
+
+### Documentation
+
+* list AGENTIC_SIM_WORLD_GEN_ARTVIP_INDEX in CLAUDE.md ([#232](https://github.com/atinfinity/agentic-sim-world-gen/issues/232)) ([8cbafd1](https://github.com/atinfinity/agentic-sim-world-gen/commit/8cbafd12fe63b8ed6787bf3834b5f5f835d78e51))
+
 ## [0.5.0](https://github.com/atinfinity/agentic-sim-world-gen/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 
