@@ -426,6 +426,55 @@ one (Isaac Sim 6.1.0, the command above with `--seed 1`, sim time):
 The first run is the shortest because the robot starts near the cart. The later ones include the way back from the place before (60 to
 96 s). These runs had a single box as the load. With the pallet it was checked in one run (the cart has the same size and weight).
 
+## Make a room from a rosbag2 and drive the same route in it
+
+This makes the spec of a room (`spec.json`) from nothing but a bag recorded on a robot, drives the same route in the finished room and
+lays the two recordings over each other. The size of the room and the place, size and facing of the furniture are measured in the bag.
+What each piece of furniture is, you write after a look at the pictures.
+
+```bash
+ros2 run agentic_sim_world_gen_ros bag_world read <bag> -o <dir>   # measures the room, without any ground truth
+# look at <dir>/pictures, write the query of each object in spec.json, then resolve, compose,
+# add-robot --camera --pose=<the start that read prints>, nav-map, ros2-pkg, colcon build
+ros2 run agentic_sim_world_gen_ros bag_world record <rebuilt room> --isaac-python <venv>/bin/python --route <dir> -o <bag2>
+ros2 run agentic_sim_world_gen_ros bag_world compare <dir> <bag2> --rebuilt <rebuilt room> [--original <first scene>]
+```
+
+- The bag needs `/tf` (up to `map`, or else up to `odom`), a `LaserScan` and, for the heights and the pictures, an RGB-D camera whose
+  depth is registered to the color picture. Topics are found by type.
+- `read` first lays each scan onto the ones before it. SLAM corrects the place on the map only every few seconds. In between the drift
+  of the odometry adds up, and the walls would smear. A scan that does not fit (less than 60% of its points agree) is left out, because its
+  place is not known. When more than one in five do not fit, `read` warns and uses the poses of tf as they are.
+- Every `query` in `spec.json` starts as `cabinet`. Furniture with `"guess": true` in `room.json` stands away from the walls, and the
+  bag does not tell which side is its front.
+- `compare` writes `compare.json` and `compare.png`: how far apart the routes are, which share of the scans agrees within 10 cm and,
+  with `--original`, how far the walls and the furniture are off.
+- To record the first bag in a scene, use `record <scene> --isaac-python <venv>/bin/python --goals "x,y,yaw ..." -o <bag>`.
+  slam_toolbox makes the map during the drive. `--scan-drop` and `--odom-drift` make the sensors worse.
+
+Results in a room of 6 x 5 m (five pieces of furniture, Nova Carter, Isaac Sim 6.1.0), from the first recording to the drive in the
+rebuilt room, once per condition:
+
+| First recording | Walls off by | Center of the furniture off by | Width and depth off by | Height off by | Distance between the routes (mean / largest) |
+|---|---|---|---|---|---|
+| sensors as they are | 0.0 cm | 0 to 1.2 cm | at most 3.3 cm | at most 6.5 cm | 2.8 / 24.9 cm |
+| 30% of the rays lost, odometry drifts (`--scan-drop 0.3 --odom-drift 0.05`) | 0.0 cm | 0 to 1.1 cm | at most 3.4 cm | at most 6.5 cm | 3.6 / 11.9 cm |
+
+Both found all five pieces of furniture and nothing else. Width, depth and height compare the box measured in the bag with the first
+furniture. The 24.9 cm of the first row come from one stop where the robot ended short of its goal (Nav2 allows 25 cm).
+
+![The second row laid over each other: the first room in black, the rebuilt room in green, the first route in blue, the route in the rebuilt room in orange](../images/ros2_bag_world_compare.png)
+
+![Left the first room, right the room rebuilt under the conditions of the second row](../images/ros2_bag_world_rooms.jpg)
+
+**These are easy conditions.** The first room was made by this tool too, with furniture of the same catalog. In the first row the same
+furniture was chosen again. In the second row the sofa, the armchair and the bookshelf were swapped for other candidates on purpose (the difference
+between green and black in the picture), while the desk and the drawers stayed the same. No bag of a real robot has been tried yet.
+
+Limits: one rectangular room. Doors and windows are not looked for. Furniture counts as boxes on the floor: pieces less than 10 to 15 cm
+apart become one, and things under 15 cm are left out. The height of the ceiling is only found when the camera sees the ceiling (it did
+not in this room). Compressed bags cannot be read. Bags of real rooms show people and private things: do not put them in a public place.
+
 ## Nav2 among walking people
 
 `nav2_people_eval` drives to the places of one scene with different numbers of people walking about, and prints one table.

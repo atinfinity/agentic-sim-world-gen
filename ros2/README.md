@@ -141,6 +141,35 @@ while it carries; the last metres are a straight line that `cart_eval` steers it
 `--seed`), and weighs `--kg`. It counts as carried when it stands within 10 cm and 5 degrees of its place, tilted by no more than 2 degrees. Where the cart is, and
 the robot on the straight lines, comes from the simulator, not from a sensor. Writes `<scene>/nav2_eval/cart.json`.
 
+## `bag_world`
+
+Makes a room from a rosbag2, drives the same route in it and compares the two:
+
+```bash
+ros2 run agentic_sim_world_gen_ros bag_world read <bag> -o <dir>        # the room from the bag alone
+# look at <dir>/pictures, set the query of each object in <dir>/spec.json, then resolve, compose, add-robot --camera
+# --pose=<the pose read prints>, nav-map, ros2-pkg, colcon build
+ros2 run agentic_sim_world_gen_ros bag_world record <rebuilt scene> --isaac-python <venv>/bin/python --route <dir> -o <bag2>
+ros2 run agentic_sim_world_gen_ros bag_world compare <dir> <bag2> --rebuilt <rebuilt scene> [--original <scene>]
+```
+
+`read` needs `/tf` up to a map frame (without one, `odom`), a `LaserScan`, and for heights and pictures an RGB-D camera whose
+depth is registered to the color picture. It finds topics by type and uses no ground truth. Each scan is first laid onto the
+ones before it: between two corrections of the map the odometry drifts, and the walls would smear. Scans that do not fit are left out; when more than
+one in five do not, `read` warns and uses the poses of tf as they are. It writes `spec.json` (walls, and the
+place, size and facing of the furniture), `room.json`, `room.png` and `pictures/`. What each thing is must be read from the
+pictures: every `query` starts as `cabinet`. `"guess": true` in `room.json` marks furniture away from the walls, whose front the bag
+does not tell. `compare` writes `compare.json` and `compare.png`: how far apart the routes are, which share of the scans agrees
+within 10 cm and, with `--original`, how far the walls and the furniture are off.
+
+`record` drives `--goals "x,y,yaw_deg ..."` or the stops of an earlier route with `slam:=true`, so that the bag holds the map
+slam_toolbox made and not the one of the scene. `--scan-drop` and `--odom-drift` make the sensors worse, and `--seed` picks
+which rays are lost and which way the odometry drifts.
+
+Limits: one rectangular room seen from inside, no doors and windows (they are not looked for), upright boxes on the floor.
+Furniture closer than about 10-15 cm to its neighbor becomes one box, and things under 15 cm are left out. Bags of real rooms can show
+people and private things: keep them out of the repository.
+
 ## `nav2_people_eval`
 
 Runs `nav2_eval` on one scene with different numbers of people walking about and prints one table:
