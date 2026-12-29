@@ -7,8 +7,9 @@ import math
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
-from pxr import Sdf, Usd, UsdPhysics
+from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 from test_arm_robot import Art, inner, run_inner
 from test_robot_layer import scene  # noqa: F401  (fixture)
 
@@ -118,7 +119,7 @@ def test_which_body_moves(rr):
 def test_the_lift_in_a_run(rr):
     """/lift/command to the joint, /lift/position and the cart that /scan does not show, and a reset: the functions of play_world()."""
     top = json.loads(json.dumps(SPEC["topics"]))
-    subs, sent, asked = {}, {}, []
+    subs, sent, asked, awake = {}, {}, [], []
 
     class Node:
         def create_publisher(self, _type, topic, _qos):
@@ -131,7 +132,8 @@ def test_the_lift_in_a_run(rr):
         """The lift is joint 2, behind the wheels, and hangs 1 mm behind its target."""
 
         def set_dof_position_targets(self, p, dof_indices=None):
-            assert dof_indices == [2]
+            assert dof_indices == [2] and awake
+            awake.clear()
             self.arm = p[0][0]
             self.at = [7.0, 8.0, self.arm - 0.001]
 
@@ -149,7 +151,7 @@ def test_the_lift_in_a_run(rr):
 
     art = Lift([7.0, 8.0, 0.0])
     b = SimpleNamespace(art=art, moves=art, arm=None, lift=rr.LiftDrive(SPEC["lift"]["max"], SPEC["lift"]["speed"]), load=set(), i_lift=[2],
-                        i_drive=[0, 1], n_dof=3, start=[0.0] * 3, cmd={"v": 0.0, "vy": 0.0, "w": 0.0}, targets=None, wake=lambda: None,
+                        i_drive=[0, 1], n_dof=3, start=[0.0] * 3, cmd={"v": 0.0, "vy": 0.0, "w": 0.0}, targets=None, wake=lambda: awake.append(1),
                         reset={"req": False, "w0": None}, prev=None, drift=None, pos=None, path="/World/Robot", base_off=(0.0, 0.0, 0.0),
                         base_q=(1.0, 0.0, 0.0, 0.0), scan_off=(0.35, 0.0, 0.15), local=[(1.0, 0.0, 0.0)], tilt=0.0, p0=None, drop_rng=None,
                         scan_s=0.0, nscan=0, pub_scan=SimpleNamespace(publish=lambda m: sent.setdefault("/scan", []).append(m)))
@@ -158,7 +160,7 @@ def test_the_lift_in_a_run(rr):
           "apply_reset": lambda *a: None, "sq": Query(), "Float32": lambda data: SimpleNamespace(data=data), "Clock": message, "LaserScan": message,
           "pub_clock": SimpleNamespace(publish=lambda m: None), "to_time": lambda t: t, "odom_every": 10**9, "scan_every": 1, "lift_every": 1,
           "scan_rays": lambda *a: ((0.0, 0.0, 0.15), [(1.0, 0.0, 0.0)]), "n": 1, "optics": None, "rmin": 0.1, "rmax": 20.0,
-          "frames": SPEC["frames"], "lidar": SPEC["lidar"], "args": SimpleNamespace(scan_drop=0.0)}
+          "frames": SPEC["frames"], "lidar": SPEC["lidar"], "args": SimpleNamespace(scan_drop=0.0, glass_seen_deg=0.0)}
     ns["st"]["k"] = 1  # k % odom_every is not 0: /odom is not part of this
     wired = next(n for n in ast.walk(inner("connect")) if isinstance(n, ast.If) and ast.unparse(n.test) == "b.lift")
     exec(compile(ast.Module([wired], []), "ros_run.py", "exec"), vars(rr) | ns)  # noqa: S102
@@ -174,5 +176,50 @@ def test_the_lift_in_a_run(rr):
     subs["/lift/command"](SimpleNamespace(data=0.04))
     assert run(30) == (pytest.approx(0.039), 2.0) and art.arm == pytest.approx(0.04)
     assert asked[-1] == pytest.approx(SPEC["lift"]["plate"]["centre"][2] + 0.039 + rr.LOAD_GAP / 2)  # where it is, not where it should be
+    ns["optics"] = {"/glass": "glass"}  # --optics follows each ray another way
+    through, = run_inner(rr, ns, "sense")
+    through(b, 0.0)
+    assert sent["/scan"][-1].ranges[0] == 2.0
     b.reset["req"] = True
     assert run(30)[1] == pytest.approx(0.4) and art.arm == 0.0
+
+
+def test_its_body_and_its_joints(rr):
+    """find() and join() of play_world(): the body that moves is not the root, and the lift is the joint of its name."""
+    stage = Usd.Stage.CreateInMemory()
+    for p in ("/World/Robot", "/World/Robot/chassis", "/World/Robot/chassis/base_link", "/World/Robot/chassis/base_scan"):
+        stage.DefinePrim(p, "Xform")
+    chassis = stage.GetPrimAtPath("/World/Robot/chassis")
+    UsdPhysics.ArticulationRootAPI.Apply(stage.GetPrimAtPath("/World/Robot"))
+    UsdPhysics.RigidBodyAPI.Apply(chassis)
+    UsdGeom.Xformable(chassis).AddTranslateOp().Set(Gf.Vec3d(0, 0, 0.09))
+    UsdGeom.Xformable(stage.GetPrimAtPath("/World/Robot/chassis/base_link")).AddTranslateOp().Set(Gf.Vec3d(0, 0, -0.08))
+    names = ["swivel_joint", SPEC["lift"]["joint"], *(SPEC["drive"][k] for k in rr.DRIVE_KEYS[:2])]
+    ended = []
+
+    class Ended(Exception):
+        pass
+
+    def finish(code, why):
+        ended.append((code, why))
+        raise Ended
+
+    ns = {"stage": stage, "args": SimpleNamespace(usd="robot.usda"), "finish": finish, "Usd": Usd, "UsdGeom": UsdGeom, "UsdPhysics": UsdPhysics, "np": np,
+          "xc": UsdGeom.XformCache(), "base_name": "base_link", "scan_name": "base_scan", "sliding": False, "arm": None, "lift": SPEC["lift"],
+          "Articulation": lambda path: SimpleNamespace(path=path, dof_names=names), "RigidPrim": lambda path: SimpleNamespace(path=path),
+          "drive_joints": names[2:], "arm_joints": [], "lift_joints": [SPEC["lift"]["joint"]], "physx": None, "stage_id": 0,
+          "PhysicsSchemaTools": SimpleNamespace(sdfPathToInt=str), "app": SimpleNamespace(update=lambda: None), "timeline": SimpleNamespace(is_stopped=lambda: False)}
+    find, join = run_inner(rr, ns, "find", "join")
+    b = SimpleNamespace(path="/World/Robot")
+    find(b)
+    assert b.body == chassis and b.tracked.GetPath() == "/World/Robot" and b.base_off == pytest.approx((0, 0, -0.08))
+    join(b)
+    assert b.art.path == "/World/Robot" and b.moves.path == "/World/Robot/chassis"
+    assert b.i_lift == [1] and b.i_drive == [2, 3]
+    b.lift.command(1.0)
+    b.lift.step(1.0)
+    assert (b.lift.goal, b.lift.target) == (SPEC["lift"]["max"], pytest.approx(SPEC["lift"]["speed"]))
+    names[1] = "another_joint"
+    with pytest.raises(Ended):
+        join(b)
+    assert ended[-1][0] == 1 and "lift_joint" in ended[-1][1]

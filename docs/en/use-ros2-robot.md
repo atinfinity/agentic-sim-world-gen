@@ -191,8 +191,9 @@ separately; `add-robot` does not add one.
   and Nav2 use its rectangle (`footprint`: 0.40 m ahead, 1.03 m behind, 0.33 m to each side). It is 0.23 m high.
 - The asset has no LiDAR, so one is added 0.35 m ahead of `base_link` and 0.15 m up. Its place and range were chosen for this
   tool and are not the real robot's.
-- Nav2 does not know the size of the cart on the lift. For a cart larger than the body, change the `footprint` of the costmaps to
-  the cart's. Nav2 avoids the cart as an obstacle, so drive the last stretch under it with `/cmd_vel`.
+- Nav2 does not know the size of the cart on the lift. For a cart larger than the body, publish the cart's outline on
+  `/local_costmap/footprint` and `/global_costmap/footprint` (`geometry_msgs/Polygon`), as
+  [`cart_eval`](use-ros2-experiments.md#an-agv-carries-a-cart) does. Nav2 avoids the cart as an obstacle, so drive the last stretch under it with `/cmd_vel`.
 
 In Isaac Sim 6.1, Nav2 drove it through the warehouse of `examples/warehouse_racks.json` (24 x 16 m). It reached two places at
 the racks (`dock:racks.r2c2` and `dock:racks.r1c0`) but not the one at the pallets (`dock:pallets.r0c2`), where AMCL's position was

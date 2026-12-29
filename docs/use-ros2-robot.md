@@ -143,7 +143,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>
 - 昇降台が上がっている間、載っている物は`/scan`に出ない(実機の AGV が、運ぶ台車の脚をマスクするのと同じ)。消えるのは昇降台に触れている剛体だけなので、脚や車輪が別の剛体の台車では、それらが残る。
 - `base_link`は 2 つの駆動輪の中央の真下。車体は後ろに長いので、置けるかの確認と Nav2 は車体の四角(`footprint`、前 0.40 m・後ろ 1.03 m・左右 0.33 m)を使う。高さは 0.23 m。
 - アセットに LiDAR は無いので、`base_link`の前 0.35 m・上 0.15 m に足す。この位置と範囲はこのツールで決めた値で、実機の仕様ではない。
-- Nav2 は載せた台車の大きさを知らない。車体からはみ出す台車を運ぶときは、costmap の`footprint`を台車の大きさに変える。台車は障害物として避けるので、下に潜る最後の区間は`/cmd_vel`で動かす。
+- Nav2 は載せた台車の大きさを知らない。車体からはみ出す台車を運ぶときは、`/local_costmap/footprint`と`/global_costmap/footprint`(`geometry_msgs/Polygon`)に台車の大きさを送る。[`cart_eval`](use-ros2-experiments.md#agv-で台車を運ぶ)はそうしている。台車は障害物として避けるので、下に潜る最後の区間は`/cmd_vel`で動かす。
 
 Isaac Sim 6.1 で、`examples/warehouse_racks.json`の倉庫(24 × 16 m)を Nav2 で走らせると、棚の前の 2 か所(`dock:racks.r2c2`・`dock:racks.r1c0`)には着き、パレットの前(`dock:pallets.r0c2`)には着かなかった。着かなかった走行では、AMCL の位置が 0.3〜0.5 m ずれていた。`turtlebot3_burger`でも同じ場所に着かないので、このロボットの問題ではない。原因は確かめていない。
 

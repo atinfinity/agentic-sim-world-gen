@@ -125,6 +125,22 @@ Nav2 drives the base, MoveIt 2 plans the arm around the furniture, and the plans
 `--turn`, `--seed`). It counts as carried when it stands within 5 cm of its place on the second piece, tilted by no more than 10 degrees. Where the box and the robot
 are comes from the simulator, not from a camera. Writes `<scene>/nav2_eval/carry.json`.
 
+## `cart_eval`
+
+An AGV (`agentic-sim-world-gen add-robot --model iw_hub`) drives under a cart, lifts it, carries it to another place and puts it down, again and
+again. It reports how often that worked, how far the cart stood from its place and in which stage a run failed:
+
+```bash
+ros2 run agentic_sim_world_gen_ros cart_eval <scene> --isaac-python <venv>/bin/python --from 14,2.9,0 --to 12,8.8,180 --runs 10
+```
+
+A place is where the robot stands with the cart on it: a name of `nav/places.json` or `x,y,yaw_deg`, with about 3 m free behind it
+(checked on the map before anything starts). Nav2 drives to 2 m behind the place, with the outline of the cart on both costmaps
+while it carries; the last metres are a straight line that `cart_eval` steers itself. The stages are `drive there`, `pick up`,
+`drive on` and `put down`. The cart is put into the simulation by the tool, a little off each time (`--spread`, `--turn`,
+`--seed`), and weighs `--kg`. It counts as carried when it stands within 10 cm and 5 degrees of its place. Where the cart is, and
+the robot on the straight lines, comes from the simulator, not from a sensor. Writes `<scene>/nav2_eval/cart.json`.
+
 ## `nav2_people_eval`
 
 Runs `nav2_eval` on one scene with different numbers of people walking about and prints one table:
