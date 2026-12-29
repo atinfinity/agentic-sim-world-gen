@@ -156,12 +156,12 @@ class ArmClient:
         a = self._call(self._plan, r).motion_plan_response
         return _path(a.trajectory) if a.error_code.val == a.error_code.SUCCESS else None
 
-    def straight(self, start: list[float], target: np.ndarray) -> Path | None:
-        """A path on which the hand moves straight to the pose, None if the arm cannot go all the way."""
+    def straight(self, start: list[float], *targets: np.ndarray) -> Path | None:
+        """A path on which the hand moves straight to the pose, or from one to the next. None if the arm cannot go all the way."""
         from moveit_msgs.srv import GetCartesianPath
 
         r = GetCartesianPath.Request(group_name=GROUP, link_name=TIP, max_step=0.01, avoid_collisions=True, start_state=_state(start),
-                                     waypoints=[_pose(target @ np.linalg.inv(TCP))], revolute_jump_threshold=0.5,
+                                     waypoints=[_pose(t @ np.linalg.inv(TCP)) for t in targets], revolute_jump_threshold=0.5,
                                      max_velocity_scaling_factor=self.speed / 2, max_acceleration_scaling_factor=self.speed / 2)
         r.header.frame_id = ROOT
         a = self._call(self._line, r)

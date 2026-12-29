@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -237,20 +238,53 @@ def place_world_joints(stage, path: str, ref_path: str, joints: list[dict[str, A
     return len(opened)
 
 
-def open_drive_paths(stage) -> list[dict[str, Any]]:
-    """Every joint whose drive pulls it away from where the file shows it: a stiffness and a target that is not 0. ArtVIP's
-    doors and drawers have the open end as the target, so all of them open on Play. `drive` = linear / angular; `target` = 0,
-    or the nearest limit when 0 is outside them."""
-    from pxr import UsdPhysics
+SLIDES = 0.05  # [m] a part that slides less is a button or a latch, not a drawer
+TURNS = 30.0  # [deg] the same for one that turns
+HINGE = 0.1  # [N m s/deg] the most damping of a door. ArtVIP has 10, which holds back a door that turns at 9 deg/s with 90 N m
+
+
+def opens(joint, up: str = "Z", metres: float = 1.0) -> tuple[str, Any, float, bool] | None:
+    """How a drawer or a door moves on its joint: "slide" or "turn", the axis (a unit vector in the space of the stage),
+    how far (m or deg along it; negative = against it) from where the file shows it, and whether it stays there by itself: gravity does
+    not move it. None: another joint, without limits, or a button."""
+    from pxr import Gf, UsdGeom, UsdPhysics
+
+    kind = {"PhysicsPrismaticJoint": "slide", "PhysicsRevoluteJoint": "turn"}.get(str(joint.GetTypeName()))
+    lo, hi = ((joint.GetAttribute(f"physics:{n}Limit").Get() for n in ("lower", "upper")) if kind else (None, None))
+    if lo is None or hi is None or not (math.isfinite(lo) and math.isfinite(hi) and lo < hi):
+        return None
+    j = UsdPhysics.Joint(joint)
+    axis = Gf.Vec3d(*(float(joint.GetAttribute("physics:axis").Get() == n) for n in "XYZ"))
+    axis = Gf.Rotation(Gf.Quatd(j.GetLocalRot0Attr().Get())).TransformDir(axis)
+    if targets := j.GetBody0Rel().GetTargets():
+        axis = UsdGeom.XformCache().GetLocalToWorldTransform(joint.GetStage().GetPrimAtPath(targets[0])).TransformDir(axis)
+    size = axis.Normalize()
+    far = max(lo, hi, key=abs) * (size * metres if kind == "slide" else 1.0)
+    if abs(far) < (SLIDES if kind == "slide" else TURNS):
+        return None
+    along = abs(axis[{"X": 0, "Y": 1, "Z": 2}[up]])
+    return kind, axis, far, along < 0.05 if kind == "slide" else along > 0.999
+
+
+def drive_paths(stage) -> list[dict[str, Any]]:
+    """Every joint whose drive is a spring (it has a stiffness) that compose changes. One that pulls the part away from where the file
+    shows it, as its target is not 0: ArtVIP's doors and drawers have the open end as the target, so all of them open on Play.
+    And one of a drawer or an upright door, which would close again as soon as a robot lets go: `loose`. `drive` = linear /
+    angular; `target` = 0, or the nearest limit when 0 is outside them."""
+    from pxr import UsdGeom, UsdPhysics
 
     kinds = {"PhysicsPrismaticJoint": "linear", "PhysicsRevoluteJoint": "angular"}
+    up, metres = str(UsdGeom.GetStageUpAxis(stage)), UsdGeom.GetStageMetersPerUnit(stage)
+
+    def loose(p) -> bool:
+        return bool((how := opens(p, up, metres)) and how[3])
 
     def drive(p) -> str | None:
         kind = kinds.get(p.GetTypeName())
         if not kind or not p.HasAPI(UsdPhysics.DriveAPI, kind):
             return None
         d = UsdPhysics.DriveAPI(p, kind)
-        return kind if d.GetStiffnessAttr().Get() and d.GetTargetPositionAttr().Get() else None
+        return kind if d.GetStiffnessAttr().Get() and (d.GetTargetPositionAttr().Get() or loose(p)) else None
 
     root = stage.GetDefaultPrim() or next(iter(stage.GetPseudoRoot().GetChildren()), None)
     out = []
@@ -260,18 +294,21 @@ def open_drive_paths(stage) -> list[dict[str, Any]]:
         target = 0.0
         if lo is not None and hi is not None and lo <= hi:
             target = min(max(0.0, lo), hi)
-        out.append({**j, "drive": drive(p), "target": target})
+        out.append({**j, "drive": drive(p), "target": target, "loose": loose(p)})
+        if out[-1]["loose"] and out[-1]["drive"] == "angular":
+            out[-1]["damping"] = min(UsdPhysics.DriveAPI(p, "angular").GetDampingAttr().Get() or 0.0, HINGE)
     return out
 
 
-def scan_open_drives(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
-    """Joints of the asset at `uri` that open by themselves (open_drive_paths), cached by uri."""
-    return _scan_cached("open_drives", open_drive_paths, uri, cache_dir)
+def scan_drives(uri: str, cache_dir: str | Path) -> list[dict[str, Any]]:
+    """Joints of the asset at `uri` that open or close by themselves (drive_paths), cached by uri."""
+    return _scan_cached("drives", drive_paths, uri, cache_dir)
 
 
 def shut_drives(stage, ref_path: str, joints: list[dict[str, Any]]) -> int:
-    """The drive of each joint under ref_path holds it where the file shows it (or at `target`). Its stiffness stays, so a push still opens a
-    door, and a new target opens it for good. Returns how many instances were opened."""
+    """The drive of each joint under ref_path holds it where the file shows it (or at `target`). A `loose` one loses its
+    stiffness, and a door most of its damping (HINGE): the part starts shut and stays where it is left. The others keep theirs: a lid would fall, a button
+    has to come back. Returns how many instances were opened."""
     from pxr import Sdf
 
     layer = stage.GetEditTarget().GetLayer()
@@ -280,9 +317,11 @@ def shut_drives(stage, ref_path: str, joints: list[dict[str, Any]]) -> int:
         Sdf.CreatePrimInLayer(layer, f"{ref_path}/{i}").instanceable = False
     for j in joints:
         spec = Sdf.CreatePrimInLayer(layer, f"{ref_path}/{j['path']}")
-        name = f"drive:{j['drive']}:physics:targetPosition"
-        attr = spec.attributes.get(name) or Sdf.AttributeSpec(spec, name, Sdf.ValueTypeNames.Float)
-        attr.default = float(j["target"])
+        loose = {"stiffness": 0.0, **({"damping": j["damping"]} if "damping" in j else {})} if j["loose"] else {}
+        for what, value in {"targetPosition": j["target"], **loose}.items():
+            name = f"drive:{j['drive']}:physics:{what}"
+            attr = spec.attributes.get(name) or Sdf.AttributeSpec(spec, name, Sdf.ValueTypeNames.Float)
+            attr.default = float(value)
     return len(opened)
 
 

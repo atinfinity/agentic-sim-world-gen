@@ -21,7 +21,7 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
                  skip: Sequence[str] = (), max_triangles: int = FACE_LIMIT) -> dict[str, Any]:
     """Write <scene>/moveit/<name>.scene: the visible geometry of scene.usda, one collision object per scene object,
     wall, floor and so on. at: x, y, z [m] and yaw [deg] of the arm's base in the scene; the file is then in the
-    frame of the base and has only what is `within` meters of it. skip: ids to leave out, of an object, of one unit of a row (racks_r0c0) or of the row."""
+    frame of the base and has only what is `within` meters of it. The .json beside it says which drawers and doors open, and how. skip: ids to leave out, of an object, of one unit of a row (racks_r0c0) or of the row."""
     try:
         from pxr import Tf
     except ImportError:
@@ -30,6 +30,7 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
     from agentic_sim_world_gen import moveit_scene as m
     from agentic_sim_world_gen.preview.page import scene_hash
     from agentic_sim_world_gen.ros2_pkg import normalize_name
+    from agentic_sim_world_gen.usd import moving_parts
 
     if at is not None and (len(at) != 4 or not all(map(math.isfinite, at))):
         return {"ok": False, "error": "at must be four numbers: x y z [m] and yaw [deg]"}
@@ -54,7 +55,9 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
             except (FileNotFoundError, ValueError) as e:
                 return {"ok": False, "error": str(e)}
             made_from = scene_hash(d)
-            geo = map3d.read(_open(usd), closed_doors=True)
+            stage = _open(usd)
+            geo = map3d.read(stage, closed_doors=True)
+            joints = moving_parts.read(stage)
     except (Tf.ErrorException, ValueError) as e:
         return {"ok": False, "error": f"cannot read {usd}: {e}; run compose_scene again"}
     ids = {m.name_of(p.path) for p in geo.parts}
@@ -87,18 +90,20 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
     if big := [o.id for o in objs if len(o.triangles) > max_triangles]:
         warnings.append(f"still more than {max_triangles} triangles, made as coarse as allowed: {', '.join(big[:5])}"
                         + (f" and {len(big) - 5} more" if len(big) > 5 else ""))
+    moving = m.moving(joints, objs, base)
     name = normalize_name(d.resolve().name)
     dest = d / MOVEIT_DIR / f"{name}.scene"
     try:
         dest.parent.mkdir(exist_ok=True)
         atomic.write(dest, m.text(name, objs))
-        # for a reader that has to know whether the file still fits the scene (carry_eval)
+        # for a reader that has to know whether the file still fits the scene (carry_eval), and what of it opens (open_eval)
         atomic.write(dest.with_suffix(".json"), json.dumps({"frame": "base" if base else "map", "at": list(at) if at else None,
-                                                            "made_from": made_from}))
+                                                            "made_from": made_from, "moving": moving}))
     except OSError as e:
         return {"ok": False, "error": f"cannot write {dest}: {e}"}
     rows = [{"id": o.id, "triangles": len(o.triangles),
              **({"triangles_before": o.before, "moved_up_to": round(o.cell * math.sqrt(3), 4)} if o.cell else {})} for o in objs]
     return {"ok": True, "summary": f"{len(objs)} collision object(s), {sum(len(o.triangles) for o in objs)} triangles -> {dest}",
             "files": {"scene": str(dest)}, "frame": "base" if base else "map", "objects": rows,
+            **({"moving": [{k: v for k, v in p.items() if k != "triangles"} for p in moving]} if moving else {}),
             **({"warnings": warnings} if warnings else {})}

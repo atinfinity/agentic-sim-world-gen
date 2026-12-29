@@ -125,6 +125,24 @@ Nav2 drives the base, MoveIt 2 plans the arm around the furniture, and the plans
 `--turn`, `--seed`). It counts as carried when it stands within 5 cm of its place on the second piece, tilted by no more than 10 degrees. Where the box and the robot
 are comes from the simulator, not from a camera. Writes `<scene>/nav2_eval/carry.json`.
 
+## `open_eval`
+
+A robot with an arm (`agentic-sim-world-gen add-robot --model ridgeback_franka`) drives to a piece of furniture and opens a drawer or a door of
+it, again and again. It reports how often that worked, how far the part opened and in which stage a run failed:
+
+```bash
+agentic-sim-world-gen moveit-scene <scene>
+ros2 run agentic_sim_world_gen_ros open_eval <scene> --isaac-python <venv>/bin/python --object chest --runs 10
+```
+
+It needs MoveIt 2 as `carry_eval` does, and furniture whose parts move, e.g. from ArtVIP. `--part` names one drawer or door
+(the names are under `moving` in `<scene>/moveit/*.json`; default: a drawer the arm can open), `--by` how far to open it (0.25 m, 60
+degrees). The stages are `drive`, `take`, `pull` and `let go`. A part counts as opened when it stands at least 80% of the way open
+after the arm has gone back. Each run starts with the part shut, and the base stops a little off its place (`--spread`, `--turn`,
+`--seed`). Where the handle, the part and the robot are comes from the scene and the simulator, not from a camera. The physics runs
+on the CPU (`cpu:=true`): on the GPU of Isaac Sim 6.1 the same door opened in 1 of 8 runs, on the CPU in 8 of 8. Writes
+`<scene>/nav2_eval/open.json`.
+
 ## `cart_eval`
 
 An AGV (`agentic-sim-world-gen add-robot --model iw_hub`) drives under a cart, lifts it, carries it to another place and puts it down, again and

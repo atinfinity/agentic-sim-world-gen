@@ -262,7 +262,8 @@ class Nav2Client:
         return ev.wait(timeout_s)
 
     def plan(self, goal: dict[str, float]) -> dict[str, Any]:
-        """ComputePathToPose from the current pose (use_start=false). Returns {ok, length_m, error_code, error_msg}."""
+        """ComputePathToPose from the current pose (use_start=false). Returns {ok, length_m, error_code, error_msg} and,
+        when ok, end: (x, y) of the last point. The planner may stop short of a goal that is not free (its tolerance)."""
         from nav2_msgs.action import ComputePathToPose
 
         if not self._plan_client.wait_for_server(timeout_sec=self._server_timeout_s):
@@ -286,7 +287,7 @@ class Nav2Client:
         if code != 0 or len(pts) < 2:
             return {"ok": False, "length_m": None, "error_code": code, "error_msg": msg}
         length = sum(math.dist(a, b) for a, b in itertools.pairwise(pts))
-        return {"ok": True, "length_m": length, "error_code": 0, "error_msg": msg}
+        return {"ok": True, "length_m": length, "error_code": 0, "error_msg": msg, "end": pts[-1]}
 
     def go(
         self,

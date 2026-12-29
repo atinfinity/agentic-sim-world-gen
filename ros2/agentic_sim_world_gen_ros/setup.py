@@ -30,6 +30,7 @@ setup(
             "nav2_language_eval = agentic_sim_world_gen_ros.language_eval:main",
             "carry_eval = agentic_sim_world_gen_ros.carry_eval:main",
             "cart_eval = agentic_sim_world_gen_ros.cart_eval:main",
+            "open_eval = agentic_sim_world_gen_ros.open_eval:main",
             "sim_interfaces_check = agentic_sim_world_gen_ros.sim_interfaces_check:main",
             "bag_world = agentic_sim_world_gen_ros.bag_world:main",
             "nav2_fail_search = agentic_sim_world_gen_ros.fail_search:main",

@@ -548,13 +548,13 @@ def _place_world_joints(stage: Usd.Stage, path: str, a, uri: str) -> None:
 
 
 def _shut_drives(stage: Usd.Stage, path: str, a, uri: str) -> None:
-    """ArtVIP's doors and drawers stay shut on Play: their drives have the open end as the target. Other sources
-    keep their targets, which may be meant."""
+    """ArtVIP's doors and drawers stay shut on Play: their drives have the open end as the target. And they stay
+    where a robot leaves them. Other sources keep their drives, which may be meant."""
     from agentic_sim_world_gen.usd import reset_parts
 
     if a.source != "artvip" or not reset_parts.wanted(a, uri):
         return
-    joints = reset_parts.scan_open_drives(_scanned(stage, uri), reset_parts.cache_dir())
+    joints = reset_parts.scan_drives(_scanned(stage, uri), reset_parts.cache_dir())
     if joints:
         reset_parts.shut_drives(stage, f"{path}/{ASSET_CHILD}", joints)
         stage.GetPrimAtPath(path).SetCustomDataByKey("agentic_sim_world_gen:shut_drives", len(joints))

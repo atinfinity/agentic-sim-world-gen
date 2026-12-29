@@ -34,6 +34,7 @@ class Obj(NamedTuple):
     triangles: list[Tri]
     before: int  # triangles in the asset
     cell: float  # [m] 0 if the mesh is as it was
+    spans: tuple[tuple[str, int, int], ...] = ()  # the path of each part, and which triangles are its: from, to
 
 
 def name_of(path: str) -> str:
@@ -178,11 +179,35 @@ def objects(parts: list[Part], at: tuple[float, float, float, float] | None = No
             best = [coarse(p, r, cell) for p, r in mine]
         points: list[Vec] = []
         triangles: list[Tri] = []
-        for (pts, tris), (_, rows) in zip(best, mine, strict=True):
+        spans = []
+        for (pts, tris), (part, rows) in zip(best, mine, strict=True):
+            spans.append((part.path, len(triangles), len(triangles) + len(tris)))
             k = len(points)
             points += moved(pts, rows)
             triangles += [(k + a, k + b, k + c) for a, b, c in tris]
-        out.append(Obj(name, points, triangles, sum(len(f) - 2 for p, _ in mine for f in p.faces), cell))
+        out.append(Obj(name, points, triangles, sum(len(f) - 2 for p, _ in mine for f in p.faces), cell, tuple(spans)))
+    return out
+
+
+def moving(joints: list[dict[str, Any]], objs: list[Obj], at: tuple[float, float, float, float] | None = None) -> list[dict[str, Any]]:
+    """The drawers and doors (usd.moving_parts.read) of these objects, in their frame: which triangles of the object move, and
+    how. Without the ones that have no triangle here."""
+    out = []
+    for j in joints:
+        axis, _, _, point = based((j["axis"], (0, 0, 0), (0, 0, 0), j["at"]), at)
+        for o in objs:
+            runs: list[list[int]] = []
+            for path, a, b in o.spans:
+                if a == b or not any(f"{path}/".startswith(f"{body}/") for body in j["bodies"]):
+                    continue
+                if runs and runs[-1][1] == a:
+                    runs[-1][1] = b
+                else:
+                    runs.append([a, b])
+            if runs:
+                out.append({"object": o.id, "path": j["path"], "name": j["path"].rpartition("/")[2], "kind": j["kind"],
+                            "axis": [round(v, 6) + 0.0 for v in axis], "at": [round(v, 5) + 0.0 for v in point],
+                            "opens": round(j["opens"], 4), "triangles": runs})
     return out
 
 

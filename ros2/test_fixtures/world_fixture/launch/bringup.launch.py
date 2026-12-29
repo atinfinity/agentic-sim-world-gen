@@ -81,6 +81,8 @@ def _sim(context):
         cmd += [s for o, v in worse for s in (o, v)] + ["--sensor-seed", LaunchConfiguration("sensor_seed").perform(context)]
     if _on(context, "simulation_interfaces"):
         cmd += ["--simulation-interfaces"]
+    if _on(context, "cpu"):
+        cmd += ["--cpu"]
     isaac = ExecuteProcess(cmd=cmd, env=env, output="screen", name="isaac_sim")
     # Isaac ended (seconds:= ran out, or it failed): end the launch too, Nav2 and rviz2 have nothing to drive
     return [isaac, RegisterEventHandler(OnProcessExit(target_action=isaac,
@@ -210,6 +212,8 @@ def generate_launch_description():
         DeclareLaunchArgument("simulation_interfaces", default_value="false",
                               description="the standard simulation_interfaces services: load a world, add an object, reset, ... "
                                           "(ros_run.py --simulation-interfaces)"),
+        DeclareLaunchArgument("cpu", default_value="false",
+                              description="PhysX on the CPU: a robot that pulls at furniture needs it (ros_run.py --cpu)"),
         OpaqueFunction(function=_sim),
         OpaqueFunction(function=_localization),
         Node(package="rviz2", executable="rviz2", name="rviz2", arguments=["-d", str(SHARE / "rviz" / "world.rviz")],

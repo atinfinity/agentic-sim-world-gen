@@ -167,10 +167,10 @@ class Robot(SimBody):
         raise StageError(f"the arm stopped {np.abs(np.array(self.arm()) - joints[-1]).max():.2f} rad from where it was sent")
 
     def fingers(self, position: float) -> float:
-        """Move them; where they are after that."""
+        """Move them; how far they are apart after that [m]."""
         self._send(["panda_finger_joint1", "panda_finger_joint2"], [position] * 2)
         self.wait(1.0)
-        return min(self._joints["panda_finger_joint1"], self._joints["panda_finger_joint2"])
+        return self._joints["panda_finger_joint1"] + self._joints["panda_finger_joint2"]
 
     def creep(self, x: float, y: float, yaw: float) -> None:
         """The base straight to a pose nearby, sideways too, slowly. Nav2 stops some 0.2 m away from its goal."""
@@ -304,22 +304,24 @@ class Task:
 
     def drive(self, spot: Spot) -> None:
         """In front of the spot."""
-        x, y = spot.x - STAND * math.cos(spot.yaw), spot.y - STAND * math.sin(spot.yaw)
-        r = self.nav.go({"x": x, "y": y, "yaw_deg": math.degrees(spot.yaw)}, DRIVE_S)
+        self.stand(spot.x - STAND * math.cos(spot.yaw), spot.y - STAND * math.sin(spot.yaw), spot.yaw)
+
+    def stand(self, x: float, y: float, yaw: float) -> None:
+        r = self.nav.go({"x": x, "y": y, "yaw_deg": math.degrees(yaw)}, DRIVE_S)
         if r["status"] != "succeeded":
             raise StageError(f"Nav2: {r['status']} {r['error_msg']}".strip())
         _wait_still(self.nav, self._clock, self._sleep)
-        self.robot.creep(x, y, spot.yaw)
+        self.robot.creep(x, y, yaw)
 
     def carry(self) -> None:
         self.drive(self.spots["to"])
         self.held()  # lost on the way: not a failure of `put`
 
-    def _planned(self, what: str, steps: Callable[[bool], list[Any] | None], flips: tuple[bool, ...] = (False, True)) -> list[Any]:
+    def _planned(self, what: str, steps: Callable[[bool], list[Any] | None], flips: tuple[bool, ...] = (False, True), thing: str = "the box") -> list[Any]:
         for k in range(TRIES):
             if (p := steps(flips[k % len(flips)])) is not None:
                 return p
-        raise StageError(f"no plan to {what} the box in {TRIES} tries")
+        raise StageError(f"no plan to {what} {thing} in {TRIES} tries")
 
     def take(self) -> np.ndarray:
         """The box from where it is. Returns it as the hand has it. All is planned before the arm moves."""
@@ -428,10 +430,8 @@ def _nearest_quarter(yaw: float, to: float) -> float:
     return to + math.remainder(yaw - to, math.pi / 2)
 
 
-def furniture(scene: str, start: str, goal: str, spread: float = 0.0) -> tuple[dict[str, Mesh], dict[str, Spot]]:
-    """The planning scene of `agentic-sim-world-gen moveit-scene`, and where the box starts and ends. EvalError says what is missing."""
-    ni = outputs.nav_inputs(scene)
-    d = Path(ni["scene"])
+def planning_scene(d: Path) -> tuple[Path, dict[str, Any]]:
+    """The file of `agentic-sim-world-gen moveit-scene` that fits the scene in d, and what its .json says. EvalError if there is none."""
     files = sorted((d / "moveit").glob("*.scene"))
     if not files:
         raise EvalError(f"no planning scene in {d / 'moveit'}: run agentic-sim-world-gen moveit-scene {d}")
@@ -446,9 +446,14 @@ def furniture(scene: str, start: str, goal: str, spread: float = 0.0) -> tuple[d
         elif made.get("made_from", now) != now:
             wrong = f"{file} is from an earlier version of the scene: run agentic-sim-world-gen moveit-scene {d}"
         else:
-            break
-    else:
-        raise EvalError(wrong)
+            return file, made
+    raise EvalError(wrong)
+
+
+def furniture(scene: str, start: str, goal: str, spread: float = 0.0) -> tuple[dict[str, Mesh], dict[str, Spot]]:
+    """The planning scene of `agentic-sim-world-gen moveit-scene`, and where the box starts and ends. EvalError says what is missing."""
+    ni = outputs.nav_inputs(scene)
+    file = planning_scene(Path(ni["scene"]))[0]
     # one of a row is racks/racks_r0c0 here and racks.r0c0 in the places
     meshes = {re.sub(r"^(.+)/\1_(r\d+c\d+)$", r"\1.\2", k): m for k, m in arm_scene.read(file).items()}
     docks = {p["id"].removeprefix("dock:"): p for p in ni["places"] if p["id"].startswith("dock:")}

@@ -22,6 +22,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `glass_seen_deg` | `0` | with `optics:=true`, rays within this angle [deg] of the normal still see the glass |
 | `door_range` | `3` | automatic doors open for a robot within this distance [m]; 0 leaves it to the door's sensor ([automatic doors](use-ros2-facility.md#automatic-doors)) |
 | `simulation_interfaces` | `false` | `true`: offer the standard `simulation_interfaces` services. Only with `sim:=true` (see [Control it with the standard simulation_interfaces](use-ros2-tools.md#control-it-with-the-standard-simulation_interfaces)) |
+| `cpu` | `false` | `true`: the physics runs on the CPU instead of the GPU. For a robot that pulls on doors and the like (see [Open a drawer or a door](use-ros2-experiments.md#open-a-drawer-or-a-door)). Things that deform, such as cloth, need the GPU |
 | `people` | `0` | people walking about in the scene. Its spec needs `actors: true` (see [Nav2 among walking people](use-ros2-experiments.md#nav2-among-walking-people)) |
 | `people_seed` | `0` | where the people start and go |
 | `scan_drop` | `0` | share of the `/scan` rays that are lost, 0 to less than 1 (see [Nav2 with worse sensors](use-ros2-experiments.md#nav2-with-worse-sensors)) |

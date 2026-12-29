@@ -22,6 +22,7 @@ ros2 launch <name> bringup.launch.py isaac_python:=<isaac venv>/bin/python rviz:
 | `glass_seen_deg` | `0` | `optics:=true`のとき、法線からこの角度 [°] 以内で当たる光線にはガラスが見える |
 | `door_range` | `3` | 自動ドアが、この距離 [m] 以内のロボットに反応して開く。0 ならドアのセンサーだけ([自動ドア](use-ros2-facility.md#自動ドア)) |
 | `simulation_interfaces` | `false` | `true`で、標準の`simulation_interfaces`のサービスを出す。`sim:=true`のときだけ効く([標準の simulation_interfaces で操作する](use-ros2-tools.md#標準の-simulation_interfaces-で操作する)) |
+| `cpu` | `false` | `true`で、物理を GPU でなく CPU で計算する。ロボットが扉などを引くときに使う([引き出しや扉を開ける](use-ros2-experiments.md#引き出しや扉を開ける))。布など変形する物は GPU が要る |
 | `people` | `0` | シーンの中を歩き回る人の数。spec に`actors: true`が要る([人が歩く中で Nav2 を評価する](use-ros2-experiments.md#人が歩く中で-nav2-を評価する)) |
 | `people_seed` | `0` | 人の出発点と行き先を決める番号 |
 | `scan_drop` | `0` | `/scan`の光線のうち失わせる割合(0 以上 1 未満。[センサーを悪くしながら Nav2 を評価する](use-ros2-experiments.md#センサーを悪くしながら-nav2-を評価する)) |

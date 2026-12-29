@@ -378,6 +378,65 @@ sim time):
 
 Other pairs of furniture were not tried.
 
+## Open a drawer or a door
+
+A [robot with an arm](use-ros2-robot.md#a-robot-with-an-arm) drives to a piece of furniture, takes a handle and opens a drawer or a
+door. `open_eval` does this again and again and prints how often it worked, how far the part opened and in which stage it failed.
+
+![The arm pulls out a drawer of a chest and opens the door of a wardrobe](../images/ros2_open.gif)
+
+The video runs at 2x speed: the drawer above, the door below.
+
+1. Put furniture whose parts move into the scene: one with a number of `moving_parts` in the search results, such as the shelves and
+   chests of ArtVIP (`AGENTIC_SIM_WORLD_GEN_SOURCES=+artvip`).
+2. Install MoveIt 2 (step 1 of [Carry an object to another piece of furniture](#carry-an-object-to-another-piece-of-furniture)).
+   `set_collider` is not needed.
+3. Run `compose`, `nav-map --radius 0.4`, `add-robot --model ridgeback_franka`, `ros2-pkg`, `moveit-scene` and colcon build.
+4. Run it in a terminal that has sourced the built package. Without `--part` it takes a drawer that the arm can reach, or else a door.
+
+    ```bash
+    ros2 run agentic_sim_world_gen_ros open_eval <scene> --isaac-python <venv>/bin/python --object chest --runs 10
+    ros2 run agentic_sim_world_gen_ros open_eval <scene> --isaac-python <venv>/bin/python --object wardrobe --part E_door02_13 --runs 10
+    ```
+
+A run has four stages:
+
+| Stage | What happens |
+|---|---|
+| `drive` | drives to the furniture |
+| `take` | takes the handle |
+| `pull` | pulls a drawer straight out, a door around its hinge |
+| `let go` | lets go and pulls the arm back |
+
+- The names of the parts are under `moving` in `moveit/<scene name>.json`. With a wrong name the command lists them and ends.
+- `--by` is how far to open it (default: 0.25 m for a drawer, 60° for a door, or as far as the part goes). Its unit depends on the
+  part, so give it together with `--part`: at least 0.05 m for a drawer, 10° for a door. A run counts as opened when the part stands
+  at least 80% of that open after the arm has gone back.
+- The handle is found from the shape: something that sticks out in front and fits between the fingers (8 cm). If there is none, the
+  command says so before anything drives.
+- Each run starts with the part shut and the robot at its start. The place where the base stops is moved by up to `--spread` (default
+  0.03 m) and turned by up to `--turn` (default 3°). The same `--seed` gives the same places.
+- The result is `<scene>/nav2_eval/open.json`, the log of MoveIt `nav2_eval/move_group.log`.
+
+**Where the handle, the part and the robot are comes from the scene and the simulator.** No camera looks for the handle. The door
+weighs what the data of the furniture says, and its hinge resists with 0.1 N·m·s/deg (the arm can hardly move it with the 10 of the
+original data), so this does not predict the success rate of a real robot. Doors with level hinges, such as an oven's, cannot be opened.
+
+**The physics runs on the CPU** (`open_eval` launches with `cpu:=true`). In 8 runs each of opening the same door by 60°, 1 worked on
+the GPU and 8 on the CPU (Isaac Sim 6.1.0, RTX 2080 Ti). On the GPU three things happened: a door that had been shut went back to where
+it was open before, the handle slipped out of the fingers, and the physics stopped with `PhysX Internal CUDA error`. The cause is not
+known.
+
+Results with a chest and a wardrobe of ArtVIP in a room of 4.6 x 4.0 m (Isaac Sim 6.1.0, `--runs 10`, sim time):
+
+| Part | Goal | Opened | How far | Time per run |
+|---|---|---|---|---|
+| Drawer of the chest | 0.25 m | 10/10 | 0.248 to 0.254 m | 30 to 47 s |
+| Door of the wardrobe | 60° | 9/10 | 58.9 to 61.0° (the 9 that worked) | 42 to 53 s |
+
+In the run that failed, the arm opened the door to 60.2°, but it fell back to 29.7° while the hand let go and the arm went back. What
+pushed it was not looked into. Other furniture was not tried.
+
 ## An AGV carries a cart
 
 An [AGV](use-ros2-robot.md#an-agv-that-lifts-carts) (`--model iw_hub`) drives under a cart, lifts it, carries it to another place
