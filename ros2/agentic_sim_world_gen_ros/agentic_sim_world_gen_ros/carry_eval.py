@@ -69,6 +69,7 @@ MOVEIT = ("moveit_msgs", "moveit_ros_move_group", "moveit_configs_utils", "movei
 MOVEIT_NEXT = "sudo apt install ros-$ROS_DISTRO-moveit ros-$ROS_DISTRO-moveit-resources-panda-moveit-config"
 TRIES = 12  # plans of a whole take or put before giving up: the way the elbow points is chosen at random
 FINGERS_OPEN = 0.04
+AHEAD_S = 0.1  # [s] a command of the arm is sent that much before its time: 6 physics steps; up to 3 pass without one
 
 STAYS_M = 0.03
 PLACED_M, PLACED_DEG = 0.05, 10.0
@@ -147,19 +148,23 @@ class Robot(SimBody):
     def arm(self) -> list[float]:
         return [self._joints[j] for j in JOINTS]
 
-    def _send(self, names: Any, positions: Any) -> None:
+    def _send(self, names: Any, positions: Any, due: float = 0.0) -> None:
+        """`due`: the sim time at which the joints are to be there; 0: at once."""
         from sensor_msgs.msg import JointState
 
-        self._command.publish(JointState(name=list(names), position=[float(p) for p in positions]))
+        m = JointState(name=list(names), position=[float(p) for p in positions])
+        m.header.stamp.sec, m.header.stamp.nanosec = int(due), int(due % 1 * 1e9)
+        self._command.publish(m)
 
     def play(self, path: list[tuple[float, list[float]]]) -> None:
-        """Move the arm along the path in sim time, and wait until it is there."""
+        """Move the arm along the path in sim time, and wait until it is there. Each command is for AHEAD_S later: the arm
+        then goes on evenly when some of them come late, and does not jerk at what the hand holds."""
         times, joints = np.array([t for t, _ in path]), np.array([q for _, q in path])
         t0 = self._nav.now()
         while (t := self._nav.now() - t0) < times[-1]:
-            self._send(JOINTS, [np.interp(t, times, joints[:, k]) for k in range(len(JOINTS))])
+            self._send(JOINTS, [np.interp(t + AHEAD_S, times, joints[:, k]) for k in range(len(JOINTS))], t0 + t + AHEAD_S)
             self.wait(0.01)
-        self._send(JOINTS, joints[-1])
+        self._send(JOINTS, joints[-1], t0 + times[-1] + AHEAD_S)
         for _ in range(20):
             self.wait(0.1)
             if np.abs(np.array(self.arm()) - joints[-1]).max() < 0.01:
@@ -181,16 +186,15 @@ class Robot(SimBody):
             while True:
                 px, py, deg = self._nav.true_pose()
                 a = math.radians(deg)
-                ex, ey, ea = x - px, y - py, math.remainder(yaw - a, 2 * math.pi)
-                if math.hypot(ex, ey) < CLOSE_M and abs(ea) < math.radians(CLOSE_DEG):
+                if (v := toward((px, py, a), (x, y, yaw))) is None:
                     break
                 if self._nav.now() - t0 > MOVE_S:
-                    raise StageError(f"the base stayed {math.hypot(ex, ey):.2f} m, {math.degrees(ea):.0f} deg away from its place")
-                k = min(1.0, 0.15 / max(math.hypot(ex, ey), 1e-9))
+                    raise StageError(f"the base stayed {math.hypot(x - px, y - py):.2f} m, "
+                                     f"{math.degrees(math.remainder(yaw - a, 2 * math.pi)):.0f} deg away from its place")
                 m = Twist()
-                m.linear.x = k * (math.cos(a) * ex + math.sin(a) * ey)
-                m.linear.y = k * (-math.sin(a) * ex + math.cos(a) * ey)
-                m.angular.z = max(-0.3, min(0.3, ea))
+                m.linear.x = math.cos(a) * v[0] + math.sin(a) * v[1]
+                m.linear.y = -math.sin(a) * v[0] + math.cos(a) * v[1]
+                m.angular.z = v[2]
                 self._cmd_vel.publish(m)
                 self.wait(0.05)
         finally:
@@ -203,6 +207,15 @@ class Robot(SimBody):
 
     def box(self) -> np.ndarray:
         return self.where()
+
+
+def toward(at: tuple[float, float, float], to: tuple[float, float, float]) -> tuple[float, float, float] | None:
+    """The speed on the map [m/s, rad/s] with which the base creeps from one x, y, yaw to another. None: it is there."""
+    ex, ey, ea = to[0] - at[0], to[1] - at[1], math.remainder(to[2] - at[2], 2 * math.pi)
+    if math.hypot(ex, ey) < CLOSE_M and abs(ea) < math.radians(CLOSE_DEG):
+        return None
+    k = min(1.0, 0.15 / max(math.hypot(ex, ey), 1e-9))
+    return k * ex, k * ey, max(-0.3, min(0.3, ea))
 
 
 @contextlib.contextmanager
@@ -281,12 +294,16 @@ class Task:
         self.nav, self.robot, self.arm, self.meshes, self.footprint, self.spots = nav, robot, arm, meshes, footprint, spots
         self._clock, self._sleep = clock, sleep
 
-    def scene(self, box: np.ndarray | None = None, held: np.ndarray | None = None) -> np.ndarray:
-        """Tell MoveIt what is around the arm now; from the map to the arm's base."""
-        base = self.robot.arm_base()
-        inv = np.linalg.inv(base)
+    def _mount(self) -> np.ndarray:
+        """The arm's base from that of the robot."""
         x, y, deg = self.nav.true_pose()
-        mount = np.linalg.inv(pose((x, y, 0.0), turned(math.radians(deg)))) @ base
+        return np.linalg.inv(pose((x, y, 0.0), turned(math.radians(deg)))) @ self.robot.arm_base()
+
+    def scene(self, box: np.ndarray | None = None, held: np.ndarray | None = None, base: np.ndarray | None = None) -> np.ndarray:
+        """Tell MoveIt what is around the arm; from the map to the arm's base. base: where that is, if not where it is now."""
+        mount = self._mount()
+        base = self.robot.arm_base() if base is None else base
+        inv = np.linalg.inv(base)
         boxes = {"robot_base": deck(self.footprint, mount)}
         if box is not None:
             boxes["box"] = (inv @ box, BOX)
@@ -302,9 +319,12 @@ class Task:
                 return
         raise StageError(f"no plan to the carrying pose in {TRIES} tries")
 
+    def before(self, spot: Spot) -> tuple[float, float, float]:
+        """Where the base is in front of the spot."""
+        return spot.x - STAND * math.cos(spot.yaw), spot.y - STAND * math.sin(spot.yaw), spot.yaw
+
     def drive(self, spot: Spot) -> None:
-        """In front of the spot."""
-        self.stand(spot.x - STAND * math.cos(spot.yaw), spot.y - STAND * math.sin(spot.yaw), spot.yaw)
+        self.stand(*self.before(spot))
 
     def stand(self, x: float, y: float, yaw: float) -> None:
         r = self.nav.go({"x": x, "y": y, "yaw_deg": math.degrees(yaw)}, DRIVE_S)
@@ -317,35 +337,37 @@ class Task:
         self.drive(self.spots["to"])
         self.held()  # lost on the way: not a failure of `put`
 
-    def _planned(self, what: str, steps: Callable[[bool], list[Any] | None], flips: tuple[bool, ...] = (False, True), thing: str = "the box") -> list[Any]:
-        for k in range(TRIES):
+    def _planned(self, what: str, steps: Callable[[bool], list[Any] | None], flips: tuple[bool, ...] = (False, True), thing: str = "the box",
+                 tries: int = TRIES) -> list[Any]:
+        for k in range(tries):
             if (p := steps(flips[k % len(flips)])) is not None:
                 return p
-        raise StageError(f"no plan to {what} {thing} in {TRIES} tries")
+        raise StageError(f"no plan to {what} {thing} in {tries} tries")
 
-    def take(self) -> np.ndarray:
-        """The box from where it is. Returns it as the hand has it. All is planned before the arm moves."""
-        box, spot = self.robot.box(), self.spots["from"]
+    def grasp(self, box: np.ndarray, flip: bool, start: list[float], base: np.ndarray | None = None) -> list[Any] | None:
+        """The paths of a whole take: before the box, at it, up, back out, home. base: of the arm, if not where it is now."""
+        spot = self.spots["from"]
         yaw = _nearest_quarter(math.atan2(box[1, 0], box[0, 0]), spot.yaw)
         f = np.array([math.cos(yaw), math.sin(yaw), 0.0])
         grip = box[:3, 3] + [0.0, 0.0, HOLD - BOX[2] / 2]
         up = np.array([0.0, 0.0, LIFT])
+        hand = arm_scene.level_hand(yaw, flip)
+        held = np.linalg.inv(pose(grip, hand)) @ box
+        inv = self.scene(box=box, base=base)
+        first = chain([lambda q: self.arm.to_pose(q, inv @ pose(grip - BEFORE * f, hand)),
+                       lambda q: self.arm.straight(q, inv @ pose(grip, hand))], start)
+        if first is None:
+            return None
+        self.scene(held=held, base=base)
+        then = chain([lambda q: self.arm.straight(q, inv @ pose(grip + up, hand)),
+                      lambda q: self.arm.straight(q, inv @ pose(grip + up - BACK * f, hand)),
+                      lambda q: self.arm.to_joints(q, list(CARRY))], first[-1][-1][1])
+        return then and [*first, *then]
 
-        def steps(flip: bool) -> list[Any] | None:
-            hand = arm_scene.level_hand(yaw, flip)
-            held = np.linalg.inv(pose(grip, hand)) @ box
-            inv = self.scene(box=box)
-            first = chain([lambda q: self.arm.to_pose(q, inv @ pose(grip - BEFORE * f, hand)),
-                           lambda q: self.arm.straight(q, inv @ pose(grip, hand))], self.robot.arm())
-            if first is None:
-                return None
-            self.scene(held=held)
-            then = chain([lambda q: self.arm.straight(q, inv @ pose(grip + up, hand)),
-                          lambda q: self.arm.straight(q, inv @ pose(grip + up - BACK * f, hand)),
-                          lambda q: self.arm.to_joints(q, list(CARRY))], first[-1][-1][1])
-            return then and [*first, *then]
-
-        paths = self._planned("take", steps)
+    def take(self) -> np.ndarray:
+        """The box from where it is. Returns it as the hand has it. All is planned before the arm moves."""
+        box = self.robot.box()
+        paths = self._planned("take", lambda flip: self.grasp(box, flip, self.robot.arm()))
         self.robot.fingers(FINGERS_OPEN)
         for p in paths[:2]:
             self.robot.play(p)
@@ -398,12 +420,16 @@ class Task:
         return {"off_m": round(float(np.linalg.norm(box[:3, 3] - standing(spot, spot.x, spot.y, 0.0)[:3, 3])), 4),
                 "tilt_deg": round(arm_scene.tilt_deg(box), 1)}
 
-    def run(self, box: np.ndarray) -> dict[str, Any]:
-        """One run with the box put to this pose first."""
+    def place(self, box: np.ndarray) -> None:
+        """The box to this pose. EvalError if it does not stay there."""
         self.robot.put_box(box)
         if np.linalg.norm(self.robot.box()[:3, 3] - box[:3, 3]) > STAYS_M:
             raise EvalError("the box does not stay where it is put: the furniture there has another shape for the physics than for the eye. "
                             "Assets without physics are solid boxes; run set_collider with mesh on them, then compose_scene")
+
+    def run(self, box: np.ndarray) -> dict[str, Any]:
+        """One run with the box put to this pose first."""
+        self.place(box)
         row: dict[str, Any] = {"box": [round(float(v), 3) for v in box[:3, 3]], "status": "failed", "stage": None, "error": "", "times": {}}
         t0 = self.nav.now()
         for stage, do in zip(STAGES, (lambda: self.drive(self.spots["from"]), self.take, self.carry, self.put)):
@@ -416,6 +442,10 @@ class Task:
             finally:
                 row["times"][stage] = round(self.nav.now() - t, 1)
         row["elapsed_s"] = round(self.nav.now() - t0, 1)
+        return self.judge(row)
+
+    def judge(self, row: dict[str, Any]) -> dict[str, Any]:
+        """The row of a run that has ended, with where the box is and whether that is where it should be."""
         row.update(self.result())
         if row["stage"] is None:
             if row["off_m"] <= PLACED_M and row["tilt_deg"] <= PLACED_DEG:
@@ -450,27 +480,40 @@ def planning_scene(d: Path) -> tuple[Path, dict[str, Any]]:
     raise EvalError(wrong)
 
 
+def write_box(d: Path) -> None:
+    """The file of the box, into the scene's assets/."""
+    usd = d / BOX_FILE
+    usd.parent.mkdir(exist_ok=True)
+    usd.write_text(BOX_USDA.format(kg=BOX_KG, mu=BOX_FRICTION, x=BOX[0], y=BOX[1], z=BOX[2]), encoding="utf-8")
+
+
+def surface(name: str, key: str, side: float, places: list[dict[str, Any]], meshes: dict[str, Mesh]) -> Spot:
+    """The place for the box on `name`, seen from its dock place. EvalError says what is missing."""
+    docks = {p["id"].removeprefix("dock:"): p for p in places if p["id"].startswith("dock:")}
+    if name not in docks or name not in meshes:
+        both = ", ".join(sorted(docks.keys() & meshes.keys())) or "none"
+        raise EvalError(f"no {name!r} with a dock place and a shape; there are: {both}")
+    p = docks[name]
+    s = arm_scene.spot(meshes[name], p["x"], p["y"], math.radians(p["yaw_deg"]), ROOM, INSET[key], side,
+                       [m for k, m in meshes.items() if k != name])
+    if s is None:
+        raise EvalError(f"no surface on {name} that the arm can use from dock:{name}: "
+                        f"{arm_scene.LEVEL[0]} to {arm_scene.LEVEL[1]} m high with {ROOM} m free above, "
+                        f"{arm_scene.HAND + side:.2f} m to each side and nothing before it" + (" (a smaller --spread needs less)" if side else ""))
+    return s
+
+
+def named(meshes: dict[str, Mesh]) -> dict[str, Mesh]:
+    """One of a row is racks/racks_r0c0 in the planning scene and racks.r0c0 in the places."""
+    return {re.sub(r"^(.+)/\1_(r\d+c\d+)$", r"\1.\2", k): m for k, m in meshes.items()}
+
+
 def furniture(scene: str, start: str, goal: str, spread: float = 0.0) -> tuple[dict[str, Mesh], dict[str, Spot]]:
     """The planning scene of `agentic-sim-world-gen moveit-scene`, and where the box starts and ends. EvalError says what is missing."""
     ni = outputs.nav_inputs(scene)
     file = planning_scene(Path(ni["scene"]))[0]
-    # one of a row is racks/racks_r0c0 here and racks.r0c0 in the places
-    meshes = {re.sub(r"^(.+)/\1_(r\d+c\d+)$", r"\1.\2", k): m for k, m in arm_scene.read(file).items()}
-    docks = {p["id"].removeprefix("dock:"): p for p in ni["places"] if p["id"].startswith("dock:")}
-    spots = {}
-    for key, name, side in (("from", start, spread), ("to", goal, 0.0)):
-        if name not in docks or name not in meshes:
-            both = ", ".join(sorted(docks.keys() & meshes.keys())) or "none"
-            raise EvalError(f"no {name!r} with a dock place and a shape; there are: {both}")
-        p = docks[name]
-        s = arm_scene.spot(meshes[name], p["x"], p["y"], math.radians(p["yaw_deg"]), ROOM, INSET[key], side,
-                           [m for k, m in meshes.items() if k != name])
-        if s is None:
-            raise EvalError(f"no surface on {name} that the arm can use from dock:{name}: "
-                            f"{arm_scene.LEVEL[0]} to {arm_scene.LEVEL[1]} m high with {ROOM} m free above, "
-                            f"{arm_scene.HAND + side:.2f} m to each side and nothing before it" + (" (a smaller --spread needs less)" if side else ""))
-        spots[key] = s
-    return meshes, spots
+    meshes = named(arm_scene.read(file))
+    return meshes, {key: surface(name, key, side, ni["places"], meshes) for key, name, side in (("from", start, spread), ("to", goal, 0.0))}
 
 
 def starts(spot: Spot, runs: int, spread: float, turn: float, seed: int) -> list[np.ndarray]:
@@ -494,9 +537,7 @@ def evaluate(scene: str, isaac_python: str, start: str, goal: str, runs: int, sp
     check_moveit()
     meshes, spots = furniture(scene, start, goal, spread)
     bringup_eval.check_free()
-    usd = d / BOX_FILE
-    usd.parent.mkdir(exist_ok=True)
-    usd.write_text(BOX_USDA.format(kg=BOX_KG, mu=BOX_FRICTION, x=BOX[0], y=BOX[1], z=BOX[2]), encoding="utf-8")
+    write_box(d)
     path = d / EVAL_DIR / FILE
     out: dict[str, Any] = {"scene": str(d), "from": start, "to": goal, "spots": {k: s._asdict() for k, s in spots.items()}, "seed": seed, "runs": []}
     bringup_eval.write_json(path, out)

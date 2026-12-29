@@ -60,10 +60,10 @@ def heights(mesh: Mesh, at: np.ndarray) -> list[np.ndarray]:
     return out
 
 
-def surfaces(z: np.ndarray, room: float) -> list[float]:
-    """The heights of LEVEL in a column with `room` free above them."""
+def surfaces(z: np.ndarray, room: float, level: tuple[float, float] = LEVEL) -> list[float]:
+    """The heights of `level` in a column with `room` free above them."""
     top = np.append(z[1:], np.inf)
-    return [float(h) for h, t in zip(z, top) if t - h >= room and LEVEL[0] <= h <= LEVEL[1]]
+    return [float(h) for h, t in zip(z, top) if t - h >= room and level[0] <= h <= level[1]]
 
 
 def _blocked(across: Mesh, ahead: Mesh, level: float, room: float, reach: np.ndarray, off: float, wide: float, flat: bool) -> bool:
@@ -76,10 +76,11 @@ def _blocked(across: Mesh, ahead: Mesh, level: float, room: float, reach: np.nda
             or any(np.any((c > 0) & (c <= reach[-1])) for c in heights(ahead, forward)))
 
 
-def spot(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, spread: float = 0.0, others: Any = ()) -> Spot | None:
+def spot(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, spread: float = 0.0, others: Any = (),
+         level: tuple[float, float] = LEVEL) -> Spot | None:
     """A place on the furniture in front of a robot at x, y that looks at it: `inset` behind the front edge, with `room` above and
     HAND + spread free to each side, as near as possible to straight ahead. None if there is none. Neither the furniture itself
-    (a door, a divider) nor the `others` (what stands on it or before it) may be in the way of the hand."""
+    (a door, a divider) nor the `others` (what stands on it or before it) may be in the way of the hand. level: heights to look at."""
     wide = HAND + spread
     f, s = np.array([math.cos(yaw), math.sin(yaw)]), np.array([-math.sin(yaw), math.cos(yaw)])
     reach = np.arange(0.0, 2.0, STEP)
@@ -96,8 +97,8 @@ def spot(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, 
         side = [heights(mesh, np.array([x, y]) + np.outer(reach, f) + (off + k) * s) for k in (-wide, 0.0, wide)]
         found: list[tuple[float, dict[int, float]]] = []  # a height, and where it (within 1 cm) is free: distance -> height there
         for i in range(len(reach)):
-            for h in surfaces(side[1][i], room):
-                if all(any(abs(h - g) < 0.01 for g in surfaces(side[k][i], room)) for k in (0, 2)):
+            for h in surfaces(side[1][i], room, level):
+                if all(any(abs(h - g) < 0.01 for g in surfaces(side[k][i], room, level)) for k in (0, 2)):
                     near, at = min(found, key=lambda f: abs(f[0] - h), default=(math.inf, {}))
                     if abs(near - h) >= 0.01:
                         found.append((h, at := {}))
@@ -108,14 +109,14 @@ def spot(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, 
             need = range(edge, edge + math.ceil((inset + 0.06) / STEP) + 1)
             if not set(need) <= set(at):  # it does not go on behind the object
                 continue
-            level = max(at[i] for i in need)  # a rounded edge is lower
-            if not any(_blocked(a, b, level, room, reach[list(need)], off, wide, flat=k > 0)
+            top = max(at[i] for i in need)  # a rounded edge is lower
+            if not any(_blocked(a, b, top, room, reach[list(need)], off, wide, flat=k > 0)
                        for k, (a, b) in enumerate(zip(across, ahead))):
-                deep.append((abs(level - BEST), level, reach[edge]))
+                deep.append((abs(top - BEST), top, reach[edge]))
         if deep:
-            _, level, edge = min(deep)
+            _, top, edge = min(deep)
             p = np.array([x, y]) + (edge + inset) * f + off * s
-            return Spot(float(p[0]), float(p[1]), level, yaw)
+            return Spot(float(p[0]), float(p[1]), top, yaw)
     return None
 
 

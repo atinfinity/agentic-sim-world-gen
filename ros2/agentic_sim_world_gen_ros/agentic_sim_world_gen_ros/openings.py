@@ -40,6 +40,7 @@ class Part(NamedTuple):
     at: np.ndarray  # a point on the axis
     opens: float
     mesh: Mesh  # shut
+    carries: tuple[str, ...] = ()  # the paths of the parts on it (a lever on a door): their mesh is in its mesh too
 
     @property
     def unit(self) -> str:
@@ -74,6 +75,13 @@ def moved(mesh: Mesh, m: np.ndarray) -> Mesh:
     return Mesh(mesh.points @ m[:3, :3].T + m[:3, 3], mesh.triangles)
 
 
+def wide(mesh: Mesh, by: float) -> Mesh:
+    """The mesh with copies of it moved to each side by `by` [m]: what keeps clear of this does not brush against the mesh."""
+    to = np.array([(0.0, 0.0), (by, 0.0), (-by, 0.0), (0.0, by), (0.0, -by)])
+    n = len(mesh.points)
+    return Mesh(np.concatenate([mesh.points + [x, y, 0.0] for x, y in to]), np.concatenate([mesh.triangles + k * n for k in range(len(to))]))
+
+
 def _of(mesh: Mesh, triangles: np.ndarray) -> Mesh:
     used, new = np.unique(triangles, return_inverse=True)
     return Mesh(mesh.points[used], new.reshape(-1, 3))
@@ -81,18 +89,22 @@ def _of(mesh: Mesh, triangles: np.ndarray) -> Mesh:
 
 def split(meshes: dict[str, Mesh], moving: list[dict[str, Any]]) -> tuple[dict[str, Mesh], list[Part]]:
     """The meshes without what moves, and the parts that do."""
-    rest, parts = dict(meshes), []
+    rest, parts, masks = dict(meshes), [], []
     gone = {k: np.zeros(len(m.triangles), bool) for k, m in meshes.items()}
     for j in moving:
         mesh, mine = meshes[j["object"]], np.zeros(len(gone[j["object"]]), bool)
         for a, b in j["triangles"]:
             mine[a:b] = True
         gone[j["object"]] |= mine
+        masks.append(mine)
         parts.append(Part(j["object"], j["path"], j["name"], j["kind"], np.array(j["axis"], float), np.array(j["at"], float),
                           float(j["opens"]), _of(mesh, mesh.triangles[mine])))
     for k, g in gone.items():
         if g.any():
             rest[k] = _of(meshes[k], meshes[k].triangles[~g])
+    for i, p in enumerate(parts):
+        parts[i] = p._replace(carries=tuple(q.path for q, m in zip(parts, masks) if q.object == p.object and m.sum() < masks[i].sum()
+                                            and not (m & ~masks[i]).any()))
     return {k: m for k, m in rest.items() if len(m.triangles)}, parts
 
 
@@ -226,15 +238,19 @@ def hits(mesh: Mesh, at: tuple[float, float, float], half: tuple[float, float], 
     return bool((~apart).any())
 
 
-def stands(part: Part, h: Handle, to: float, poses: list[np.ndarray], meshes: dict[str, Mesh], footprint: list[list[float]],
-           mount: np.ndarray, top: float, free: float = FREE) -> list[tuple[float, float, float]]:
-    """Where the base can stand (x, y, yaw) so that it touches nothing, not even the part on its way to `to`, and the wrist is within reach
-    for all the poses of the hand. The best first. top: height of the base; free: the room around it [m]."""
+def swept(part: Part, to: float) -> list[Mesh]:
+    """The part on its way from shut to `to`."""
+    return [moved(part.mesh, opened(part, v)) for v in np.linspace(0.0, to, 7)]
+
+
+def stands(h: Handle, poses: list[np.ndarray], solid: list[Mesh], footprint: list[list[float]], mount: np.ndarray, top: float,
+           free: float = FREE) -> list[tuple[float, float, float]]:
+    """Where the base can stand (x, y, yaw) before h so that it touches nothing solid and the wrist is within reach for all the poses of
+    the hand. The best first. top: height of the base; free: the room around it [m]."""
     f = np.array(footprint)
     half = tuple(float(v) + free for v in np.abs(f).max(axis=0))
     side = np.array([-h.out[1], h.out[0], 0.0])
     wrists = np.array([p[:3, 3] - WRIST * p[:3, 2] for p in poses])
-    swept = [moved(part.mesh, opened(part, v)) for v in np.linspace(0.0, to, 7)]
     out = []
     for ahead, aside, turn in itertools.product(AHEAD, ASIDE, TURNS):
         arm = h.at + ahead * h.out + aside * side
@@ -244,7 +260,7 @@ def stands(part: Part, h: Handle, to: float, poses: list[np.ndarray], meshes: di
         if far.min() < REACH[0] or far.max() > REACH[1]:
             continue
         at = (float(base[0]), float(base[1]), math.remainder(yaw, 2 * math.pi))
-        if any(hits(m, at, half, (0.03, top + 0.03)) for m in (*meshes.values(), *swept)):
+        if any(hits(m, at, half, (0.03, top + 0.03)) for m in solid):
             continue
         out.append((float(np.abs(far - BEST_REACH).max()) + abs(aside) / 5 + abs(turn) / 300, at))
     return [at for _, at in sorted(out)]

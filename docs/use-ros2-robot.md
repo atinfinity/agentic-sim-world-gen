@@ -99,7 +99,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>
 
 `/cmd_vel`で横へ動かし、`/joint_command`で腕と指を動かしたあと、`/reset_pose`で最初の姿勢へ戻した様子。
 
-- 腕は`/joint_command`(`sensor_msgs/JointState`)で動かす。`name`に書いた関節だけが`position`(rad、指は m)へ動く。関節は`panda_joint1`〜`panda_joint7`と、指の`panda_finger_joint1`・`panda_finger_joint2`。
+- 腕は`/joint_command`(`sensor_msgs/JointState`)で動かす。`name`に書いた関節だけが`position`(rad、指は m)へ動く。関節は`panda_joint1`〜`panda_joint7`と、指の`panda_finger_joint1`・`panda_finger_joint2`。`header.stamp`に`/clock`より先(1 秒以内)の時刻を入れると、その時刻に着くように一定の速さで動く。
 
     ```bash
     ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \

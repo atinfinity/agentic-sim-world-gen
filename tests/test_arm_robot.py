@@ -55,6 +55,19 @@ def test_the_second_robot_has_its_own_arm_topics(scene):  # noqa: F811
     assert other["topics"]["joint_states"] == "/robot2/joint_states" and other["topics"]["joint_command"] == "/robot2/joint_command"
 
 
+def test_the_fingers_are_rubber(scene):  # noqa: F811
+    """at PhysX's default friction the handle of a door slipped out of them."""
+    assert service.add_robot(scene, model="ridgeback_franka", pose=(1.5, 1.5, 0.0), others=[(3.0, 3.0, 0.0)], force=True)["ok"]
+    lay = Sdf.Layer.FindOrOpen(str(scene / "ros" / "robot.usda"))
+    for robot in ("/World/Robot", "/World/Robot2"):
+        m = f"{robot}/RubberMaterial"
+        assert [lay.GetAttributeAtPath(f"{m}.{n}").default for n in
+                ("physics:staticFriction", "physics:dynamicFriction", "physxMaterial:frictionCombineMode")] == [1.0, 1.0, "max"]
+        for finger in ("panda_leftfinger", "panda_rightfinger"):
+            b = lay.GetRelationshipAtPath(f"{robot}/{finger}.material:binding:physics")
+            assert list(b.targetPathList.GetAddedOrExplicitItems()) == [Sdf.Path(m)]
+
+
 def test_the_overlapping_foot_of_the_arm_does_not_push_the_body(scene):  # noqa: F811
     r = service.add_robot(scene, model="ridgeback_franka", pose=(1.5, 1.5, 0.0), others=[(3.0, 3.0, 0.0)], force=True)
     assert r["ok"], r
@@ -86,6 +99,23 @@ def test_joint_command(drives):
     assert drives.command(["panda_joint3"], []) == []  # a command of speeds only
     drives.reset()
     assert drives.goal == drives.home
+
+
+def test_a_command_for_a_later_time_is_reached_evenly(drives):
+    """Two steps without a new command do not stop the arm, so that it does not jump after them."""
+    now, dt, seen = drives.home, 1 / 60, []
+    for k in range(12):
+        if k not in (4, 5):  # these commands are late
+            drives.command(["panda_joint1"], [0.01 * k + 0.06], due=(k + 6) * dt)
+        seen.append(drives.targets(now, k * dt, dt)[0])
+    assert seen == pytest.approx([0.01 * (k + 1) for k in range(12)])
+    assert [drives.targets(now, k * dt, dt)[0] for k in range(12, 20)][-3:] == pytest.approx([0.17] * 3)  # there, and it stays
+
+
+def test_a_command_without_a_time_or_with_wall_time_counts_at_once(drives):
+    for q, due in ((0.5, 0.0), (0.6, 9.9), (0.7, 1.8e9)):
+        drives.command(["panda_joint1"], [q], due)
+        assert drives.targets(drives.home, 10.0, 1 / 60)[0] == q
 
 
 def test_the_fingers_close_together(drives):

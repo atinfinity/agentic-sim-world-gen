@@ -14,6 +14,7 @@ carry_eval does."""
 from __future__ import annotations
 
 import argparse
+import itertools
 import math
 import random
 import statistics
@@ -31,7 +32,10 @@ from .arm_scene import Mesh, pose, turned
 from .carry_eval import (
     BEFORE,
     CARRY,
+    CLOSE_DEG,
+    CLOSE_M,
     FINGERS_OPEN,
+    TRIES,
     Robot,
     Task,
     around,
@@ -65,6 +69,9 @@ THIN = 0.004  # [m] fingers closer than this hold nothing
 SHUT_OFF = {"slide": 0.01, "turn": 2.0}  # [m], [deg] a part that was put back is shut up to this
 AT = 0.1  # [m] a way that ends further off the place does not reach it: the planner takes a free spot up to 0.5 m from it
 LEAST = {"slide": 0.05, "turn": 10.0}  # [m], [deg] to open: OPENED of it is well over SHUT_OFF
+ROUND = 0.03  # [m] around an open part that the arm keeps clear of on its way home: a door closes when it is touched
+HOMES = 3  # plans of the way home before a way to open the part is given up: they are made at random, and some brush against it
+OPEN_TRIES = 2 * TRIES  # from many places only one of the two ways to turn the hand can work
 MARGIN = 0.02  # [m] between the base and the furniture where a run stops the furthest off
 LOOK = 40  # places to stand that are tried with a plan
 Stand = tuple[float, float, float]
@@ -79,28 +86,26 @@ class Opening(Task):
         self.part, self.handle, self.to = part, handle, to
         self.shut: np.ndarray | None = None  # the pose of the part when it is
         self.free = openings.FREE  # [m] around the base where it stands
+        self.off = (CLOSE_M, math.radians(CLOSE_DEG))  # how far from its place it may stop: along x and y each, and turned
 
-    def scene(self, amount: float | None = 0.0, base: np.ndarray | None = None) -> np.ndarray:  # type: ignore[override]
-        """Tell MoveIt what is around the arm: with the part this far open, None: without it, for the hand moves it."""
+    def scene(self, amount: float | None = 0.0, base: np.ndarray | None = None, clear: float = 0.0) -> np.ndarray:  # type: ignore[override]
+        """Tell MoveIt what is around the arm: with the part this far open, None: without it, for the hand moves it. clear: [m] around it."""
         mount = self._mount()
         base = self.robot.arm_base() if base is None else base
         meshes = dict(self.meshes)
         if amount is not None:
-            meshes[self.part.path] = openings.moved(self.part.mesh, openings.opened(self.part, amount))
+            m = openings.moved(self.part.mesh, openings.opened(self.part, amount))
+            meshes[self.part.path] = openings.wide(m, clear) if clear else m
         self.arm.set_scene(around(meshes, base), {"robot_base": deck(self.footprint, mount)})
         return np.linalg.inv(base)
 
-    def _mount(self) -> np.ndarray:
-        x, y, deg = self.nav.true_pose()
-        return np.linalg.inv(pose((x, y, 0.0), turned(math.radians(deg)))) @ self.robot.arm_base()
-
     def amount(self) -> float:
         """How far the part is open now [m or deg]."""
-        return openings.amount(self.part, self.shut, self.robot.where())
+        return openings.amount(self.part, self.shut, self.robot.where(self.part.path))
 
     def close(self) -> None:
         """The part back to where it was at the start."""
-        self.robot.put("", "", self.shut)
+        self.robot.move(self.part.path, self.shut)
         if abs(a := self.amount()) > SHUT_OFF[self.part.kind]:
             raise EvalError(f"{self.part.name} does not go shut: it is {a:.2f} {self.part.unit} open")
 
@@ -112,7 +117,7 @@ class Opening(Task):
         return pose(h.at + BEFORE * h.out, turn), pose(h.at, turn), way, way[-1] @ pose((0.0, 0.0, -BEFORE))
 
     def plan(self, flip: bool, start: list[float], base: np.ndarray | None = None) -> list[Any] | None:
-        """The paths of a whole run: to the handle, at it, open, back, home."""
+        """The paths of a whole run: to the handle, at it, open, back. There is one home from there; let_go() plans it."""
         before, at, way, back = self.hands(flip)
         inv = self.scene(0.0, base)
         first = chain([lambda q: self.arm.to_pose(q, inv @ before), lambda q: self.arm.straight(q, inv @ at)], start)
@@ -123,30 +128,59 @@ class Opening(Task):
         if pull is None:
             return None
         self.scene(self.to, base)
-        last = chain([lambda q: self.arm.straight(q, inv @ back), lambda q: self.arm.to_joints(q, list(CARRY))], pull[-1][1])
-        return last and [*first, pull, *last]
+        if (off := self.arm.straight(pull[-1][1], inv @ back)) is None:
+            return None
+        self.scene(self.to, base, ROUND)
+        home = any(self.arm.to_joints(off[-1][1], list(CARRY)) for _ in range(HOMES))
+        return [*first, pull, off] if home else None
+
+    def folds(self, at: Stand) -> bool:
+        """Is there room for the arm at CARRY next to the open part, wherever the base stops?"""
+        m, a = self.off
+        for dx, dy, turn in itertools.product((-m, m), (-m, m), (-a, a)):
+            self.scene(self.to, pose((at[0] + dx, at[1] + dy, 0.0), turned(at[2] + turn)) @ self._mount(), ROUND)
+            if not self.arm.free(list(CARRY)):
+                return False
+        return True
 
     def find_stand(self, reach: Callable[[Stand], bool] = lambda at: True) -> Stand | None:
         """A place for the base from which the arm can do all of it, and to which Nav2 has a way (reach)."""
         mount = self._mount()
         top = deck(self.footprint, mount)[1][2]
         before, at, way, _ = self.hands(False)
-        for x, y, yaw in openings.stands(self.part, self.handle, self.to, [before, at, *way], self.meshes, self.footprint, mount, top,
-                                         self.free)[:LOOK]:
+        for x, y, yaw in openings.stands(self.handle, [before, at, *way], [*self.meshes.values(), *openings.swept(self.part, self.to)],
+                                         self.footprint, mount, top, self.free)[:LOOK]:
             base = pose((x, y, 0.0), turned(yaw)) @ mount
-            if reach((x, y, yaw)) and any(self.plan(flip, list(CARRY), base) for flip in (False, True, False, True)):
+            if self.folds((x, y, yaw)) and reach((x, y, yaw)) and any(self.plan(flip, list(CARRY), base) for flip in (False, True, False, True)):
                 return x, y, yaw
         return None
 
     def take(self) -> list[Any]:
-        """The hand around the handle, closed. Returns the paths that are left. All is planned before the arm moves."""
-        paths = self._planned("open", lambda flip: self.plan(flip, self.robot.arm()), thing=self.part.name)
+        """The hand around the handle, closed. Returns the paths that are left. They are planned before the arm moves; the way home is not (let_go)."""
+        paths = self._planned("open", lambda flip: self.plan(flip, self.robot.arm()), thing=self.part.name, tries=OPEN_TRIES)
         self.robot.fingers(FINGERS_OPEN)
         for p in paths[:2]:
             self.robot.play(p)
         if self.robot.fingers(0.0) < THIN:
             raise StageError("there is nothing between the fingers")
         return paths[2:]
+
+    def pull(self, path: Any) -> float:
+        """The part open along this path. Returns how far the hand has it."""
+        self.robot.play(path)
+        if (held := self.amount()) < OPENED * self.to:
+            raise StageError(f"{self.part.name} is {held:.2f} of {self.to:g} {self.part.unit} open with the hand where it should end")
+        return held
+
+    def let_go(self, off: Any) -> float:
+        """The hand off the handle along this path, and home around the part where it stands now. Returns how far it stays open."""
+        self.robot.fingers(FINGERS_OPEN)
+        self.robot.play(off)
+        self.scene(self.amount(), clear=ROUND)
+        self.robot.play(self._planned("get home from", lambda flip: self.arm.to_joints(self.robot.arm(), list(CARRY)), thing=self.part.name))
+        if (left := self.amount()) < OPENED * self.to:
+            raise StageError(f"{self.part.name} did not stay open: {left:.2f} of {self.to:g} {self.part.unit}")
+        return left
 
     def run(self, stand: Stand) -> dict[str, Any]:  # type: ignore[override]
         """One run from this place; the part is shut and the robot at its start."""
@@ -155,18 +189,13 @@ class Opening(Task):
         left: list[Any] = []
 
         def pull() -> None:
-            self.robot.play(left[0])
-            row["held"] = round(self.amount(), 3)
-            if row["held"] < OPENED * self.to:
-                raise StageError(f"{self.part.name} is {row['held']:.2f} of {self.to:g} {self.part.unit} open with the hand where it should end")
-
-        def let_go() -> None:
-            self.robot.fingers(FINGERS_OPEN)
-            for p in left[1:]:
-                self.robot.play(p)
+            try:
+                self.pull(left[0])
+            finally:
+                row["held"] = round(self.amount(), 3)
 
         t0 = self.nav.now()
-        for stage, do in zip(STAGES, (lambda: self.stand(*stand), lambda: left.extend(self.take()), pull, let_go)):
+        for stage, do in zip(STAGES, (lambda: self.stand(*stand), lambda: left.extend(self.take()), pull, lambda: self.let_go(left[1]))):
             t = self.nav.now()
             try:
                 do()
@@ -178,10 +207,7 @@ class Opening(Task):
         row["elapsed_s"] = round(self.nav.now() - t0, 1)
         row["opened"] = round(self.amount(), 3)
         if row["stage"] is None:
-            if row["opened"] >= OPENED * self.to:
-                row["status"] = "opened"
-            else:
-                row.update(stage="let go", error=f"{self.part.name} did not stay open: {row['opened']:.2f} of {self.to:g} {self.part.unit}")
+            row["status"] = "opened"
         return row
 
 
@@ -212,10 +238,8 @@ def starts(stand: Stand, runs: int, spread: float, turn: float, seed: int) -> li
     return [(x + r.uniform(-spread, spread), y + r.uniform(-spread, spread), yaw + math.radians(r.uniform(-turn, turn))) for _ in range(runs)]
 
 
-def evaluate(scene: str, isaac_python: str, name: str, only: str | None, runs: int, to: float | None = None, spread: float = 0.03,
-             turn: float = 3.0, seed: int = 0, *, clock: Callable[[], float] = time.monotonic,
-             sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
-    """All runs in one bringup. open.json is written after each."""
+def package(scene: str) -> tuple[dict[str, Any], Path, dict[str, Any]]:
+    """The ROS 2 package of the scene, its folder and its robot. EvalError if they are not made for this."""
     pkg = outputs.ros2_package(scene)
     d = Path(pkg["scene"])
     robot = outputs._load(d / "ros" / "robot.json")
@@ -223,6 +247,46 @@ def evaluate(scene: str, isaac_python: str, name: str, only: str | None, runs: i
         raise EvalError("the robot has no Franka arm on a base: run agentic-sim-world-gen add-robot --model ridgeback_franka and agentic-sim-world-gen ros2-pkg")
     if '"--cpu"' not in (Path(pkg["path"]) / "launch" / "bringup.launch.py").read_text():
         raise EvalError(f"the package {pkg['name']} is from before: run agentic-sim-world-gen ros2-pkg and colcon build again")
+    # without these two the handle slips out of the fingers
+    if "self.due" not in (Path(pkg["path"]) / "isaac" / "ros_run.py").read_text():
+        raise EvalError(f"the package {pkg['name']} is from before: run agentic-sim-world-gen ros2-pkg and colcon build again")
+    if "RubberMaterial" not in (d / "ros" / "robot.usda").read_text():
+        raise EvalError("the fingers of the robot are not of rubber (it is from before): run agentic-sim-world-gen add-robot --model ridgeback_franka "
+                        "again, with the options it was made with")
+    return pkg, d, robot
+
+
+def wait_ready(nav: Any, arm: Any, body: Any, check: Callable[[], None], deadline: float, log: Path, clock: Callable[[], float],
+               sleep: Callable[[float], None]) -> Callable[[Stand], bool]:
+    """Waits until MoveIt, the simulator and Nav2 answer. Returns whether Nav2 has a way to a place."""
+    while not (arm.ready() and body.ready()):
+        check()
+        if clock() >= deadline:
+            raise EvalError(f"move_group, /joint_states or the simulation_interfaces services are missing; log {log}")
+        sleep(READY_POLL_S)
+
+    def reach(at: Stand) -> bool:
+        there = {"x": at[0], "y": at[1], "yaw_deg": math.degrees(at[2])}
+        while _transient(plan := _wait_ready(nav, there, clock, sleep)[0]):
+            check()
+            if clock() >= deadline:
+                raise EvalError(NOT_READY_NEXT)
+            sleep(READY_POLL_S)
+        check()
+        return bool(plan.get("ok")) and math.dist(plan["end"], at[:2]) <= AT
+
+    x, y, deg = nav.true_pose()
+    reach((x, y, math.radians(deg)))
+    if not _wait_localized(nav, sleep)[0]:
+        raise EvalError(LOCALIZATION_NEXT)
+    return reach
+
+
+def evaluate(scene: str, isaac_python: str, name: str, only: str | None, runs: int, to: float | None = None, spread: float = 0.03,
+             turn: float = 3.0, seed: int = 0, *, clock: Callable[[], float] = time.monotonic,
+             sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
+    """All runs in one bringup. open.json is written after each."""
+    pkg, d, robot = package(scene)
     check_moveit()
     meshes, good = parts_of(scene, name, only)
     bringup_eval.check_free()
@@ -235,33 +299,15 @@ def evaluate(scene: str, isaac_python: str, name: str, only: str | None, runs: i
             bringup_eval.check_running()
             check_planner()
 
-        while not (arm.ready() and body.ready()):
-            check()
-            if clock() >= deadline:
-                raise EvalError(f"move_group, /joint_states or the simulation_interfaces services are missing; log {path.with_name('move_group.log')}")
-            sleep(READY_POLL_S)
-
-        def reach(at: Stand) -> bool:
-            there = {"x": at[0], "y": at[1], "yaw_deg": math.degrees(at[2])}
-            while _transient(plan := _wait_ready(nav, there, clock, sleep)[0]):
-                check()
-                if clock() >= deadline:
-                    raise EvalError(NOT_READY_NEXT)
-                sleep(READY_POLL_S)
-            check()
-            return bool(plan.get("ok")) and math.dist(plan["end"], at[:2]) <= AT
-
-        x, y, deg = nav.true_pose()
-        reach((x, y, math.radians(deg)))  # waits for Nav2
-        if not _wait_localized(nav, sleep)[0]:
-            raise EvalError(LOCALIZATION_NEXT)
+        reach = wait_ready(nav, arm, body, check, deadline, path.with_name("move_group.log"), clock, sleep)
         for part, handle in good:
             goal = min(PULL[part.kind] if to is None else to, part.opens)
             if goal < LEAST[part.kind]:
                 raise EvalError(f"{part.name} has to open by {LEAST[part.kind]:g} {part.unit} or more, not {goal:g}")
             print(f"{part.name}: looking for a place to stand", file=sys.stderr, flush=True)
-            task = Opening(nav, body, arm, {k: m for k, m in meshes.items() if k != part.path}, robot["footprint"], part, handle, goal, clock, sleep)
+            task = Opening(nav, body, arm, {k: m for k, m in meshes.items() if k not in (part.path, *part.carries)}, robot["footprint"], part, handle, goal, clock, sleep)
             task.free = max(openings.FREE, spread * math.sqrt(2) + math.sin(math.radians(turn)) * float(np.abs(robot["footprint"]).max()) + MARGIN)
+            task.off = (spread + CLOSE_M, math.radians(turn + CLOSE_DEG))
             if (stand := task.find_stand(reach)) is not None:
                 break
             print(f"{part.name}: no place to stand that Nav2 reaches and from which the arm opens it by {goal:g} {part.unit}", file=sys.stderr, flush=True)
@@ -271,8 +317,7 @@ def evaluate(scene: str, isaac_python: str, name: str, only: str | None, runs: i
                    stand=[round(v, 3) for v in stand])
         bringup_eval.write_json(path, out)
         there = {"x": stand[0], "y": stand[1], "yaw_deg": math.degrees(stand[2])}
-        body.entity = part.path
-        task.shut = body.where()
+        task.shut = body.where(part.path)
         try:
             task.stow()
         except StageError as e:

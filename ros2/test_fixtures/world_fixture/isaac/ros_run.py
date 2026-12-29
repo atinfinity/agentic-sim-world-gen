@@ -15,7 +15,8 @@ listed in the log; OmniGraphs elsewhere, e.g. the doors, keep running). The phys
                               (Ridgeback): linear.y works too, and its height stays the one it was placed at
 With robot.json "arm" the arm and its gripper are driven like a real one's, e.g. by MoveIt through ros2_control:
   /joint_states               sensor_msgs/JointState, every physics step: the arm's joints and the fingers
-  /joint_command              sensor_msgs/JointState -> position targets of the joints it names (JointDrives); others stay
+  /joint_command              sensor_msgs/JointState -> position targets of the joints it names (JointDrives); others stay.
+                              With a header.stamp ahead of /clock they get there at that time, evenly
   /tf_static                  also base_link -> the arm's base link (the other links: robot_state_publisher)
 With robot.json "lift" (iw.hub) the lift that raises a cart is moved up and down:
   /lift/command               std_msgs/Float32: how high [m], from 0 (down) to lift.max; it moves at lift.speed
@@ -206,20 +207,27 @@ class JointDrives:
     `names`: the arm's joints, then the fingers; `limits`: their (lower, upper); `home`: where they start.
     The two fingers are one drive in the real hand: a command for one of them is meant for both, and while they close,
     their target is never more than SQUEEZE below where they are on average. So what is between them stays in the middle,
-    and they press on it with a bounded force instead of pushing it to one side."""
+    and they press on it with a bounded force instead of pushing it to one side.
+
+    A command with a time ahead of now is reached at that time, by an equal part in every step. Commands come unevenly:
+    without one for 3 steps the arm stands still, and then it jumps by all of them at once, for its drives are stiff.
+    A hand that opens a refrigerator lost the handle of its 34 kg door by that."""
 
     SQUEEZE = 0.005  # [m]
+    AHEAD = 1.0  # [s] a time further ahead is not one of /clock (wall time): such a command counts at once, as one without
 
     def __init__(self, names: list[str], fingers: list[str], limits, home: list[float]) -> None:
         self.names, self.limits = list(names), [(float(a), float(b)) for a, b in limits]
         self.fingers = [self.names.index(f) for f in fingers]
-        self.home, self.goal = list(home), list(home)
+        self.home = list(home)
+        self.reset()
 
     def reset(self) -> None:
-        self.goal = list(self.home)
+        self.goal, self.sent, self.due = list(self.home), list(self.home), [0.0] * len(self.home)
 
-    def command(self, names, positions) -> list[str]:
-        """Take the positions of a JointState; the names it has that are not here (their values are not used)."""
+    def command(self, names, positions, due: float = 0.0) -> list[str]:
+        """Take the positions of a JointState, to be reached at sim time `due` [s]; the names it has that are not here
+        (their values are not used)."""
         unknown = []
         for name, p in zip(names, positions):
             if name not in self.names:
@@ -228,16 +236,19 @@ class JointDrives:
                 k = self.names.index(name)
                 lo, hi = self.limits[k]
                 for i in self.fingers if k in self.fingers else [k]:
-                    self.goal[i] = min(hi, max(lo, float(p)))
+                    self.goal[i], self.due[i] = min(hi, max(lo, float(p))), float(due)
         return unknown
 
-    def targets(self, now) -> list[float]:
-        """What to write in this step; `now`: the positions of the joints."""
-        out = list(self.goal)
+    def targets(self, now, t: float = 0.0, dt: float = 0.0) -> list[float]:
+        """What to write in this step, which goes from sim time `t` to `t + dt`; `now`: the positions of the joints."""
+        for i, (goal, due) in enumerate(zip(self.goal, self.due)):
+            left = due - t
+            self.sent[i] = self.sent[i] + (goal - self.sent[i]) * dt / left if dt < left <= self.AHEAD else goal
+        out = list(self.sent)
         if self.fingers:
             mean = sum(float(now[i]) for i in self.fingers) / len(self.fingers)
             for i in self.fingers:
-                out[i] = max(self.goal[i], mean - self.SQUEEZE, 0.0)
+                out[i] = max(self.sent[i], mean - self.SQUEEZE, 0.0)
         return out
 
 
@@ -945,14 +956,22 @@ def set_joint(stage, view, path: str, pose, array) -> str | None:
     why not, or None: the prim is not such a part. view: the physics view; array(values, "f" / "i", device): what its setters take."""
     from pxr import Gf, UsdPhysics
 
-    joint = next((p for p in stage.Traverse() if p.GetTypeName() in ("PhysicsPrismaticJoint", "PhysicsRevoluteJoint")
-                  and [str(t) for t in UsdPhysics.Joint(p).GetBody1Rel().GetTargets()] == [path]), None)
-    if joint is None:
+    def joins(p, rel: str) -> bool:
+        return [str(t) for t in p.GetRelationship(rel).GetTargets()] == [path]
+
+    joints = [p for p in stage.Traverse() if p.GetTypeName().startswith("Physics") and p.GetTypeName().endswith("Joint")]
+    free = [p for p in joints if p.GetTypeName() in ("PhysicsPrismaticJoint", "PhysicsRevoluteJoint")]
+    joint = next((p for p in free if joins(p, "physics:body1")), None)
+    # drawn from the part to the furniture
+    back = joint is None and not any(joins(p, "physics:body1") for p in joints) and any(joins(p, "physics:body0") for p in free)
+    if joint is None and not back:
         return None
     for root in (p for p in stage.Traverse() if p.HasAPI(UsdPhysics.ArticulationRootAPI)):
         art = view.create_articulation_view(str(root.GetPath()))
         if art is None or not art.count or path not in (links := art.link_paths[0]):
             continue
+        if back:
+            return "the part is physics:body0 of its joint: only a physics:body1 can be set" if links[0] != path else None
         of = [str(t) for t in UsdPhysics.Joint(joint).GetBody0Rel().GetTargets()]
         if str(joint.GetPath()) not in (dofs := art.dof_paths[0]) or not of or of[0] not in links:
             return "it is not on a joint that can be set"
@@ -1782,7 +1801,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             told: set[str] = set()
 
             def _on_joints(m) -> None:
-                unknown = set(b.arm.command(m.name, m.position)) - told
+                unknown = set(b.arm.command(m.name, m.position, m.header.stamp.sec + m.header.stamp.nanosec * 1e-9)) - told
                 if unknown:  # once: a controller sends this message all the time
                     told.update(unknown)
                     print(f"ros_run: {top['joint_command']}: no such joints: {', '.join(sorted(unknown))}", file=sys.stderr, flush=True)
@@ -1923,7 +1942,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
                 b.wake()
                 b.art.set_dof_position_targets([[b.lift.target]], dof_indices=b.i_lift)
             if b.arm:
-                want = b.arm.targets(at[b.i_arm])
+                want = b.arm.targets(at[b.i_arm], st["t"], dt)
                 if b.arm_targets is None or max(abs(x - y) for x, y in zip(want, b.arm_targets)) > 1e-6:
                     b.wake()
                     b.art.set_dof_position_targets([want], dof_indices=b.i_arm)

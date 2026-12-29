@@ -56,10 +56,11 @@ class World(test_carry_eval.World):
         self.t += path[-1][0]
         self.log.append((self.q, self.rel is not None))
 
-    def where(self):
+    def where(self, entity):
+        assert entity == f"/chest/{self.part.name}"
         return self.object
 
-    def put(self, name, uri, at):
+    def move(self, entity, at):
         if not self.stuck:
             self.object = at
 
@@ -107,6 +108,53 @@ def test_failures():
     assert (r["stage"], r["error"]) == ("drive", "Nav2: aborted")
     r = run(no_plan=10_000)
     assert r["stage"] == "take" and "no plan to open t" in r["error"]
+
+
+def test_a_way_home_that_brushes_against_the_part_is_planned_again():
+    w = World(part("turn"))
+    t = opening(w, 60.0)
+    plan, left = w.to_joints, [open_eval.HOMES - 1]
+    w.to_joints = lambda start, goal: plan(start, goal) if not left[0] else left.__setitem__(0, left[0] - 1)
+    assert t.plan(False, w.q) is not None and left == [0]
+    w.to_joints = lambda start, goal: None
+    assert t.plan(False, w.q) is None
+
+
+def test_the_way_home_keeps_clear_of_the_part_where_it_is():
+    """A door that is a little less open than asked for is touched on a way that was planned before, and closes."""
+    w = World(part("turn"))
+    w.base = (0.1, -1.0, 90.0)
+    t = opening(w, 60.0)
+    left = t.take()
+    w.slips_at = 55.0
+    t.pull(left[0])
+    now = t.amount()
+    assert 55 <= now < 60
+    seen, plan = [], w.to_joints
+    w.to_joints = lambda start, goal: seen.append((start, w.meshes[t.part.path].points)) or plan(start, goal)
+    assert t.let_go(left[1]) == pytest.approx(now)
+    base = w.arm_base()
+    door = openings.wide(openings.moved(t.part.mesh, openings.opened(t.part, now)), open_eval.ROUND)
+    (start, points), = seen
+    assert start == left[1][-1][1] and points == pytest.approx(openings.moved(door, np.linalg.inv(base)).points)
+
+
+def test_the_arm_folds_wherever_the_base_stops(monkeypatch):
+    """Room for the arm at the place itself is not enough: the base may stop a little to the side of it."""
+    w = World(part("turn"))
+    t = opening(w, 60.0)
+    first = t.find_stand()
+    bases, scene = [], t.scene
+    monkeypatch.setattr(t, "scene", lambda amount=0.0, base=None, clear=0.0: bases.append((amount, base, clear)) or scene(amount, base, clear))
+    t.off = (0.04, math.radians(4))
+    assert t.folds(first)
+    at = np.array([(b @ np.linalg.inv(test_carry_eval.MOUNT))[:2, 3] for _, b, _ in bases])
+    assert {(a, c) for a, _, c in bases} == {(60.0, open_eval.ROUND)} and np.ptp(at, axis=0) == pytest.approx([0.08, 0.08])
+    w.free = lambda q: bases[-1][1][0, 3] < first[0] + 0.03  # a door at the right
+    bases.clear()
+    assert not t.folds(first)
+    other = t.find_stand()
+    assert other is None or other != first
 
 
 def test_a_part_that_does_not_go_shut_is_an_error():
@@ -166,8 +214,9 @@ def test_starts_repeat_with_the_seed():
 def loop(scene, monkeypatch):
     """evaluate() on a World with the drawer."""
     for name, text in (("ros/robot.json", json.dumps({"footprint": FOOTPRINT, "topics": {}, "arm": {"joints": open_eval.JOINTS}})),
+                       ("ros/robot.usda", 'def Material "RubberMaterial"'), ("isaac/ros_run.py", "self.due = []"),
                        ("launch/bringup.launch.py", 'cmd += ["--cpu"]')):
-        (scene / name).parent.mkdir()
+        (scene / name).parent.mkdir(exist_ok=True)
         (scene / name).write_text(text)
     w = World(part())
     w.resets, w.args, w.way, w.short = 0, None, lambda at: True, 0.0
@@ -206,7 +255,7 @@ def test_every_run_starts_with_the_drawer_shut(loop):
     r = runs(3)
     assert [x["status"] for x in r["runs"]] == ["opened"] * 3 and "next" not in r
     assert (r["part"], r["to"], r["unit"]) == ("d", 0.25, "m") and all(x["opened"] == pytest.approx(0.25, abs=1e-3) for x in r["runs"])
-    assert loop.resets >= 2 and loop.args["cpu"] == "true" and loop.entity == "/chest/d"
+    assert loop.resets >= 2 and loop.args["cpu"] == "true"
     assert json.loads(open(r["open_json"]).read())["runs"] == r["runs"]
 
 
@@ -252,9 +301,11 @@ def test_a_part_that_does_not_go_shut_ends_the_runs(loop, monkeypatch):
 
 
 def test_an_old_package_or_a_robot_without_an_arm_is_told_so(loop, scene):
-    (scene / "launch" / "bringup.launch.py").write_text("")
-    with pytest.raises(EvalError, match="run agentic-sim-world-gen ros2-pkg"):
-        runs(1)
+    for name, why in (("ros/robot.usda", "add-robot .* again"), ("isaac/ros_run.py", "before: run agentic-sim-world-gen ros2-pkg"),
+                      ("launch/bringup.launch.py", "before: run agentic-sim-world-gen ros2-pkg")):
+        (scene / name).write_text("")
+        with pytest.raises(EvalError, match=why):
+            runs(1)
     (scene / "ros" / "robot.json").write_text(json.dumps({"footprint": FOOTPRINT}))
     with pytest.raises(EvalError, match="ridgeback_franka"):
         runs(1)

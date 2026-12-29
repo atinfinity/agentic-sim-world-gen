@@ -31,7 +31,7 @@ class ArmClient:
 
     def __enter__(self) -> Self:
         import rclpy
-        from moveit_msgs.srv import ApplyPlanningScene, GetCartesianPath, GetMotionPlan, GetPositionFK
+        from moveit_msgs.srv import ApplyPlanningScene, GetCartesianPath, GetMotionPlan, GetPositionFK, GetStateValidity
         from rclpy.context import Context
         from rclpy.executors import SingleThreadedExecutor
 
@@ -42,6 +42,7 @@ class ArmClient:
         self._plan = self._node.create_client(GetMotionPlan, "plan_kinematic_path")
         self._line = self._node.create_client(GetCartesianPath, "compute_cartesian_path")
         self._fk = self._node.create_client(GetPositionFK, "compute_fk")
+        self._valid = self._node.create_client(GetStateValidity, "check_state_validity")
         self._executor = SingleThreadedExecutor(context=self._ctx)
         self._executor.add_node(self._node)
         self._thread = threading.Thread(target=self._executor.spin, daemon=True)
@@ -57,7 +58,7 @@ class ArmClient:
         rclpy.shutdown(context=self._ctx)
 
     def ready(self) -> bool:
-        return all(c.service_is_ready() for c in (self._scene, self._plan, self._line, self._fk))
+        return all(c.service_is_ready() for c in (self._scene, self._plan, self._line, self._fk, self._valid))
 
     def _call(self, client: Any, request: Any) -> Any:
         future = client.call_async(request)
@@ -144,6 +145,12 @@ class ArmClient:
             raise EvalError(f"compute_fk: error {a.error_code.val}")
         p, o = a.pose_stamped[0].pose.position, a.pose_stamped[0].pose.orientation
         return arm_scene.pose((p.x, p.y, p.z), arm_scene.from_quaternion(o.x, o.y, o.z, o.w)) @ TCP
+
+    def free(self, q: list[float]) -> bool:
+        """Does the arm touch nothing with the joints at q?"""
+        from moveit_msgs.srv import GetStateValidity
+
+        return bool(self._call(self._valid, GetStateValidity.Request(group_name=GROUP, robot_state=_state(q))).valid)
 
     def _to(self, start: list[float], goal: Any) -> Path | None:
         from moveit_msgs.srv import GetMotionPlan

@@ -171,7 +171,10 @@ def test_a_pose_is_set_on_the_joint(cls, lo, hi, ask, want):
         assert want in r and not did
     else:
         assert r == "" and did["at"] == ([[7, pytest.approx(want * unit)]], [0]) and did["speed"] == ([[8, 0]], [0])
-    assert rr.set_joint(st, NS(), a, pose, None) is None  # no part of its own
+    view = NS(create_articulation_view=lambda p: art)
+    assert rr.set_joint(st, view, a, pose, None) is None  # what the part is on
+    art.link_paths = [[b, a]]
+    assert "physics:body0" in rr.set_joint(st, view, a, pose, None)  # the part itself, on a joint drawn the other way round
 
 
 def test_what_compose_has_switched_off_does_not_open():

@@ -143,6 +143,27 @@ after the arm has gone back. Each run starts with the part shut, and the base st
 on the CPU (`cpu:=true`): on the GPU of Isaac Sim 6.1 the same door opened in 1 of 8 runs, on the CPU in 8 of 8. Writes
 `<scene>/nav2_eval/open.json`.
 
+## `fetch_eval`
+
+A robot with an arm (`agentic-sim-world-gen add-robot --model ridgeback_franka`) opens the door of a refrigerator, takes a box out of it and puts
+the box on a table, again and again. It reports how often that worked and in which stage a run failed:
+
+```bash
+agentic-sim-world-gen moveit-scene <scene>
+ros2 run agentic_sim_world_gen_ros fetch_eval <scene> --isaac-python <venv>/bin/python --from fridge --to table --runs 10
+```
+
+It is `open_eval` and `carry_eval` in one, and needs what both need: MoveIt 2, furniture with a door (and a handle on it) in front of
+a surface, e.g. a refrigerator from ArtVIP, and `set_collider(scene, <id>, "mesh")` for the furniture the box goes to when it is not a
+plain table. `--door` names the door (default: one the arm can use), `--by` how far it opens (85 degrees; at 60 it was still in the
+way of the arm). The stages are `open`, `take`, `drive` and `put`. While the arm is inside, the door is in MoveIt's planning scene as
+far open as it stands. Nav2 does not know that the door is open, and a LiDAR near the floor does not see a door above it: the base
+goes to and from the place where it takes the box on a straight line that is checked against the door first. From there to the table
+Nav2 drives as always, so do not put the table right beside the open door. A run counts when the
+box ends within 5 cm of its place on the table, tilted by no more than 10 degrees. Each run starts with the door shut and the box a
+little off its place (`--spread`, `--turn`, `--seed`). Where the box, the door and the robot are comes from the simulator, not from
+a camera. The physics runs on the CPU, as for `open_eval`. Writes `<scene>/nav2_eval/fetch.json`.
+
 ## `cart_eval`
 
 An AGV (`agentic-sim-world-gen add-robot --model iw_hub`) drives under a cart, lifts it, carries it to another place and puts it down, again and
