@@ -26,7 +26,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -58,7 +58,10 @@ STAGES = ("drive there", "take", "drive on", "put")
 STAND = 0.9  # [m] from the middle of the base to the box: the arm's base is 0.3 m further on
 ROOM = 0.25  # [m] free above a surface: the box and the hand
 INSET = {"from": 0.08, "to": 0.15}  # [m] the box behind the front edge
-HOLD = 0.07  # [m] above its bottom the hand holds the box
+HOLD = 0.07 / 0.12  # of its height the hand holds a thing at,
+LOWEST = 0.055  # [m] but no lower: the hand is 6 cm thick, and the arm hardly gets down to a low shelf
+DEEP = 0.035  # [m] behind its front the finger tips are at most: the palm is 4.5 cm behind them
+PITCH = 0.25  # [m] between things in a row: the hand is 0.2 m wide
 GAP = 0.003  # [m] above the surface it is let go
 CLEAR = 0.005  # [m] the box in the hand is planned with that much less at its bottom: it stands on something at first
 BEFORE, LIFT, BACK = 0.12, 0.04, 0.2  # [m] in front of the box, above the surface, and back out
@@ -68,6 +71,8 @@ NEAR = 1.6  # [m] furniture this close to the base is in the planning scene
 MOVEIT = ("moveit_msgs", "moveit_ros_move_group", "moveit_configs_utils", "moveit_resources_panda_moveit_config")
 MOVEIT_NEXT = "sudo apt install ros-$ROS_DISTRO-moveit ros-$ROS_DISTRO-moveit-resources-panda-moveit-config"
 TRIES = 12  # plans of a whole take or put before giving up: the way the elbow points is chosen at random
+ASIDE = 0.03  # [m] the arm keeps from the things that stand about: a path may go as near as it likes to what MoveIt knows
+PUT_TRIES = 24  # a try takes 0.2 s, and down to a low shelf one in five is good
 FINGERS_OPEN = 0.04
 AHEAD_S = 0.1  # [s] a command of the arm is sent that much before its time: 6 physics steps; up to 3 pass without one
 
@@ -111,8 +116,33 @@ def Xform "Box" (
 """
 
 
+class Thing(NamedTuple):
+    """What is carried. It stands upright; its frame is in its middle, with x the way the hand goes and y the way the fingers close."""
+
+    name: str
+    size: tuple[float, float, float]  # [m] along x, y and z
+    file: str  # for the simulator
+
+    @property
+    def said(self) -> str:
+        return "the box" if self.name == ENTITY else f"the {self.name.replace('_', ' ')}"
+
+    @property
+    def grip(self) -> np.ndarray:
+        """Where the finger tips are, from its middle."""
+        return np.array([min(0.0, DEEP - self.size[0] / 2), 0.0, max(LOWEST, HOLD * self.size[2]) - self.size[2] / 2])
+
+    def side(self, yaw: float, to: float) -> float:
+        """The yaw of the hand that takes it, when it is turned by yaw: from the side that looks most towards `to`. A thing that is no
+        square is held across its y only."""
+        return to + math.remainder(yaw - to, math.pi / 2 if self.size[0] == self.size[1] else math.pi)
+
+
+CARTON = Thing(ENTITY, BOX, BOX_FILE)
+
+
 class Robot(SimBody):
-    """The joints, the base and the box, by topics and services."""
+    """The joints, the base and the things, by topics and services."""
 
     def __init__(self, nav: Any, topics: dict[str, str]):
         super().__init__(nav, topics)
@@ -201,12 +231,12 @@ class Robot(SimBody):
             self._cmd_vel.publish(Twist())
         self.wait(1.0)
 
-    def put_box(self, at: np.ndarray) -> None:
-        """The box to this pose on the map, at rest."""
-        self.put(ENTITY, BOX_FILE, at)
+    def put_box(self, at: np.ndarray, thing: Thing = CARTON) -> None:
+        """The thing to this pose on the map, at rest."""
+        self.put(thing.name, thing.file, at)
 
-    def box(self) -> np.ndarray:
-        return self.where()
+    def box(self, thing: Thing = CARTON) -> np.ndarray:
+        return self.where(thing.name)
 
 
 def toward(at: tuple[float, float, float], to: tuple[float, float, float]) -> tuple[float, float, float] | None:
@@ -250,9 +280,9 @@ def check_moveit() -> None:
             raise EvalError(f"no package {name}: {MOVEIT_NEXT}") from e
 
 
-def standing(spot: Spot, x: float, y: float, yaw: float) -> np.ndarray:
-    """The pose of the box when it stands there."""
-    return pose((x, y, spot.z + BOX[2] / 2), turned(yaw))
+def standing(spot: Spot, x: float, y: float, yaw: float, thing: Thing = CARTON) -> np.ndarray:
+    """The pose of the thing when it stands there."""
+    return pose((x, y, spot.z + thing.size[2] / 2), turned(yaw))
 
 
 def around(meshes: dict[str, Mesh], base: np.ndarray) -> dict[str, Mesh]:
@@ -290,7 +320,12 @@ class Task:
     """What a run does, for one robot in one scene."""
 
     def __init__(self, nav: Any, robot: Any, arm: Any, meshes: dict[str, Mesh], footprint: list[list[float]], spots: dict[str, Spot],
-                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
+                 clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, thing: Thing = CARTON):
+        self.thing = thing
+        self.others: tuple[Thing, ...] = ()  # more that stands about
+        self.nearer = 0.0  # [m] than STAND the base goes to put it down
+        self.out = BEFORE  # [m] the hand goes straight back from what it has put down
+        self._about: dict[str, tuple[np.ndarray, tuple[float, float, float]]] = {}  # where they are
         self.nav, self.robot, self.arm, self.meshes, self.footprint, self.spots = nav, robot, arm, meshes, footprint, spots
         self._clock, self._sleep = clock, sleep
 
@@ -306,12 +341,19 @@ class Task:
         inv = np.linalg.inv(base)
         boxes = {"robot_base": deck(self.footprint, mount)}
         if box is not None:
-            boxes["box"] = (inv @ box, BOX)
+            boxes["box"] = (inv @ box, self.thing.size)
+        boxes.update({k: (inv @ at, size) for k, (at, size) in self._about.items()})
+        deep, wide, tall = self.thing.size
         self.arm.set_scene(around(self.meshes, base), boxes,
-                           None if held is None else (held @ pose((0.0, 0.0, CLEAR / 2)), (BOX[0], BOX[1], BOX[2] - CLEAR)))
+                           None if held is None else (held @ pose((0.0, 0.0, CLEAR / 2)), (deep, wide, tall - CLEAR)))
         return inv
 
+    def look(self) -> None:
+        """Where the others are now: before the arm is planned, not for each plan."""
+        self._about = {f"thing:{t.name}": (self.robot.box(t), tuple(v + 2 * ASIDE for v in t.size)) for t in self.others}
+
     def stow(self) -> None:
+        self.look()
         self.scene()
         for _ in range(TRIES):
             if (p := self.arm.to_joints(self.robot.arm(), list(CARRY))) is not None:
@@ -334,22 +376,26 @@ class Task:
         self.robot.creep(x, y, yaw)
 
     def carry(self) -> None:
-        self.drive(self.spots["to"])
+        spot = self.spots["to"]
+        self.drive(spot)
+        if self.nearer:  # not by Nav2, which may stop 0.25 m from its goal
+            x, y, yaw = self.before(spot)
+            self.robot.creep(x + self.nearer * math.cos(yaw), y + self.nearer * math.sin(yaw), yaw)
         self.held()  # lost on the way: not a failure of `put`
 
-    def _planned(self, what: str, steps: Callable[[bool], list[Any] | None], flips: tuple[bool, ...] = (False, True), thing: str = "the box",
+    def _planned(self, what: str, steps: Callable[[bool], list[Any] | None], flips: tuple[bool, ...] = (False, True), thing: str = "",
                  tries: int = TRIES) -> list[Any]:
         for k in range(tries):
             if (p := steps(flips[k % len(flips)])) is not None:
                 return p
-        raise StageError(f"no plan to {what} {thing} in {tries} tries")
+        raise StageError(f"no plan to {what} {thing or self.thing.said} in {tries} tries")
 
     def grasp(self, box: np.ndarray, flip: bool, start: list[float], base: np.ndarray | None = None) -> list[Any] | None:
         """The paths of a whole take: before the box, at it, up, back out, home. base: of the arm, if not where it is now."""
         spot = self.spots["from"]
-        yaw = _nearest_quarter(math.atan2(box[1, 0], box[0, 0]), spot.yaw)
+        yaw = self.thing.side(math.atan2(box[1, 0], box[0, 0]), spot.yaw)
         f = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-        grip = box[:3, 3] + [0.0, 0.0, HOLD - BOX[2] / 2]
+        grip = box[:3, 3] + turned(yaw) @ self.thing.grip
         up = np.array([0.0, 0.0, LIFT])
         hand = arm_scene.level_hand(yaw, flip)
         held = np.linalg.inv(pose(grip, hand)) @ box
@@ -366,7 +412,10 @@ class Task:
 
     def take(self) -> np.ndarray:
         """The box from where it is. Returns it as the hand has it. All is planned before the arm moves."""
-        box = self.robot.box()
+        self.look()
+        box = self.robot.box(self.thing)
+        if arm_scene.tilt_deg(box) > PLACED_DEG:
+            raise StageError(f"{self.thing.said} has fallen over")
         paths = self._planned("take", lambda flip: self.grasp(box, flip, self.robot.arm()))
         self.robot.fingers(FINGERS_OPEN)
         for p in paths[:2]:
@@ -378,19 +427,20 @@ class Task:
 
     def held(self) -> np.ndarray:
         """The box from the point between the finger tips. StageError if it is not there."""
-        h = np.linalg.inv(self.robot.arm_base() @ self.arm.hand(self.robot.arm())) @ self.robot.box()
-        if (d := float(np.linalg.norm(h[:3, 3]))) > BOX[2] / 2:
-            raise StageError(f"the box is not in the hand but {d:.2f} m away")
+        h = np.linalg.inv(self.robot.arm_base() @ self.arm.hand(self.robot.arm())) @ self.robot.box(self.thing)
+        if (d := float(np.linalg.norm(h[:3, 3]))) > self.thing.size[2] / 2:
+            raise StageError(f"{self.thing.said} is not in the hand but {d:.2f} m away")
         return h
 
     def put(self) -> None:
         """The box on the spot, let go, and the arm back."""
+        self.look()
         held, spot = self.held(), self.spots["to"]
         f = np.array([math.cos(spot.yaw), math.sin(spot.yaw), 0.0])
         # it hangs a little askew: put it as it hangs, with its middle over the spot
         def target(flip: bool, back: float, up: float) -> np.ndarray:
             hand = arm_scene.level_hand(spot.yaw, flip)
-            low = -float(np.abs((hand @ held[:3, :3])[2]) @ np.array(BOX)) / 2
+            low = -float(np.abs((hand @ held[:3, :3])[2]) @ np.array(self.thing.size)) / 2
             middle = np.array([spot.x, spot.y, spot.z + GAP - low + up]) - back * f
             return pose(middle - hand @ held[:3, 3], hand)
 
@@ -400,14 +450,14 @@ class Task:
                            lambda q: self.arm.straight(q, inv @ target(flip, 0.0, 0.0))], self.robot.arm())
             if first is None:
                 return None
-            self.scene(box=standing(spot, spot.x, spot.y, spot.yaw))
-            then = chain([lambda q: self.arm.straight(q, inv @ target(flip, BEFORE, 0.0)),
+            self.scene(box=standing(spot, spot.x, spot.y, spot.yaw, self.thing))
+            then = chain([lambda q: self.arm.straight(q, inv @ target(flip, self.out, 0.0)),
                           lambda q: self.arm.to_joints(q, list(CARRY))], first[-1][-1][1])
             return then and [*first, *then]
 
         # turned half around, the hand would put it on its head
         flips = tuple(f for f in (False, True) if (arm_scene.level_hand(spot.yaw, f) @ held[:3, :3])[2, 2] > 0)
-        paths = self._planned("put", steps, flips)
+        paths = self._planned("put", steps, flips, tries=PUT_TRIES)
         for p in paths[:2]:
             self.robot.play(p)
         self.robot.fingers(FINGERS_OPEN)
@@ -416,20 +466,31 @@ class Task:
 
     def result(self) -> dict[str, float]:
         """Where the box is, from where it was meant to be."""
-        box, spot = self.robot.box(), self.spots["to"]
-        return {"off_m": round(float(np.linalg.norm(box[:3, 3] - standing(spot, spot.x, spot.y, 0.0)[:3, 3])), 4),
+        box, spot = self.robot.box(self.thing), self.spots["to"]
+        return {"off_m": round(float(np.linalg.norm(box[:3, 3] - standing(spot, spot.x, spot.y, 0.0, self.thing)[:3, 3])), 4),
                 "tilt_deg": round(arm_scene.tilt_deg(box), 1)}
 
     def place(self, box: np.ndarray) -> None:
         """The box to this pose. EvalError if it does not stay there."""
-        self.robot.put_box(box)
-        if np.linalg.norm(self.robot.box()[:3, 3] - box[:3, 3]) > STAYS_M:
-            raise EvalError("the box does not stay where it is put: the furniture there has another shape for the physics than for the eye. "
+        self.robot.put_box(box, self.thing)
+        self.stays(box)
+
+    def stays(self, box: np.ndarray) -> None:
+        """EvalError if the thing is not where it was put."""
+        now = self.robot.box(self.thing)
+        if (off := float(np.linalg.norm(now[:3, 3] - box[:3, 3]))) <= STAYS_M and (tilt := arm_scene.tilt_deg(now)) > PLACED_DEG:
+            raise EvalError(f"{self.thing.said} does not stand where it is put: it leans by {tilt:.0f} deg")
+        if off > STAYS_M:
+            raise EvalError(f"{self.thing.said} does not stay where it is put: the furniture there has another shape for the physics than for the eye. "
                             "Assets without physics are solid boxes; run set_collider with mesh on them, then compose_scene")
 
     def run(self, box: np.ndarray) -> dict[str, Any]:
         """One run with the box put to this pose first."""
         self.place(box)
+        return self.carry_from(box)
+
+    def carry_from(self, box: np.ndarray) -> dict[str, Any]:
+        """One run with the box where it is, at this pose."""
         row: dict[str, Any] = {"box": [round(float(v), 3) for v in box[:3, 3]], "status": "failed", "stage": None, "error": "", "times": {}}
         t0 = self.nav.now()
         for stage, do in zip(STAGES, (lambda: self.drive(self.spots["from"]), self.take, self.carry, self.put)):
@@ -451,13 +512,8 @@ class Task:
             if row["off_m"] <= PLACED_M and row["tilt_deg"] <= PLACED_DEG:
                 row["status"] = "carried"
             else:
-                row.update(stage="put", error=f"the box ended {row['off_m']:.2f} m from its place, tilted by {row['tilt_deg']:.0f} deg")
+                row.update(stage="put", error=f"{self.thing.said} ended {row['off_m']:.2f} m from its place, tilted by {row['tilt_deg']:.0f} deg")
         return row
-
-
-def _nearest_quarter(yaw: float, to: float) -> float:
-    """The side of a square box that looks most towards `to`."""
-    return to + math.remainder(yaw - to, math.pi / 2)
 
 
 def planning_scene(d: Path) -> tuple[Path, dict[str, Any]]:
@@ -489,16 +545,24 @@ def write_box(d: Path) -> None:
 
 def surface(name: str, key: str, side: float, places: list[dict[str, Any]], meshes: dict[str, Mesh]) -> Spot:
     """The place for the box on `name`, seen from its dock place. EvalError says what is missing."""
+    return surfaces(name, key, side, places, meshes, 1)[0]
+
+
+def surfaces(name: str, key: str, side: float, places: list[dict[str, Any]], meshes: dict[str, Mesh], n: int,
+             room: float = ROOM) -> list[Spot]:
+    """n places next to each other on `name`, PITCH apart, with `room` free above."""
     docks = {p["id"].removeprefix("dock:"): p for p in places if p["id"].startswith("dock:")}
     if name not in docks or name not in meshes:
         both = ", ".join(sorted(docks.keys() & meshes.keys())) or "none"
         raise EvalError(f"no {name!r} with a dock place and a shape; there are: {both}")
     p = docks[name]
-    s = arm_scene.spot(meshes[name], p["x"], p["y"], math.radians(p["yaw_deg"]), ROOM, INSET[key], side,
-                       [m for k, m in meshes.items() if k != name])
-    if s is None:
+    s = arm_scene.row(arm_scene.spots(meshes[name], p["x"], p["y"], math.radians(p["yaw_deg"]), room, INSET[key], side,
+                                      [m for k, m in meshes.items() if k != name], span=0.5 if n == 1 else 1.0), n, PITCH)
+    if s and len(s) < n:
+        raise EvalError(f"{name} has room for {len(s)} things that the arm can use from dock:{name}, not for {n}")
+    if not s:
         raise EvalError(f"no surface on {name} that the arm can use from dock:{name}: "
-                        f"{arm_scene.LEVEL[0]} to {arm_scene.LEVEL[1]} m high with {ROOM} m free above, "
+                        f"{arm_scene.LEVEL[0]} to {arm_scene.LEVEL[1]} m high with {room:g} m free above, "
                         f"{arm_scene.HAND + side:.2f} m to each side and nothing before it" + (" (a smaller --spread needs less)" if side else ""))
     return s
 
@@ -516,13 +580,13 @@ def furniture(scene: str, start: str, goal: str, spread: float = 0.0) -> tuple[d
     return meshes, {key: surface(name, key, side, ni["places"], meshes) for key, name, side in (("from", start, spread), ("to", goal, 0.0))}
 
 
-def starts(spot: Spot, runs: int, spread: float, turn: float, seed: int) -> list[np.ndarray]:
-    """Where the box stands at the start of each run: up to `spread` [m] along the edge and `turn` [deg] off."""
+def starts(spot: Spot, runs: int, spread: float, turn: float, seed: int | str, thing: Thing = CARTON) -> list[np.ndarray]:
+    """Where the thing stands at the start of each run: up to `spread` [m] along the edge and `turn` [deg] off."""
     r = random.Random(seed)
     out = []
     for _ in range(runs):
         off, a = r.uniform(-spread, spread), math.radians(r.uniform(-turn, turn))
-        out.append(standing(spot, spot.x - off * math.sin(spot.yaw), spot.y + off * math.cos(spot.yaw), spot.yaw + a))
+        out.append(standing(spot, spot.x - off * math.sin(spot.yaw), spot.y + off * math.cos(spot.yaw), spot.yaw + a, thing))
     return out
 
 

@@ -113,10 +113,10 @@ class World:
         self.base = (x, y, math.degrees(yaw))
         self.follow()
 
-    def put_box(self, at):
+    def put_box(self, at, thing=None):
         self.object = at if not self.pushed_out else pose((0, -0.2, -0.7)) @ at
 
-    def box(self):
+    def box(self, thing=None):
         return self.object
 
 
@@ -261,7 +261,7 @@ def test_rotations():
         assert np.linalg.det(r) == pytest.approx(1)
     h = arm_scene.level_hand(math.pi / 2)
     assert h[:, 2] == pytest.approx([0, 1, 0]) and abs(h[0, 1]) == pytest.approx(1)
-    assert carry_eval._nearest_quarter(math.radians(-85), math.pi / 2) == pytest.approx(math.radians(95))
+    assert carry_eval.CARTON.side(math.radians(-85), math.pi / 2) == pytest.approx(math.radians(95))
 
 
 def test_starts_repeat_with_the_seed():
@@ -424,3 +424,48 @@ def test_main(monkeypatch, capsys, result, code):
     assert carry_eval.main(["s", "--isaac-python", "py", "--from", "a", "--to", "b"]) == code
     if not isinstance(result, Exception):
         assert "carried 1/2, median 80 s" in capsys.readouterr().out
+
+
+def test_a_command_of_the_arm_is_for_a_little_later():
+    """Sent for the time it is computed for, it would come late, and the arm would jerk."""
+    robot, sent = carry_eval.Robot.__new__(carry_eval.Robot), []
+    w = World()
+    w.t = 5.0
+    robot._nav, robot._joints = w, {}
+
+    def send(names, positions, due=0.0):
+        sent.append((w.t, due, positions[0]))
+        robot._joints.update(zip(names, positions))
+
+    robot._send, robot.wait = send, lambda s: setattr(w, "t", w.t + s)
+    robot.play([(0.0, [0.0] * 7), (1.0, [2.0] * 7)])
+    for t, due, q in sent[:-1]:
+        assert due == pytest.approx(t + carry_eval.AHEAD_S) and q == pytest.approx(min(2.0 * (due - 5.0), 2.0))
+    assert sent[-1][1:] == (pytest.approx(6.0 + carry_eval.AHEAD_S), 2.0)
+
+
+def test_a_take_is_planned_for_the_base_that_is_asked_for(world):
+    world.object = start()
+    t, seen = task(world), []
+    scene = t.scene
+    t.scene = lambda **kw: (seen.append(kw["base"]), scene(**kw))[1]
+    base = pose((1.0, 3.0, 0.3))
+    assert t.grasp(world.object, False, list(CARRY), base) and len(seen) == 2 and all(b is base for b in seen)
+
+
+def test_a_box_that_leans_where_it_is_put_is_an_error(world):
+    world.object = start() @ pose((0, 0, 0), _about_y(12))
+    with pytest.raises(EvalError, match="does not stand where it is put: it leans by 12 deg"):
+        task(world).stays(start())
+
+
+def test_the_base_goes_nearer_to_put_it_down(world):
+    t = task(world)
+    t.held = lambda: None
+    t.carry()
+    far, spot = world.base, t.spots["to"]
+    t.nearer = 0.08
+    t.carry()
+    assert math.dist(far[:2], (spot.x, spot.y)) == pytest.approx(carry_eval.STAND, abs=1e-3)
+    assert math.dist(world.base[:2], (spot.x, spot.y)) == pytest.approx(carry_eval.STAND - 0.08)
+    assert math.degrees(spot.yaw) == pytest.approx(world.base[2])

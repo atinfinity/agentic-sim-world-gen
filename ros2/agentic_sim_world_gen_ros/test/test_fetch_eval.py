@@ -37,7 +37,7 @@ class World(test_carry_eval.World):
         self.base, self.door, self.holds, self.log = HOME, SHUT, None, []
         self.springs_back = self.slams = False
 
-    def put_box(self, at):
+    def put_box(self, at, thing=None):
         self.log.append("box")
         super().put_box(at)
 
@@ -193,6 +193,7 @@ def test_the_place_to_turn_is_chosen_for_the_door_as_it_is(monkeypatch):
     w = World()
     f = fetch(w)
     assert f.find_stands() == ""
+    w.base = (*f.at["take"][:2], math.degrees(f.at["take"][2]))
     hits, seen = openings.hits, []
     monkeypatch.setattr(openings, "hits", lambda m, at, half, z: (seen.append(at) or len(seen) == 1) if half[0] == half[1] else hits(m, at, half, z))
     monkeypatch.setattr(f.task, "held", lambda: None)
@@ -207,7 +208,7 @@ def test_no_place_to_stand(monkeypatch):
     f = fetch(World())
     assert f.find_stands(lambda at: False) == "open it"
     monkeypatch.setattr(f.task, "grasp", lambda *a: None)
-    assert f.find_stands() == "take the box with the door open"
+    assert f.find_stands().startswith("take the box with the door open")
 
 
 @pytest.mark.parametrize(("how", "stage", "why"), [
@@ -315,3 +316,35 @@ def test_main(monkeypatch, capsys, result, code):
 def test_bad_arguments(bad):
     with pytest.raises(SystemExit):
         fetch_eval.main(["s", "--isaac-python", "py", "--from", "fridge", "--to", "table", *bad])
+
+
+def test_the_base_creeps_past_things_with_some_room():
+    f = fetch(World())
+    side = float(np.abs(np.array(FOOTPRINT)).max(axis=0)[1])
+    for gap, ok in ((fetch_eval.BESIDE / 2, False), (fetch_eval.BESIDE * 1.5, True)):
+        f.task.meshes = {"bin": block(-0.1, side + gap, 0, 0.1, side + 1, 0.2)}
+        assert f.clear((-0.5, 0.0, 0.0), (0.5, 0.0, 0.0)) == ok
+
+
+def test_it_stands_only_where_it_gets_to_from_the_handle(monkeypatch):
+    f = fetch(World())
+    asked = []
+    monkeypatch.setattr(f, "clear", lambda a, b, held=None: asked.append(a) or held is not None)
+    assert f.find_stands().startswith("take the box") and set(asked) == {f.door.find_stand()}
+
+
+def test_a_box_lost_on_the_way_out_ends_the_run_there():
+    w = World()
+    f = fetch(w)
+    assert f.find_stands() == ""
+    out, went = f.creep, []
+
+    def lose(way):
+        out(way)
+        if w.rel is not None:
+            w.rel, w.object = None, box(f)
+
+    f.creep, go = lose, w.go
+    w.go = lambda goal, limit: (went.append(goal), go(goal, limit))[1]
+    r = f.run(box(f))
+    assert (r["stage"], len(went)) == ("drive", 1) and "not in the hand" in r["error"]

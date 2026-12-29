@@ -5,6 +5,7 @@ A pose is a 4x4 matrix [m]. The furniture is the triangle meshes of the file, in
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -81,6 +82,29 @@ def spot(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, 
     """A place on the furniture in front of a robot at x, y that looks at it: `inset` behind the front edge, with `room` above and
     HAND + spread free to each side, as near as possible to straight ahead. None if there is none. Neither the furniture itself
     (a door, a divider) nor the `others` (what stands on it or before it) may be in the way of the hand. level: heights to look at."""
+    return next(spots(mesh, x, y, yaw, room, inset, spread, others, level), None)
+
+
+def row(places: Iterator[Spot], n: int, pitch: float) -> list[Spot]:
+    """The first n of the places that are `pitch` [m] or more apart sideways (the hand comes from the front), or from one end if more
+    fit that way. Fewer if there are no more."""
+    def side(p: Spot) -> float:
+        return p.y * math.cos(p.yaw) - p.x * math.sin(p.yaw)
+
+    first = list(places)
+    best: list[Spot] = []
+    for order in (first, sorted(first, key=side)):
+        out: list[Spot] = []
+        for p in order:
+            if len(out) < n and all(abs(side(p) - side(q)) > pitch - 1e-6 for q in out):
+                out.append(p)
+        best = max(best, out, key=len)
+    return best
+
+
+def spots(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, spread: float = 0.0, others: Any = (),
+          level: tuple[float, float] = LEVEL, span: float = 0.5) -> Iterator[Spot]:
+    """All places of spot(), 5 cm apart and up to span [m] to each side, the one nearest to straight ahead first."""
     wide = HAND + spread
     f, s = np.array([math.cos(yaw), math.sin(yaw)]), np.array([-math.sin(yaw), math.cos(yaw)])
     reach = np.arange(0.0, 2.0, STEP)
@@ -89,10 +113,10 @@ def spot(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, 
     for m in (mesh, *others):
         q = m.points[:, :2] - (x, y)
         a, b, z = q @ f, q @ s, m.points[:, 2]
-        if a.max() > 0 and a.min() < 2 and b.max() > -1 and b.min() < 1:
+        if a.max() > 0 and a.min() < 2 and b.max() > -span - 0.5 and b.min() < span + 0.5:
             across.append(Mesh(np.column_stack([a, z, b]), m.triangles))
             ahead.append(Mesh(np.column_stack([b, z, a]), m.triangles))
-    for off in sorted(np.arange(-0.5, 0.5 + 1e-9, 0.05), key=abs):
+    for off in sorted(np.arange(-span, span + 1e-9, 0.05), key=abs):
         # three columns per distance: the middle and the two sides of the hand
         side = [heights(mesh, np.array([x, y]) + np.outer(reach, f) + (off + k) * s) for k in (-wide, 0.0, wide)]
         found: list[tuple[float, dict[int, float]]] = []  # a height, and where it (within 1 cm) is free: distance -> height there
@@ -116,8 +140,7 @@ def spot(mesh: Mesh, x: float, y: float, yaw: float, room: float, inset: float, 
         if deep:
             _, top, edge = min(deep)
             p = np.array([x, y]) + (edge + inset) * f + off * s
-            return Spot(float(p[0]), float(p[1]), top, yaw)
-    return None
+            yield Spot(float(p[0]), float(p[1]), top, yaw)
 
 
 def pose(xyz: Any, rotation: Any = None) -> np.ndarray:

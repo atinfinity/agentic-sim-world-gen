@@ -164,6 +164,31 @@ box ends within 5 cm of its place on the table, tilted by no more than 10 degree
 little off its place (`--spread`, `--turn`, `--seed`). Where the box, the door and the robot are comes from the simulator, not from
 a camera. The physics runs on the CPU, as for `open_eval`. Writes `<scene>/nav2_eval/fetch.json`.
 
+## `tidy_eval`
+
+A robot with an arm (`agentic-sim-world-gen add-robot --model ridgeback_franka`) clears a table: it takes several different things and puts each
+on its own piece of furniture, again and again. It reports, **for each thing**, how often it ended in the right place:
+
+```bash
+agentic-sim-world-gen moveit-scene <scene>
+ros2 run agentic_sim_world_gen_ros tidy_eval <scene> --isaac-python <venv>/bin/python --from table \
+  --thing sugar_box=shelf --thing soup_can=shelf --thing mustard_bottle=desk --rounds 5
+```
+
+It needs what `carry_eval` needs, but a robot or a package from an older version may have to be made again (it says so, with
+the command). The things are scans of the YCB set in the assets of Isaac Sim: `sugar_box`, `soup_can`,
+`mustard_bottle`, `pudding_box`, `gelatin_box` and `potted_meat_can`. The hand comes from the front and closes on the thin side, so it
+cannot take the `cracker_box`, `tuna_can`, `mug` and `bowl`; it says why when one of them is asked for. The things stand in a row, their
+places 25 cm apart, each round in another order and a little off (`--spread`, `--turn`, `--seed`). They are taken in the order of the
+command line, so one that is knocked over on the table before its turn counts as failed itself (in `take`). A thing counts as placed when it stands
+within 5 cm of its place, tilted by no more than 10 degrees, and still does when the others have been put down (if not, it failed in `later`).
+Each has a flat foot under the scan, whose own underside is uneven: the mustard bottle fell over on it. To put a thing down the robot
+goes 12 cm nearer than to take one, or the arm does not get a low thing down to a low shelf (tried: 0.64 m high).
+The physics is computed on the CPU (`cpu:=true`): on the GPU of Isaac Sim 6.1 a desk that can move rocked by a few mm with the things on
+it, no robot near, and the mustard bottle fell over within 2 s; on the CPU nothing moved in 40 s.
+Where the things and the robot are comes from the simulator, not from a camera. Nothing is picked up from the floor. Writes
+`<scene>/nav2_eval/tidy.json`.
+
 ## `cart_eval`
 
 An AGV (`agentic-sim-world-gen add-robot --model iw_hub`) drives under a cart, lifts it, carries it to another place and puts it down, again and

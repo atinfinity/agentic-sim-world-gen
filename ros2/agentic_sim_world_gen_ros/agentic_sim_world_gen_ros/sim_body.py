@@ -22,11 +22,12 @@ class StageError(Exception):
 
 
 class SimBody:
-    """/cmd_vel and one thing that is moved about, by topics and services. nav: a Nav2Client, for the clock and the pose of the robot."""
+    """/cmd_vel and the things that are moved about, by topics and services. nav: a Nav2Client, for the clock and the pose of the robot."""
 
     def __init__(self, nav: Any, topics: dict[str, str]):
         self._nav, self._topics = nav, topics
-        self.entity = ""
+        self.entity = ""  # the thing that was put last
+        self._entities: dict[str, str] = {}
 
     def _connect(self, n: Any) -> None:
         """More topics of the node n."""
@@ -89,10 +90,11 @@ class SimBody:
         """The thing to this pose on the map, at rest; the first time it is added to the scene."""
         from geometry_msgs.msg import PoseStamped
 
-        if self.entity:
+        if name in self._entities:
+            self.entity = self._entities[name]
             self.move(self.entity, at)
             return
-        self.entity = self._ask("SpawnEntity", name=name, uri=uri, initial_pose=PoseStamped(pose=_message(at))).entity_name
+        self.entity = self._entities[name] = self._ask("SpawnEntity", name=name, uri=uri, initial_pose=PoseStamped(pose=_message(at))).entity_name
         self.wait(1.0)
 
     def move(self, entity: str, at: np.ndarray) -> None:
@@ -103,8 +105,8 @@ class SimBody:
         self.wait(1.0)
 
     def where(self, entity: str = "") -> np.ndarray:
-        """The pose of the thing on the map, or of something else in the scene."""
-        p = self._ask("GetEntityState", entity=entity or self.entity).state.pose
+        """The pose of the thing that was put last on the map, or of something else: by the name it was put with, or that of the scene."""
+        p = self._ask("GetEntityState", entity=self._entities.get(entity, entity) or self.entity).state.pose
         return arm_scene.pose((p.position.x, p.position.y, p.position.z),
                               arm_scene.from_quaternion(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w))
 
@@ -128,7 +130,8 @@ def repeat(starts: list[Any], run: Callable[[Any], dict[str, Any]], check: Calla
             alive()
         out["runs"].append(row)
         bringup_eval.write_json(path, out)
-        print(f"run {k}/{len(starts)}: {row['status']}" + (f" ({row['stage']}: {row['error']})" if row["error"] else ""), file=sys.stderr, flush=True)
+        what = f", {row['thing']}" if "thing" in row else ""
+        print(f"run {k}/{len(starts)}{what}: {row['status']}" + (f" ({row['stage']}: {row['error']})" if row["error"] else ""), file=sys.stderr, flush=True)
         if (every or row["status"] != ok) and k < len(starts) and (why := recover()):
             out["next"] = why
             bringup_eval.write_json(path, out)

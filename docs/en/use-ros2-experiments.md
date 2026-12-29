@@ -503,6 +503,71 @@ worked. A run took 136 to 150 s (median 142 s). The box ended 0.3 to 8.5 mm off 
 In the run that failed, the door stopped at 64° during the pull. It stops like this when the handle slips out of the fingers, but the
 cause in this run was not looked into. Other refrigerators were not tried.
 
+## Clear a table
+
+A [robot with an arm](use-ros2-robot.md#a-robot-with-an-arm) takes several different things from a table, one by one, and puts each on
+its own piece of furniture. `tidy_eval` does this again and again and prints, **for each thing**, how often it ended in the right place.
+
+![The arm takes the things from a table one by one and puts them on a shelf and a desk](../images/ros2_tidy.gif)
+
+The video runs at 20x speed. The first three things go to the shelf at the back, the other three to the desk on the right.
+
+```bash
+ros2 run agentic_sim_world_gen_ros tidy_eval <scene> --isaac-python <venv>/bin/python --from table \
+  --thing sugar_box=shelf --thing soup_can=shelf --thing mustard_bottle=desk --rounds 5
+```
+
+Prepare the scene as in [Carry an object to another piece of furniture](#carry-an-object-to-another-piece-of-furniture). If a robot or a
+package that you made earlier is too old, it stops and prints the command that makes it again. The tool puts the things there; do not add
+them to the scene.
+
+The shapes and masses are those of everyday things of the YCB set (scans of real things, in the assets of Isaac Sim). These six work:
+
+| Name | Thing | Depth x width x height [cm] | Mass |
+|---|---|---|---|
+| `sugar_box` | box of sugar | 9.3 x 4.5 x 17.6 | 0.51 kg |
+| `soup_can` | can of soup | 6.8 x 6.8 x 10.2 | 0.35 kg |
+| `mustard_bottle` | bottle of mustard | 9.6 x 5.8 x 19.1 | 0.60 kg |
+| `pudding_box` | box of pudding | 11.4 x 3.9 x 9.0 | 0.19 kg |
+| `gelatin_box` | box of gelatin | 8.9 x 3.0 x 7.3 | 0.10 kg |
+| `potted_meat_can` | can of meat | 10.2 x 5.8 x 8.4 | 0.37 kg |
+
+- The hand comes level from the front and closes on the thin side. So a thing may be at most 7 cm wide, 12 cm deep and 1 kg, and must be
+  6 to 20 cm high. Ask for the cracker box, the tuna can, the mug or the bowl, and it refuses and prints the size.
+- The things stand in a row, their places at least 25 cm apart sideways. Each round has another order; each thing is moved by up to
+  `--spread` (default and limit 0.03 m) and turned by up to `--turn` (default 10°). The same `--seed` gives the same rows. Where they are
+  put down, the places are 25 cm apart as well. If there is no room for all of them, it says how many fit and stops before the simulator starts.
+- A thing counts as placed when it stands within 5 cm of its place, tilted by no more than 10°. It is looked at again each time another
+  thing has been put down; if it has moved or fallen by then, it counts as failed (`later`).
+- The things are taken in the order of the command line. One that is knocked over on the table before its turn counts as failed itself
+  (in `take`).
+- After a failure the robot goes back to its start, and the thing is moved to where it should have gone, out of the way of the next one.
+  So is a thing that failed in `later`.
+- The result is `<scene>/nav2_eval/tidy.json`: `things` has `tried` and `placed` for each thing, `runs` the stages and times of each run.
+
+**The physics runs on the CPU** (`tidy_eval` starts it with `cpu:=true`). On the GPU, a desk that can move rocked by a few mm with the
+three things on it, no robot near, and the mustard bottle fell over within 2 s. On the CPU nothing moved in 40 s (Isaac Sim 6.1.0, RTX
+2080 Ti).
+
+**Where the things and the robot are comes from the simulator.** No camera tells the things apart. They collide as convex hulls, with a
+friction of 0.5. The underside of a scan is uneven, and the mustard bottle fell over on it, so each has a flat foot added. None of this
+was measured on the real things, so the numbers do not predict how often a real robot would succeed. Nothing is picked up from the floor.
+
+Results in a room of 6.4 x 5.2 m, from a table 81 cm high to a shelf at 64 cm and a desk of 76 cm (Isaac Sim 6.1.0,
+`--rounds 5 --seed 7`, sim time): 27 of 30 ended in the right place.
+
+| Thing | To | Placed | Time of a run (median) | Off its place (most) | Failed |
+|---|---|---|---|---|---|
+| `sugar_box` | shelf | 5/5 | 65 s | 12 mm | |
+| `soup_can` | shelf | 5/5 | 84 s | 16 mm | |
+| `gelatin_box` | shelf | 4/5 | 83 s | 8 mm | fell over when put down |
+| `mustard_bottle` | desk | 4/5 | 69 s | 19 mm | fell over when put down |
+| `pudding_box` | desk | 5/5 | 71 s | 18 mm | |
+| `potted_meat_can` | desk | 4/5 | 68 s | 38 mm | was not in the hand after the lift |
+
+The cause of the three failures was not looked into. Five runs for each thing are too few to say that one is harder than another. Other
+rooms were not tried.
+
 ## An AGV carries a cart
 
 An [AGV](use-ros2-robot.md#an-agv-that-lifts-carts) (`--model iw_hub`) drives under a cart, lifts it, carries it to another place
