@@ -1,6 +1,6 @@
 """Open a robot layer (robot.usda from `agentic-sim-world-gen add_robot`) in Isaac Sim 6.1 (headless), play it and keep stepping,
 with the ROS 2 side done by one rclpy node in this process. On exit (time up, SIGINT or SIGTERM) print one JSON:
-the robot's first and last position (of its articulation root; base_link of a robot that slides), frames, elapsed seconds, simulated seconds, RTF.
+the robot's first and last position (of its articulation root; base_link of a robot that slides, the chassis of iw.hub), frames, elapsed seconds, simulated seconds, RTF.
 
 How it works: the asset's OmniGraphs and RTX LiDAR below --prim are deactivated at start (their prims are
 listed in the log; OmniGraphs elsewhere, e.g. the doors, keep running). The physics-step callbacks do the rest:
@@ -17,6 +17,10 @@ With robot.json "arm" the arm and its gripper are driven like a real one's, e.g.
   /joint_states               sensor_msgs/JointState, every physics step: the arm's joints and the fingers
   /joint_command              sensor_msgs/JointState -> position targets of the joints it names (JointDrives); others stay
   /tf_static                  also base_link -> the arm's base link (the other links: robot_state_publisher)
+With robot.json "lift" (iw.hub) the lift that raises a cart is moved up and down:
+  /lift/command               std_msgs/Float32: how high [m], from 0 (down) to lift.max; it moves at lift.speed
+  /lift/position              std_msgs/Float32, 10 Hz of sim time: how high it is [m]
+  What stands on the raised lift is not in /scan, as a real AGV masks the legs of the cart it carries.
 With robot.json "camera" (add-robot --camera) the main loop also publishes, after each render, at camera.hz
 of sim time (Replicator annotators rgb and distance_to_image_plane on a render product of camera.prim):
   /camera/image_raw (rgb8), /camera/depth/image_raw (32FC1, m), /camera/camera_info, /camera/depth/camera_info
@@ -97,6 +101,7 @@ FRAME_KEYS = ("odom", "base_link", "base_scan")
 DRIVE_KEYS = ("left_joint", "right_joint", "wheel_radius", "wheel_separation")
 SLIDE_KEYS = ("x_joint", "y_joint", "yaw_joint")  # the drive of a robot that slides over the floor
 ARM_KEYS = ("base", "joints", "home", "fingers", "open", "grip_force")
+LIFT_KEYS = ("joint", "max", "speed", "plate")
 LIDAR_KEYS = ("rays", "range_min", "range_max", "hz", "intensity")
 SLIDE_DAMPING = (1e5, 1e5, 1e6)  # [N s/m, N s/m, N m s/rad] of the base joints: 100 N push such a robot 1 mm/s
 FINGER_GAINS = (1e4, 200.0)  # stiffness [N/m], damping [N s/m]; "grip_force" [N] of robot.json is the limit
@@ -113,6 +118,8 @@ def load_robot(usd_path: str | Path) -> dict:
     sections = [("topics", TOPIC_KEYS), ("frames", FRAME_KEYS), ("drive", SLIDE_KEYS if slides(robot) else DRIVE_KEYS), ("lidar", LIDAR_KEYS)]
     if "arm" in robot:
         sections += [("arm", ARM_KEYS), ("topics", ("joint_states", "joint_command"))]
+    if "lift" in robot:
+        sections += [("lift", LIFT_KEYS), ("topics", ("lift_command", "lift_position"))]
     for section, keys in sections:
         got = robot.get(section)
         if not isinstance(got, dict):
@@ -147,6 +154,20 @@ def frame_prim(stage, prim, name: str):
     from pxr import Usd
 
     return next((p for p in Usd.PrimRange(prim) if p.GetName() == name), None)
+
+
+def moving_body(tracked, base_prim, sliding: bool):
+    """The prim that moves with the robot; tracked: its articulation root. The root of a robot that slides is fixed to the
+    world: base_link is the body that moves. Where the articulation root is no body itself (iw.hub) it stays where
+    it was placed too, and it is the body that carries base_link."""
+    from pxr import UsdPhysics
+
+    if sliding:
+        return base_prim
+    p = tracked if tracked.HasAPI(UsdPhysics.RigidBodyAPI) else base_prim
+    while p and not p.HasAPI(UsdPhysics.RigidBodyAPI):
+        p = p.GetParent()
+    return p or tracked
 
 
 def missing_prim(stage, robot: dict, paths: list[str]) -> str | None:
@@ -215,6 +236,47 @@ class JointDrives:
             for i in self.fingers:
                 out[i] = max(self.goal[i], mean - self.SQUEEZE, 0.0)
         return out
+
+
+class LiftDrive:
+    """Position target of a lift: it goes from where it is to `goal` at `speed` [m/s], between 0 and `top` [m]."""
+
+    def __init__(self, top: float, speed: float) -> None:
+        self.top, self.speed, self.goal, self.target = float(top), float(speed), 0.0, 0.0
+
+    def command(self, z: float) -> None:
+        if math.isfinite(z):
+            self.goal = min(self.top, max(0.0, float(z)))
+
+    def step(self, dt: float) -> bool:
+        """One physics step; whether the target moved."""
+        old, most = self.target, self.speed * dt
+        self.target += min(most, max(-most, self.goal - self.target))
+        return self.target != old
+
+
+LOAD_GAP = 0.01  # [m] what is on the lift is at most this far above its plate
+
+
+def lift_height(b) -> float:
+    """How high the lift of robot b is [m], not how high it was told to be."""
+    return float(b.art.get_dof_positions().numpy()[0][b.i_lift[0]])
+
+
+def on_lift(sq, lift: dict, height: float, pos, q, own: str) -> set[str]:
+    """The rigid bodies on the plate of a lift raised by `height` [m]; pos, q (w, x, y, z): the pose of base_link."""
+    cx, cy, cz = lift["plate"]["centre"]
+    at = np.asarray(pos, float) + quat_to_rot(*q) @ np.array([cx, cy, cz + height + LOAD_GAP / 2])
+    found: set[str] = set()
+
+    def hit(h) -> bool:
+        if h.rigid_body and not is_self_hit(h.rigid_body, own):
+            found.add(h.rigid_body)
+        return True
+
+    a, b = lift["plate"]["size"]
+    sq.overlap_box((a / 2, b / 2, LOAD_GAP / 2), tuple(map(float, at)), (float(q[1]), float(q[2]), float(q[3]), float(q[0])), hit, False)
+    return found
 
 
 def _wrap(a: float) -> float:
@@ -408,12 +470,13 @@ def trace(org, d, rmax: float, cast, kind, seen_deg: float) -> float:
     return math.inf
 
 
-def nearest_hit(sq, root_path: str, o, d, length: float, own: bool, skip: set):
-    """cast() of trace() with the PhysX scene query sq: hits on the robot under root_path count only if own."""
+def nearest_hit(sq, root_path: str, o, d, length: float, own: bool, skip: set, load=frozenset()):
+    """cast() of trace() with the PhysX scene query sq: hits on the robot under root_path count only if own, those on the
+    bodies `load` never."""
     best = [None]
 
     def hit(h) -> bool:
-        if h.collision not in skip and (own or not is_self_hit(h.rigid_body, root_path)) and (
+        if h.collision not in skip and h.rigid_body not in load and (own or not is_self_hit(h.rigid_body, root_path)) and (
                 best[0] is None or h.distance < best[0][0]):
             best[0] = (h.distance, h.collision, (h.normal[0], h.normal[1], h.normal[2]))
         return True
@@ -1312,7 +1375,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     if cam and not (cam_prim and cam_prim.IsValid()):
         finish(1, f"camera prim {cam['prim']} not found in {args.usd}: run add-robot --camera again")
     base_name, scan_name = frame_prim_name(robot, "base_link"), frame_prim_name(robot, "base_scan")
-    sliding, arm = slides(robot), robot.get("arm")
+    sliding, arm, lift = slides(robot), robot.get("arm"), robot.get("lift")
     xc = UsdGeom.XformCache()
 
     def find(b) -> None:
@@ -1336,8 +1399,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         b.scan_off = np.array(rel.ExtractTranslation(), float)  # base_scan in base_link
         qr = rel.ExtractRotationQuat()
         b.scan_q = (qr.GetReal(), *qr.GetImaginary())  # w, x, y, z
-        # The root of a robot that slides is fixed to the world: base_link is the body that moves.
-        b.body = b.base_prim if sliding else b.tracked
+        b.body = moving_body(b.tracked, b.base_prim, sliding)
         # PhysX gives the pose of the articulation's root, which may be another link (base_footprint -> base_link)
         b.base_off, b.base_q = pose_in(xc.GetLocalToWorldTransform(b.base_prim), xc.GetLocalToWorldTransform(b.body))
         b.arm_at = None
@@ -1516,6 +1578,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     from pxr import PhysicsSchemaTools, UsdUtils
 
     drive, lidar, topics = robot["drive"], robot["lidar"], robot["topics"]
+    lift_joints = [lift["joint"]] if lift else []
     drive_joints = [drive[k] for k in (SLIDE_KEYS if sliding else DRIVE_KEYS[:2])]
     arm_joints = [*arm["joints"], *arm["fingers"]] if arm else []
     physx, stage_id = get_physx_simulation_interface(), UsdUtils.StageCache.Get().GetId(stage).ToLongInt()
@@ -1527,14 +1590,17 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             dof, why = list(b.art.dof_names), None
         except Exception as e:
             dof, why = [], f"cannot read the robot's joints: {e}"
-        if absent := [j for j in (*drive_joints, *arm_joints) if j not in dof]:
+        if absent := [j for j in (*drive_joints, *arm_joints, *lift_joints) if j not in dof]:
             why = why or f"joints {' / '.join(absent)} not in {dof}"
             app.update()  # the timeline may show a stop one update late
             if timeline.is_stopped():
                 finish(3, f"the physics stopped in the first update (timeline stopped); see the log for a PhysX error. {why}")
             finish(1, why)
         b.n_dof, b.i_drive, b.i_arm = len(dof), [dof.index(j) for j in drive_joints], [dof.index(j) for j in arm_joints]
-        b.moves = RigidPrim(str(b.body.GetPath())) if sliding else b.art  # whose pose is the robot's
+        b.moves = b.art if b.body == b.tracked else RigidPrim(str(b.body.GetPath()))  # whose pose is the robot's
+        b.i_lift, b.lift, b.load = [dof.index(j) for j in lift_joints], None, set()
+        if lift:
+            b.lift = LiftDrive(lift["max"], lift["speed"])
         b.start, b.arm = [0.0] * b.n_dof, None
         if sliding:  # by speed alone, held by the damping: the asset's position drives would pull it back to the start
             b.art.set_dof_gains([[0.0] * 3], [list(SLIDE_DAMPING)], dof_indices=b.i_drive)
@@ -1612,6 +1678,10 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
 
             b.pub_joints = node.create_publisher(JointState, top["joint_states"], 10)
             node.create_subscription(JointState, top["joint_command"], _on_joints, 10)
+
+        if b.lift:
+            b.pub_lift = node.create_publisher(Float32, top["lift_position"], 10)
+            node.create_subscription(Float32, top["lift_command"], lambda m: b.lift.command(m.data), 10)
 
     for k, b in enumerate(bots):
         connect(b, args.sensor_seed + k)
@@ -1712,6 +1782,8 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             if b.arm:
                 b.arm.reset()
                 b.arm_targets = None
+            if b.lift:
+                b.lift.command(0.0)
             b.cmd["v"] = b.cmd["vy"] = b.cmd["w"] = 0.0
             b.prev, b.targets = None, [0.0] * b.n_dof  # apply_reset wrote zeros
             if b.drift:
@@ -1736,6 +1808,9 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             for i, s in zip(b.i_drive, speeds):
                 tg[i] = s
             b.targets = write_targets(b.art, tg, b.targets, b.wake)
+            if b.lift and b.lift.step(dt):
+                b.wake()
+                b.art.set_dof_position_targets([[b.lift.target]], dof_indices=b.i_lift)
             if b.arm:
                 want = b.arm.targets(at[b.i_arm])
                 if b.arm_targets is None or max(abs(x - y) for x, y in zip(want, b.arm_targets)) > 1e-6:
@@ -1785,9 +1860,10 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             org, dirs = scan_rays(pos, q, b.scan_off, b.local)
             o3 = (float(org[0]), float(org[1]), float(org[2]))
             dist = np.full(n, math.inf)
+            b.load = on_lift(sq, lift, lift_height(b), pos, q, b.path) if b.lift and b.lift.target > 0 else set()
 
             def cast(o, d, length: float, own: bool, skip: set):
-                return nearest_hit(sq, b.path, o, d, length, own, skip)
+                return nearest_hit(sq, b.path, o, d, length, own, skip, b.load)
 
             for i in range(n):
                 if optics:
@@ -1796,7 +1872,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
                 best = [math.inf]
 
                 def hit(h, best=best) -> bool:
-                    if not is_self_hit(h.rigid_body, b.path) and h.distance < best[0]:
+                    if not is_self_hit(h.rigid_body, b.path) and h.rigid_body not in b.load and h.distance < best[0]:
                         best[0] = h.distance
                     return True
 
@@ -1816,6 +1892,8 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             b.scan_s += time.perf_counter() - c0
             b.nscan += 1
 
+    lift_every = every(physics_hz, 10.0)
+
     def on_post(dt, _ctx) -> None:
         if stop:
             return
@@ -1824,6 +1902,8 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         pub_clock.publish(Clock(clock=to_time(st["t"])))
         for b in bots:
             sense(b, st["t"])
+            if b.lift and st["k"] % lift_every == 0:
+                b.pub_lift.publish(Float32(data=lift_height(b)))
             if b.arm:
                 j = JointState()
                 j.header.stamp, j.name = to_time(st["t"]), arm_joints

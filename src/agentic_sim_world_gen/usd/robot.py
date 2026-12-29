@@ -7,6 +7,7 @@ asset at /World/Robot with its variants.
     /World/Robot       Xform, reference to the asset, variants ROS and Sensors = Enabled
         <camera_mount parent>/agentic_sim_world_gen_camera   Camera (with camera=True only), looking along the base's +X
         <camera_mount parent>/agentic_sim_world_gen_camera_housing   its collider (guide)
+        <parent>/<frame>   Xform of a frame the asset has no prim for (added_frames, iw.hub)
         <caster link>/agentic_sim_world_gen_ball   ball collider (guide) in place of the asset's box (TurtleBot3)
 
 /clock /odom /tf /scan are published and /cmd_vel is subscribed by scripts/isaac/ros_run.py. The wheel and
@@ -118,6 +119,33 @@ ROBOTS: dict[str, dict[str, Any]] = {
         # on the front edge of the body, which the housing does not pass
         "camera_mount": {"parent": "base_link", "xyz": [0.45, 0.0, 0.31], "parent_z": 0.01},
     },
+    # Idealworks iw.hub, an AGV that drives under a cart and lifts it. Values read from the 6.1 asset, whose root is
+    # the middle of the drive axle, 0.08 m above the ground.
+    "iw_hub": {
+        "asset": "/Isaac/Robots/Idealworks/iwhub/iw_hub.usd",
+        "variants": {},
+        "root_z": 0.08,  # [m] the root above the ground: the wheels' radius
+        "radius": 1.09,  # [m] the circle about base_link through the rear corners: the body is far off-centre
+        "footprint": [[0.40, 0.33], [0.40, -0.33], [-1.03, -0.33], [-1.03, 0.33]],
+        "height": 0.23,  # [m] the lift down
+        "topics": {"clock": "/clock", "tf": "/tf", "tf_static": "/tf_static", "scan": "/scan", "odom": "/odom",
+                   "cmd_vel": "/cmd_vel", "lift_command": "/lift/command", "lift_position": "/lift/position"},
+        "frames": {"odom": "odom", "base_link": "base_link", "base_scan": "base_scan"},
+        # the asset has neither prim: Xforms added below `parent`, at xyz [m] in it. base_link is on the ground
+        "added_frames": {"base_link": {"parent": "chassis", "xyz": [0.0, 0.0, -0.08]},
+                         "base_scan": {"parent": "chassis", "xyz": [0.35, 0.0, 0.07]}},
+        "drive": {"left_joint": "left_wheel_joint", "right_joint": "right_wheel_joint",
+                  "wheel_radius": 0.08, "wheel_separation": 0.5793},
+        # The asset has no LiDAR. This one is made up: all around (the robot itself is skipped), in the front of the body
+        "lidar": {"rays": 360, "range_min": 0.1, "range_max": 20.0, "hz": 10, "intensity": 200.0, "z": 0.15},
+        # joint, its highest position [m] and the speed it is moved at [m/s] (made up); plate: the top of the lift when it is
+        # down, in base_link (centre, then size in x and y) [m]
+        "lift": {"joint": "lift_joint", "max": 0.04, "speed": 0.02, "plate": {"centre": [-0.256, 0.0, 0.227], "size": [1.01, 0.65]}},
+        "frictionless": [],  # the casters are frictionless balls already
+        "odom_hz": 30,
+        # in front of the lift, below its top; the housing ends inside the body's front face
+        "camera_mount": {"parent": "chassis", "xyz": [0.37, 0.0, 0.08], "parent_z": 0.08},
+    },
 }
 
 CAMERA_NAME = "agentic_sim_world_gen_camera"
@@ -180,14 +208,27 @@ def _no_collision(stage: Usd.Stage, pairs: list[tuple[str, str]]) -> None:
         api.CreateFilteredPairsRel().AddTarget(f"{ROBOT_PRIM}/{b}")
 
 
+def _keep_overs(stage: Usd.Stage, link: Sdf.Path) -> None:
+    """Define made `link` and what is above it typeless defs: below ROBOT_PRIM they stay overs on the referenced asset."""
+    for p in link.GetPrefixes():
+        if p.pathElementCount > Sdf.Path(ROBOT_PRIM).pathElementCount:
+            stage.GetRootLayer().GetPrimAtPath(p).specifier = Sdf.SpecifierOver
+
+
+def _added_frames(stage: Usd.Stage, added: dict[str, dict[str, Any]]) -> None:
+    """An Xform for each frame that the asset has no prim for."""
+    for name, f in added.items():
+        link = Sdf.Path(f"{ROBOT_PRIM}/{f['parent']}")
+        UsdGeom.Xform.Define(stage, link.AppendChild(name)).AddTranslateOp().Set(Gf.Vec3d(*f["xyz"]))
+        _keep_overs(stage, link)
+
+
 def _ball_casters(stage: Usd.Stage, casters: dict[str, dict[str, Any]]) -> None:
     """A ball collider in each caster link (relative to ROBOT_PRIM) instead of the asset's own collider `replaces`."""
     for rel, c in casters.items():
         link = Sdf.Path(f"{ROBOT_PRIM}/{rel}")
         ball = UsdGeom.Sphere.Define(stage, link.AppendChild(BALL_NAME))
-        for p in link.GetPrefixes():  # as in _camera: the asset's links stay overs
-            if p.pathElementCount > Sdf.Path(ROBOT_PRIM).pathElementCount:
-                stage.GetRootLayer().GetPrimAtPath(p).specifier = Sdf.SpecifierOver
+        _keep_overs(stage, link)
         r = c["radius"]
         ball.CreateRadiusAttr(r)
         ball.CreateExtentAttr([(-r, -r, -r), (r, r, r)])
@@ -200,11 +241,9 @@ def _camera(stage: Usd.Stage, spec: dict[str, Any]) -> None:
     """The camera prim below the mount link: USD cameras look along -Z with +Y up, so rotate XYZ (90, 0, -90)
     to look along the link's +X with +Z up (camera_link in ROS)."""
     path = Sdf.Path(camera_prim(spec))
-    links = [p for p in path.GetParentPath().GetPrefixes() if p.pathElementCount > Sdf.Path(ROBOT_PRIM).pathElementCount]
     cam = UsdGeom.Camera.Define(stage, path)
     box = UsdGeom.Cube.Define(stage, path.GetParentPath().AppendChild(CAMERA_NAME + "_housing"))
-    for p in links:  # Define made the asset's links typeless defs: they stay overs on the referenced asset
-        stage.GetRootLayer().GetPrimAtPath(p).specifier = Sdf.SpecifierOver
+    _keep_overs(stage, path.GetParentPath())
     focal, h_ap, v_ap = camera_lens(CAMERA["width"], CAMERA["height"], CAMERA["hfov_deg"])
     cam.CreateFocalLengthAttr(focal)
     cam.CreateHorizontalApertureAttr(h_ap)
@@ -230,8 +269,8 @@ def asset_ref(spec: dict[str, Any]) -> str:
 def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], ref: str, x: float, y: float,
                 yaw_deg: float, z: float = 0.01, camera: bool = False,
                 others: Sequence[tuple[str, float, float, float, float]] = ()) -> Path:
-    """Write `out` (a .usda) over scene_usd with the robot `spec` (a ROBOTS row: variants, frictionless,
-    no_collision, camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
+    """Write `out` (a .usda) over scene_usd with the robot `spec` (a ROBOTS row: variants, added_frames,
+    frictionless, no_collision, camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
     yaw_deg about +Z, with the camera of CAMERA when `camera`. `others` (prim path, x, y, z, yaw_deg) are copies of it.
     scene_usd is only read. Overwrites out."""
     scene_usd, out = Path(scene_usd), Path(out)
@@ -251,6 +290,7 @@ def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], re
     xf = UsdGeom.Xformable(robot)
     xf.AddTranslateOp().Set(Gf.Vec3d(x, y, z))
     xf.AddRotateZOp().Set(float(yaw_deg))
+    _added_frames(stage, spec.get("added_frames", {}))
     _ball_casters(stage, spec.get("ball_casters", {}))
     _frictionless(stage, spec.get("frictionless", []))
     _no_collision(stage, spec.get("no_collision", []))

@@ -276,7 +276,7 @@ def test_camera_prim(scene):
     assert info["topics"]["scan"] == "/scan"
 
 
-@pytest.mark.parametrize("model", ["turtlebot3_burger", "nova_carter", "ridgeback_franka"])
+@pytest.mark.parametrize("model", ["turtlebot3_burger", "nova_carter", "ridgeback_franka", "iw_hub"])
 def test_camera_image_starts_inside_its_housing(scene, model):
     """what touches the robot is never nearer than the near clip, or it would vanish from the image."""
     from agentic_sim_world_gen.usd.robot import ROBOTS, camera_prim
@@ -402,7 +402,7 @@ def test_tb3_has_no_frame_prims(scene):
     assert "frame_prims" not in json.loads((scene / "ros" / "robot.json").read_text())
 
 
-@pytest.mark.parametrize("model", ["turtlebot3_burger", "nova_carter", "ridgeback_franka"])
+@pytest.mark.parametrize("model", ["turtlebot3_burger", "nova_carter", "ridgeback_franka", "iw_hub"])
 @pytest.mark.parametrize("camera", [False, True])
 def test_write_layer_spec_matches_add_robot(scene, tmp_path, model, camera):
     """write_layer takes (spec, ref); for a ROBOTS row it writes the same bytes as add_robot, and robot.json

@@ -324,8 +324,8 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         x, y, yaw = _at(row)
     spec = prep["row"] if prep else _robot.ROBOTS[model]
     warnings: list[str] = []
-    # a URDF's root link may be above the ground (at the axle): higher by what its wheels reach below it
-    lift = max(0.0, -prep["uspec"].wheel_bottom) if prep else 0.0
+    # the root link may be above the ground (at the axle); a URDF's by what its wheels reach below it
+    lift = max(0.0, -prep["uspec"].wheel_bottom) if prep else float(spec.get("root_z", 0.0))
     z = round(FLOOR_CLEARANCE + lift, 4)
     try:
         scene = core.load(d)
@@ -431,6 +431,8 @@ def add_robot(scene_dir: str | Path, model: str = "turtlebot3_burger", place: st
         info["footprint"] = spec["footprint"]
     if spec.get("arm"):  # ros_run.py: /joint_states and /joint_command
         info["arm"] = spec["arm"]
+    if spec.get("lift"):  # ros_run.py: /lift/command and /lift/position
+        info["lift"] = spec["lift"]
     if spec.get("max_speed"):  # [m/s]; for the Nav2 parameters
         info["max_speed"] = spec["max_speed"]
     if spec.get("frame_prims"):  # frames whose prim in the asset has another name (ros_run.py)

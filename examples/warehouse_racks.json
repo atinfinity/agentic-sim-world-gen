@@ -5,6 +5,7 @@
   "objects": [
     {"id": "racks", "label": "パレットラック", "query": "warehouse rack", "alt_queries": ["pallet rack", "shelving rack"],
      "min_size": [2.0, 0.8, 2.0], "max_size": [3.5, 1.5, 6.0],
+     "fixed": true,
      "layout": {"against_wall": "south"},
      "array": {"count": 6, "rows": 4, "aisle": 3.2, "alternate": true}},
     {"id": "forklift", "label": "フォークリフト", "query": "forklift", "min_size": [1.8, 0.9, 1.8], "max_size": [3.5, 1.6, 3.0],

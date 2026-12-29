@@ -33,6 +33,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
   unreachable although the robot fits through. Nav2 was checked with it only back and forth between two rooms with a
   0.9 m opening, not in a furnished room.
 - `--model ridgeback_franka` puts a mobile base with an arm there (see [A robot with an arm](#a-robot-with-an-arm)).
+- `--model iw_hub` puts an AGV there that drives under a cart and lifts it (see [An AGV that lifts carts](#an-agv-that-lifts-carts)).
 - `ros2-pkg` writes `<scene>/ros2_pkg/<name>/` (replaced whole on every run). `--name` defaults to the scene
   folder's name, made a valid ROS 2 package name. `--maintainer "Name <email>"` sets `package.xml`'s maintainer
   (the default is a placeholder). It warns when `nav/` or `scene.usda` was made from an earlier version of the
@@ -158,6 +159,48 @@ desk and the shelf (once each). Several of these robots at once have not been ch
 
 To move the arm with MoveIt 2 and have it carry a box from a shelf to a desk, see
 [Carry an object to another piece of furniture](use-ros2-experiments.md#carry-an-object-to-another-piece-of-furniture).
+
+## An AGV that lifts carts
+
+`--model iw_hub` is an Idealworks iw.hub, an AGV that drives under a cart, lifts it with its plate and carries it.
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene> --radius 0.4
+uv run agentic-sim-world-gen add-robot <scene> --model iw_hub
+uv run agentic-sim-world-gen ros2-pkg <scene>
+```
+
+![The AGV lifts a cart, drives ahead, turns, sets the cart down and drives away](../images/ros2_lift.gif)
+
+Here `/lift/command` lifts a cart of 50 kg, `/cmd_vel` carries it, and the AGV sets it down and leaves. The cart was made
+separately; `add-robot` does not add one.
+
+- Move the lift with `/lift/command` (`std_msgs/Float32`, the height in m). 0 is down and 0.04 the top; a value outside stops at
+  the limit. It moves at 0.02 m/s, so the way up takes about 2 s. `/lift/position` (10 Hz) has the current height. `/reset_pose`
+  lowers it.
+
+    ```bash
+    ros2 topic pub --once /lift/command std_msgs/msg/Float32 "{data: 0.04}"
+    ```
+
+- It can carry a cart that is one rigid body, has a free space below it higher than 0.23 m and wider than 0.66 m, and a flat
+  underside lower than 0.267 m above the floor. A `fixed` object is not lifted.
+- While the lift is up, what stands on it is left out of `/scan`, as a real AGV masks the legs of its cart. Only the rigid body
+  that touches the plate is left out: legs or wheels that are bodies of their own stay in the scan.
+- `base_link` is on the floor below the middle of the two drive wheels. The body is longer to the back, so the check of the start
+  and Nav2 use its rectangle (`footprint`: 0.40 m ahead, 1.03 m behind, 0.33 m to each side). It is 0.23 m high.
+- The asset has no LiDAR, so one is added 0.35 m ahead of `base_link` and 0.15 m up. Its place and range were chosen for this
+  tool and are not the real robot's.
+- Nav2 does not know the size of the cart on the lift. For a cart larger than the body, change the `footprint` of the costmaps to
+  the cart's. Nav2 avoids the cart as an obstacle, so drive the last stretch under it with `/cmd_vel`.
+
+In Isaac Sim 6.1, Nav2 drove it through the warehouse of `examples/warehouse_racks.json` (24 x 16 m). It reached two places at
+the racks (`dock:racks.r2c2` and `dock:racks.r1c0`) but not the one at the pallets (`dock:pallets.r0c2`), where AMCL's position was
+off by 0.3 to 0.5 m. `turtlebot3_burger` does not reach that place either, so this is not a matter of the robot. The cause is not
+known.
+
+The racks of this warehouse are `"fixed": true`. With loose racks, both runs that moved the lift or the wheels ended early because
+the GPU physics stopped. All runs with fixed racks went through to the end.
 
 ## Limits of the robot's motion
 

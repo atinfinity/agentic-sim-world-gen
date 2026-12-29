@@ -36,7 +36,8 @@ def scene(tmp_path, monkeypatch):
     shutil.copytree(FIXTURE, tmp_path / "s1")
     p = tmp_path / "s1" / "ros" / "robot.json"
     data = json.loads(p.read_text())
-    data["topics"] = {"clock": "/asw_test/clock", "cmd_vel": "/cmd_vel", "joint_command": "/joint_command"}
+    data["topics"] = {"clock": "/asw_test/clock", "cmd_vel": "/cmd_vel", "joint_command": "/joint_command",
+                      "lift_command": "/lift/command"}
     p.write_text(json.dumps(data))
     monkeypatch.setenv("AGENTIC_SIM_WORLD_GEN_OUT", str(tmp_path))
     monkeypatch.setenv("ROS_DOMAIN_ID", "77")

@@ -102,10 +102,11 @@ flowchart LR
 | `/scan` | 5 Hz, 360 rays, 0.16 to 8.0 m (like the LDS-02). Raycasts against the colliders |
 | `/cmd_vel` | input (Twist). The last command is kept until a new one arrives |
 | `/joint_states`, `/joint_command` | only for [a robot with an arm](use-ros2-robot.md#a-robot-with-an-arm): the joint angles (60 Hz) and the input (both JointState) |
+| `/lift/position`, `/lift/command` | only for [an AGV that lifts carts](use-ros2-robot.md#an-agv-that-lifts-carts): the height of the lift in m (10 Hz) and the input (both Float32) |
 | `/people/poses` | with `people:=N`: where the people are (PoseArray, `map` frame, 10 Hz) |
 
 These are the values of the TurtleBot3 Burger. Nova Carter scans at 10 Hz, 0.05 to 30 m, in the frame
-`front_2d_lidar`; `ridgeback_franka` at 10 Hz, 0.06 to 10 m, in `front_laser`; a URDF robot uses the `lidar` of its spec. The rays follow only the yaw of the robot, so a tilted body does not
+`front_2d_lidar`; `ridgeback_franka` at 10 Hz, 0.06 to 10 m, in `front_laser`; `iw_hub` at 10 Hz, 0.1 to 20 m, in `base_scan`; a URDF robot uses the `lidar` of its spec. The rays follow only the yaw of the robot, so a tilted body does not
 scan the floor.
 
 With `add-robot --camera` also:

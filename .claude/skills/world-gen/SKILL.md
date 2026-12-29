@@ -230,6 +230,8 @@ When `status` / `get_scene` carries one of these (the user acted on the preview 
    - **Rows of the same thing** (warehouse racks, classroom desks, pallets along a wall): one object with
      `array` {count, rows, spacing, aisle, alternate, back_to_back}, placed as a block by `layout` (see
      examples/warehouse_racks.json). Racks: `alternate: true`, `aisle` ~3.0 for forklifts, ~1.2 for people.
+     For a run with a robot give racks full of goods `"fixed": true`: with loose ones the GPU physics stopped within
+     10 s of an iw_hub starting to move (2 of 2 runs).
      Store gondolas / double-sided shelves: `back_to_back: true` (rows 2 = one island with shelves on both
      sides). Never fake it with `front_offset_deg: 180`, which makes the declared front the back panel.
      Desk islands with chairs: two arrays at the same position (desks `back_to_back`, chairs `alternate` with
