@@ -172,7 +172,7 @@ def run_main_loop(rr, monkeypatch, out, state="playing", dies_at=1.0, hang_at=()
         "result": {"frames": 0}, "cleanup": [lambda: end_part("cleanup")], "st": st,
         "stop": [], "run": {"t0": None, "ask": None, "control": None}, "ask": None, "doors": [], "lifts": [], "people": [], "cam": None, "node": None, "position": lambda: end_part("position"),
         "robot": {"drive": {"left_joint": "l", "right_joint": "r", "wheel_radius": 0.1, "wheel_separation": 0.3}, "lidar": {}, "topics": {}},
-        "sliding": False, "arm": None,
+        "sliding": False, "arm": None, "lift": None,
         "bots": [types.SimpleNamespace(tracked=types.SimpleNamespace(GetPath=lambda: "/World/Robot"), tilt=0.0, scan_s=0.0, nscan=0)],
         "get_physx_simulation_interface": lambda: None, "stage": None,
         "UsdUtils": types.SimpleNamespace(StageCache=types.SimpleNamespace(Get=lambda: types.SimpleNamespace(

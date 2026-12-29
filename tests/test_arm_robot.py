@@ -204,7 +204,7 @@ def test_a_step_of_the_run(rr, drives):
     start = [0.0] * 3 + drives.home
     b = types.SimpleNamespace(art=Art([1.0, 2.0, math.pi / 2, *drives.home]), arm=drives, arm_targets=None, start=start, n_dof=12,
                               i_drive=[0, 1, 2], i_arm=list(range(3, 12)), cmd={"v": 0.0, "vy": 0.0, "w": 0.0}, targets=None,
-                              reset={"req": False, "w0": None}, prev=None, drift=None, pos=None, wake=lambda: None, path="/World/Robot")
+                              reset={"req": False, "w0": None}, prev=None, drift=None, pos=None, wake=lambda: None, path="/World/Robot", lift=None)
     on_cmd, on_pre = run_inner(rr, {"b": b, "bots": [b], "stop": [], "arm": ARM, "sliding": True, "lifts": [], "node": None,
                                     "robot": {"radius": 0.62}, "drive": SPEC["drive"], "st": {"t": 1.0},
                                     "rclpy": types.SimpleNamespace(spin_once=lambda *a, **k: None)}, "_on_cmd", "on_pre")
@@ -231,10 +231,10 @@ def test_a_step_of_the_run(rr, drives):
 
 @pytest.mark.parametrize("sliding", [True, False])
 def test_whose_pose_is_the_robots(rr, sliding):
-    """The root of a robot that slides is fixed to the world."""
-    lines = [n for n in ast.walk(inner("play_world")) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) in ("b.body", "b.moves")]
-    assert len(lines) == 2
-    b = types.SimpleNamespace(base_prim=types.SimpleNamespace(GetPath=lambda: "base_link"), tracked="root", art="art")
-    exec(compile(ast.Module(sorted(lines, key=lambda n: n.lineno), []), "ros_run.py", "exec"),  # noqa: S102
-         {"b": b, "sliding": sliding, "RigidPrim": lambda path: f"body {path}"})
-    assert (b.body, b.moves) == ((b.base_prim, "body base_link") if sliding else ("root", "art"))
+    """The root of a robot that slides is fixed to the world. (Which body moves: tests/test_agv_robot.py)"""
+    lines = [n for n in ast.walk(inner("play_world")) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "b.moves"]
+    assert len(lines) == 1
+    body = types.SimpleNamespace(GetPath=lambda: "base_link") if sliding else "root"
+    b = types.SimpleNamespace(body=body, tracked="root", art="art")
+    exec(compile(ast.Module(lines, []), "ros_run.py", "exec"), {"b": b, "RigidPrim": lambda path: f"body {path}"})  # noqa: S102
+    assert b.moves == ("body base_link" if sliding else "art")

@@ -17,6 +17,7 @@ uv run agentic-sim-world-gen ros2-pkg <scene>           # ros2_pkg/<name>/
 - `--camera`で RGB-D カメラを足す(トピックは[こちら](use-ros2-launch.md#トピック))。
 - `--model nova_carter`で、TurtleBot3 Burger の代わりに Isaac Sim の Nova Carter を置く。半径は 0.66 m(`base_link`から後ろの角まで)だが、置けるかの確認と Nav2 は、円でなく本体の四角(`footprint`、前 0.14 m・後ろ 0.607 m・左右 0.25 m)を使う。`nav-map`の半径が幅の半分(0.25 m)より小さいと warning が出る。`--radius 0.66`にすると、実際は通れる 0.9 m の開口も届かないと出る。Nav2 で確かめたのは、0.9 m の開口がある 2 部屋の往復だけ。家具の多い部屋は確かめていない。
 - `--model ridgeback_franka`で、腕の付いた台車を置く([腕のあるロボット](#腕のあるロボット))。
+- `--model iw_hub`で、台車の下に潜って持ち上げる AGV を置く([台車を持ち上げる AGV](#台車を持ち上げる-agv))。
 - `ros2-pkg`は`<scene>/ros2_pkg/<name>/`に書く(毎回まるごと置き換える)。`--name`の既定はシーンのフォルダ名で、ROS 2 のパッケージ名に使える形に直す。`--maintainer "Name <email>"`で`package.xml`の maintainer を指定する(既定は仮の値)。`nav/`や`scene.usda`が今のシーンより古いと warning を出す(例: 編集のあと compose していない`scene.usda`。`compose`→`nav-map`→`ros2-pkg`の順でやり直す)。
 
 パッケージの中身:
@@ -117,6 +118,36 @@ uv run agentic-sim-world-gen ros2-pkg <scene>
 Isaac Sim 6.1 で、幅 1.2 m の開口でつながった 2 部屋(9 × 4.5 m)を Nav2 で走らせ、隣の部屋・机の前・棚の前の 3 か所に着いた(各 1 回)。2 台以上は確かめていない。
 
 MoveIt 2 で腕を動かし、棚の箱を机へ運ばせるには[物をつかんで別の家具へ運ぶ](use-ros2-experiments.md#物をつかんで別の家具へ運ぶ)。
+
+## 台車を持ち上げる AGV
+
+`--model iw_hub`は、台車の下に潜り、昇降台で持ち上げて運ぶ AGV、Idealworks iw.hub。
+
+```bash
+uv run agentic-sim-world-gen nav-map <scene> --radius 0.4
+uv run agentic-sim-world-gen add-robot <scene> --model iw_hub
+uv run agentic-sim-world-gen ros2-pkg <scene>
+```
+
+![AGV が台車を持ち上げ、前へ進んで曲がり、台車を下ろして走り去る](images/ros2_lift.gif)
+
+50 kg の台車を`/lift/command`で持ち上げ、`/cmd_vel`で運び、下ろして離れる様子。台車は別に用意した物で、`add-robot`は置かない。
+
+- 昇降台は`/lift/command`(`std_msgs/Float32`、高さ [m])で動かす。0 が下、0.04 が一番上で、範囲の外の値は限界で止まる。0.02 m/s で動くので、上がりきるまで約 2 秒。今の高さは`/lift/position`(10 Hz)に出る。`/reset_pose`で下がる。
+
+    ```bash
+    ros2 topic pub --once /lift/command std_msgs/msg/Float32 "{data: 0.04}"
+    ```
+
+- 運べるのは、1 つの剛体で、下に高さ 0.23 m・幅 0.66 m より広い空きがあり、床から 0.267 m より低い所に平らな底がある台車。`fixed`の物は持ち上がらない。
+- 昇降台が上がっている間、載っている物は`/scan`に出ない(実機の AGV が、運ぶ台車の脚をマスクするのと同じ)。消えるのは昇降台に触れている剛体だけなので、脚や車輪が別の剛体の台車では、それらが残る。
+- `base_link`は 2 つの駆動輪の中央の真下。車体は後ろに長いので、置けるかの確認と Nav2 は車体の四角(`footprint`、前 0.40 m・後ろ 1.03 m・左右 0.33 m)を使う。高さは 0.23 m。
+- アセットに LiDAR は無いので、`base_link`の前 0.35 m・上 0.15 m に足す。この位置と範囲はこのツールで決めた値で、実機の仕様ではない。
+- Nav2 は載せた台車の大きさを知らない。車体からはみ出す台車を運ぶときは、costmap の`footprint`を台車の大きさに変える。台車は障害物として避けるので、下に潜る最後の区間は`/cmd_vel`で動かす。
+
+Isaac Sim 6.1 で、`examples/warehouse_racks.json`の倉庫(24 × 16 m)を Nav2 で走らせると、棚の前の 2 か所(`dock:racks.r2c2`・`dock:racks.r1c0`)には着き、パレットの前(`dock:pallets.r0c2`)には着かなかった。着かなかった走行では、AMCL の位置が 0.3〜0.5 m ずれていた。`turtlebot3_burger`でも同じ場所に着かないので、このロボットの問題ではない。原因は確かめていない。
+
+この倉庫の棚は`"fixed": true`にしてある。固定しない棚で昇降台や車輪を動かした 2 回は、どちらも途中で GPU の物理が止まった。棚を固定した走行は、すべて最後まで動いた。
 
 ## ロボットの動きの限界
 

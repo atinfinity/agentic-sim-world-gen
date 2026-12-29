@@ -28,6 +28,7 @@ NAV2: dict[str, dict[str, float]] = {
     "turtlebot3_burger": {"inflation_radius": 0.3, "max_speed": 0.22},
     "nova_carter": {"inflation_radius": 1.0},  # [m]; 3x its radius (0.66) would close most doorways
     "ridgeback_franka": {"inflation_radius": 1.0},
+    "iw_hub": {"inflation_radius": 1.2},  # [m]; covers its radius (1.09)
 }
 
 TEMPLATE_SPEED = 0.5  # [m/s] vx_max and the velocity smoother's limits in nav2_params.jazzy.yaml

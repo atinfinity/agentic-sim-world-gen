@@ -3,7 +3,7 @@
 
 string spec                # scene spec: JSON text (starts with "{"), or the path of a spec file on the server's machine
 string name                # folder under the server's output_root; empty: the spec's "name"
-string robot               # turtlebot3_burger (when empty), nova_carter or ridgeback_franka
+string robot               # turtlebot3_burger (when empty), nova_carter, ridgeback_franka or iw_hub
 string start               # name in nav/places.json where the robot starts; empty: the first start place
 bool camera                # add an RGB-D camera
 bool replace               # replace a scene of the same name; otherwise such a goal fails

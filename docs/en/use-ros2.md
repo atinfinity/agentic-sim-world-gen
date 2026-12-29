@@ -2,7 +2,7 @@
 
 Preview (experimental)
 
-Put a robot (TurtleBot3 Burger, Nova Carter, Ridgeback Franka with its arm, or your own URDF) into a finished scene, write a ROS 2 Jazzy package for it (launch, map, Nav2
+Put a robot (TurtleBot3 Burger, Nova Carter, Ridgeback Franka with its arm, the cart-lifting iw.hub, or your own URDF) into a finished scene, write a ROS 2 Jazzy package for it (launch, map, Nav2
 parameters, rviz config) and drive it in Isaac Sim with Nav2. A second MCP server on the ROS 2 side starts the
 package, checks its topics and sends the scene's places to Nav2 as goals. Nav2 also runs [without a simulator](use-ros2-launch.md#nav2-without-a-simulator).
 
