@@ -70,6 +70,10 @@ class World:
     def to_joints(self, start, goal):
         return [(0.0, start), (1.0, goal)]
 
+    def free(self, q):
+        assert tuple(q) in self.poses
+        return True
+
     def hand(self, q):
         return self.poses[tuple(q)]
 
@@ -237,6 +241,18 @@ def test_spot():
     assert arm_scene.spot(bay, 0.46, 0.5, math.pi / 2, 0.25, 0.08) is not None
     s = arm_scene.spot(bay, 0.46, 0.5, math.pi / 2, 0.25, 0.08, 0.05)
     assert s is None or not 0.2 < s.x < 0.72
+
+
+def test_spot_at_other_heights():
+    high = join(block(0, 1, 1.4, 1, 1.4, 1.42), block(0, 1, 0.1, 1, 1.4, 0.12))
+    assert arm_scene.spot(high, 0.5, 0.5, math.pi / 2, 0.25, 0.08) is None
+    assert arm_scene.spot(high, 0.5, 0.5, math.pi / 2, 0.25, 0.08, level=(1.3, 1.5)).z == pytest.approx(1.42)
+
+
+def test_toward():
+    assert carry_eval.toward((1.0, 2.0, 0.0), (1.005, 2.0, 0.01)) is None
+    assert carry_eval.toward((1.0, 2.0, 0.0), (1.0, 5.0, 0.0)) == pytest.approx((0, 0.15, 0))
+    assert carry_eval.toward((1.0, 2.0, 3.1), (1.0, 2.0, -3.1)) == pytest.approx((0, 0, 2 * math.pi - 6.2))  # the short way round
 
 
 def test_rotations():

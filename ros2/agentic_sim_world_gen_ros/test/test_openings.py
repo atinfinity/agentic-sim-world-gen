@@ -46,6 +46,18 @@ def test_split():
     assert rest == {}
 
 
+def test_a_part_carries_what_is_on_it():
+    p, shelf = part(), block(-0.1, -0.03, 0.9, 0.1, 0, 1.0)
+    n, k = len(BODY.triangles), len(p.mesh.triangles)
+    j = {"object": "chest", "kind": "slide", "axis": [0, -1, 0], "at": [0, 0, 0], "opens": 0.3}
+    whole = {"chest": join(BODY, p.mesh, shelf)}
+    moving = [{**j, "path": "/chest/d", "name": "d", "triangles": [[n, n + k + len(shelf.triangles)]]},
+              {**j, "path": "/chest/d/s", "name": "s", "triangles": [[n + k, n + k + len(shelf.triangles)]]}]
+    assert [q.carries for q in openings.split(whole, moving)[1]] == [("/chest/d/s",), ()]
+    moving[0]["triangles"] = [[n, n + k]]
+    assert [q.carries for q in openings.split(whole, moving)[1]] == [(), ()]
+
+
 def test_the_handle_of_a_drawer_and_of_a_door():
     h = openings.handle(part())
     assert h.at == pytest.approx([0, -openings.TIPS, 0.7]) and h.out == pytest.approx([0, -1, 0]) and h.upright
@@ -106,7 +118,7 @@ def test_the_base_stands_clear_of_the_part_on_its_way(kind):
     h = openings.handle(p)
     to = 0.25 if kind == "slide" else 60.0
     poses = [pose(h.at, openings.hand(h)), *openings.way(p, h, openings.hand(h), to)]
-    found = openings.stands(p, h, to, poses, {"chest": BODY}, FOOTPRINT, MOUNT, 0.28)
+    found = openings.stands(h, poses, [BODY, *openings.swept(p, to)], FOOTPRINT, MOUNT, 0.28)
     assert found
     half = tuple(np.abs(np.array(FOOTPRINT)).max(axis=0))
     for at in found:
@@ -114,4 +126,4 @@ def test_the_base_stands_clear_of_the_part_on_its_way(kind):
             assert not openings.hits(openings.moved(p.mesh, openings.opened(p, v)), at, half, (0.03, 0.3))
         assert not openings.hits(BODY, at, half, (0.03, 0.3))
     fence = block(-3, -0.9, 0, 3, -0.88, 0.2)
-    assert not openings.stands(p, h, to, poses, {"chest": BODY, "fence": fence}, FOOTPRINT, MOUNT, 0.28)
+    assert not openings.stands(h, poses, [BODY, fence, *openings.swept(p, to)], FOOTPRINT, MOUNT, 0.28)

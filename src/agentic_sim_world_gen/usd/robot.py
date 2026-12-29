@@ -28,6 +28,8 @@ from agentic_sim_world_gen import materials
 
 ROBOT_PRIM = "/World/Robot"
 MATERIAL = "FrictionlessMaterial"
+RUBBER_MATERIAL = "RubberMaterial"
+RUBBER = 1.0  # friction of `rubber` links, whatever they touch: a usual value for rubber on a dry surface, not a measured one
 META = ("upAxis", "metersPerUnit", "kilogramsPerUnit", "defaultPrim", "timeCodesPerSecond")
 
 ROBOTS: dict[str, dict[str, Any]] = {
@@ -112,6 +114,9 @@ ROBOTS: dict[str, dict[str, Any]] = {
                 "home": [0.0, -0.8, 0.0, -1.2, 0.0, 0.4, 0.785], "fingers": ["panda_finger_joint1", "panda_finger_joint2"],
                 "open": 0.04, "grip_force": 40.0},
         "frictionless": [],
+        # The tips of the Franka Hand are rubber; the asset gives them no material. At PhysX's default friction (0.5) the handle of
+        # a refrigerator's door slipped out of the fingers while they pulled it open.
+        "rubber": ["panda_leftfinger", "panda_rightfinger"],
         # Rigid bodies fixed to each other whose colliders overlap in the asset: the foot of the arm is 10 mm in the body. PhysX
         # pushed them apart all the time, and in some scenes that drove the robot off at 15 m/s without a command.
         "no_collision": [("base_link", "panda_link0")],
@@ -182,19 +187,19 @@ def camera_lens(width: int, height: int, hfov_deg: float) -> tuple[float, float,
     return focal, H_APERTURE, H_APERTURE * height / width
 
 
-def _frictionless(stage: Usd.Stage, rels: list[str]) -> None:
-    """A friction-0 physics material (combine mode min) on the collision prims `rels` under ROBOT_PRIM.
-    PhysxMaterialAPI is written by name: usd-core has no PhysxSchema."""
+def _friction(stage: Usd.Stage, rels: list[str], name: str, value: float, combine: str) -> None:
+    """A physics material `name` with friction `value` on the prims `rels` under ROBOT_PRIM. `combine` (min, max) says how it goes
+    with the friction of what they touch. PhysxMaterialAPI is written by name: usd-core has no PhysxSchema."""
     if not rels:
         return
-    mat = UsdShade.Material.Define(stage, f"{ROBOT_PRIM}/{MATERIAL}")
+    mat = UsdShade.Material.Define(stage, f"{ROBOT_PRIM}/{name}")
     prim = mat.GetPrim()
     api = UsdPhysics.MaterialAPI.Apply(prim)
-    api.CreateStaticFrictionAttr(0.0)
-    api.CreateDynamicFrictionAttr(0.0)
+    api.CreateStaticFrictionAttr(value)
+    api.CreateDynamicFrictionAttr(value)
     api.CreateRestitutionAttr(0.0)
     prim.AddAppliedSchema("PhysxMaterialAPI")
-    prim.CreateAttribute("physxMaterial:frictionCombineMode", Sdf.ValueTypeNames.Token).Set("min")
+    prim.CreateAttribute("physxMaterial:frictionCombineMode", Sdf.ValueTypeNames.Token).Set(combine)
     for rel in rels:
         over = stage.OverridePrim(f"{ROBOT_PRIM}/{rel}")
         UsdShade.MaterialBindingAPI.Apply(over).Bind(mat, UsdShade.Tokens.strongerThanDescendants,
@@ -270,7 +275,7 @@ def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], re
                 yaw_deg: float, z: float = 0.01, camera: bool = False,
                 others: Sequence[tuple[str, float, float, float, float]] = ()) -> Path:
     """Write `out` (a .usda) over scene_usd with the robot `spec` (a ROBOTS row: variants, added_frames,
-    frictionless, no_collision, camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
+    frictionless, rubber, no_collision, camera_mount) referenced from `ref` (a URL or a path; asset_ref(spec) for ROBOTS) at (x, y, z) [m], turned
     yaw_deg about +Z, with the camera of CAMERA when `camera`. `others` (prim path, x, y, z, yaw_deg) are copies of it.
     scene_usd is only read. Overwrites out."""
     scene_usd, out = Path(scene_usd), Path(out)
@@ -292,7 +297,8 @@ def write_layer(scene_usd: str | Path, out: str | Path, spec: dict[str, Any], re
     xf.AddRotateZOp().Set(float(yaw_deg))
     _added_frames(stage, spec.get("added_frames", {}))
     _ball_casters(stage, spec.get("ball_casters", {}))
-    _frictionless(stage, spec.get("frictionless", []))
+    _friction(stage, spec.get("frictionless", []), MATERIAL, 0.0, "min")
+    _friction(stage, spec.get("rubber", []), RUBBER_MATERIAL, RUBBER, "max")
     _no_collision(stage, spec.get("no_collision", []))
     if camera:
         _camera(stage, spec)

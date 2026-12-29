@@ -87,22 +87,33 @@ class SimBody:
 
     def put(self, name: str, uri: str, at: np.ndarray) -> None:
         """The thing to this pose on the map, at rest; the first time it is added to the scene."""
-        from geometry_msgs.msg import Point, Pose, PoseStamped, Quaternion
-        from simulation_interfaces.msg import EntityState
+        from geometry_msgs.msg import PoseStamped
 
-        x, y, z, w = arm_scene.to_quaternion(at[:3, :3])
-        p = Pose(position=Point(**dict(zip("xyz", map(float, at[:3, 3])))), orientation=Quaternion(x=x, y=y, z=z, w=w))
         if self.entity:
-            self._ask("SetEntityState", entity=self.entity, state=EntityState(pose=p))
-        else:
-            self.entity = self._ask("SpawnEntity", name=name, uri=uri, initial_pose=PoseStamped(pose=p)).entity_name
+            self.move(self.entity, at)
+            return
+        self.entity = self._ask("SpawnEntity", name=name, uri=uri, initial_pose=PoseStamped(pose=_message(at))).entity_name
         self.wait(1.0)
 
-    def where(self) -> np.ndarray:
-        """The pose of the thing on the map."""
-        p = self._ask("GetEntityState", entity=self.entity).state.pose
+    def move(self, entity: str, at: np.ndarray) -> None:
+        """Something of the scene to this pose on the map, at rest."""
+        from simulation_interfaces.msg import EntityState
+
+        self._ask("SetEntityState", entity=entity, state=EntityState(pose=_message(at)))
+        self.wait(1.0)
+
+    def where(self, entity: str = "") -> np.ndarray:
+        """The pose of the thing on the map, or of something else in the scene."""
+        p = self._ask("GetEntityState", entity=entity or self.entity).state.pose
         return arm_scene.pose((p.position.x, p.position.y, p.position.z),
                               arm_scene.from_quaternion(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w))
+
+
+def _message(at: np.ndarray) -> Any:
+    from geometry_msgs.msg import Point, Pose, Quaternion
+
+    x, y, z, w = arm_scene.to_quaternion(at[:3, :3])
+    return Pose(position=Point(**dict(zip("xyz", map(float, at[:3, 3])))), orientation=Quaternion(x=x, y=y, z=z, w=w))
 
 
 def repeat(starts: list[Any], run: Callable[[Any], dict[str, Any]], check: Callable[[], None], alive: Callable[[], None],

@@ -434,8 +434,74 @@ Results with a chest and a wardrobe of ArtVIP in a room of 4.6 x 4.0 m (Isaac Si
 | Drawer of the chest | 0.25 m | 10/10 | 0.248 to 0.254 m | 30 to 47 s |
 | Door of the wardrobe | 60° | 9/10 | 58.9 to 61.0° (the 9 that worked) | 42 to 53 s |
 
-In the run that failed, the arm opened the door to 60.2°, but it fell back to 29.7° while the hand let go and the arm went back. What
-pushed it was not looked into. Other furniture was not tried.
+In the run that failed, the arm opened the door to 60.2°, but it fell back to 29.7° while the hand let go and the arm went back. A
+later run that failed in the same way was filmed: the arm pushed the edge of the door while it folded. Now the way back is planned again
+after the hand lets go, 3 cm clear of the door where it really stands (the table was measured before that change).
+Robots and packages from older versions do not work with it: run `add-robot` and `ros2-pkg` again. Other furniture was
+not tried.
+
+## Take an object out of a refrigerator
+
+A [robot with an arm](use-ros2-robot.md#a-robot-with-an-arm) opens the door of a refrigerator, takes a box out and puts it on a table:
+the two above (`open_eval` and `carry_eval`) in one go. `fetch_eval` does this again and again and prints how often it worked and in
+which stage it failed.
+
+![The arm opens the door of a refrigerator, takes out a box and puts it on a table](../images/ros2_fetch.gif)
+
+The video runs at 4x speed.
+
+1. Put a refrigerator whose door moves and a table into the scene. ArtVIP has refrigerators
+   (`AGENTIC_SIM_WORLD_GEN_SOURCES=artvip`). Other furniture will do too if it has a door with upright hinges and a handle, and a
+   shelf behind it with room for the box. If the box goes into furniture such as a shelf, use `set_collider(…, "mesh")` on that
+   furniture before `compose`.
+2. Install MoveIt 2 (step 1 of [Carry an object to another piece of furniture](#carry-an-object-to-another-piece-of-furniture)).
+3. Run `compose`, `nav-map --radius 0.6`, `add-robot --model ridgeback_franka`, `ros2-pkg`, `moveit-scene` and colcon build.
+4. Run it in a terminal that has sourced the built package. The tool puts the box there; do not add one to the scene.
+
+    ```bash
+    ros2 run agentic_sim_world_gen_ros fetch_eval <scene> --isaac-python <venv>/bin/python --from fridge --to table --runs 10
+    ```
+
+A run has four stages:
+
+| Stage | What happens |
+|---|---|
+| `open` | drives to the door, takes the handle, opens it and lets go |
+| `take` | goes past the open door, reaches inside and takes the box out |
+| `drive` | drives to the table |
+| `put` | puts the box down |
+
+- `--door` names the door (default: one that the arm can use). `--by` is how far to open it (default 85°; at 60° the door was in the
+  way of the arm and there was no place for the box).
+- While the arm is inside, the door in MoveIt's planning scene is as far open as it really is.
+- Each run starts with the door shut. The box is moved to the side by up to `--spread` (default 0.03 m) and turned by up to `--turn`
+  (default 10°). The same `--seed` gives the same places.
+- A run counts when the box ends within 5 cm of its place on the table, tilted by no more than 10°. The result is
+  `<scene>/nav2_eval/fetch.json`.
+
+**Nav2 does not know that the door is open.** The LiDAR, 0.24 m above the floor, does not see a door higher up. So the base goes to and
+from the place where it takes the box on a straight line that is checked against the door (at the angle where it really stands). To the
+table it drives with Nav2 as usual: with a table right beside the door, that path may hit the open door. **Where the box, the door and
+the robot are comes from the simulator.** No camera looks for the box. The physics runs on the CPU, as for `open_eval`.
+
+**The friction of the fingers is 1.0** (set by `add-robot --model ridgeback_franka`; real finger tips are of rubber, and this is a
+common value for rubber, not a measured one). With the 0.5 that is the default in Isaac Sim, the handle slipped out of the fingers
+during the pull: in 2 of 3 runs the hand came off, at 48° and at 62°. A `ros/robot.usda` from an older version does not have it: run
+`add-robot` again with the same options.
+
+Results from a refrigerator to a table of ArtVIP in a room of 5.6 x 4.8 m (Isaac Sim 6.1.0, `--runs 10`, sim time): 9 of 10 runs
+worked. A run took 136 to 150 s (median 142 s). The box ended 0.3 to 8.5 mm off its place. In the 9 runs that worked, the door stayed
+82 to 84° open to the end.
+
+| Stage | Failed | Time (median) |
+|---|---|---|
+| `open` | 1 | 53 s |
+| `take` | 0 | 41 s |
+| `drive` | 0 | 30 s |
+| `put` | 0 | 18 s |
+
+In the run that failed, the door stopped at 64° during the pull. It stops like this when the handle slips out of the fingers, but the
+cause in this run was not looked into. Other refrigerators were not tried.
 
 ## An AGV carries a cart
 

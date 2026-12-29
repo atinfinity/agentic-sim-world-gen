@@ -96,7 +96,7 @@ def moveit_scene(scene_dir: str | Path, at: Sequence[float] | None = None, withi
     try:
         dest.parent.mkdir(exist_ok=True)
         atomic.write(dest, m.text(name, objs))
-        # for a reader that has to know whether the file still fits the scene (carry_eval), and what of it opens (open_eval)
+        # for a reader that has to know whether the file still fits the scene (carry_eval), and what of it opens (open_eval, fetch_eval)
         atomic.write(dest.with_suffix(".json"), json.dumps({"frame": "base" if base else "map", "at": list(at) if at else None,
                                                             "made_from": made_from, "moving": moving}))
     except OSError as e:

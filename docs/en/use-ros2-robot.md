@@ -130,6 +130,7 @@ Here `/cmd_vel` moves the base sideways, `/joint_command` moves the arm and the 
 
 - Move the arm with `/joint_command` (`sensor_msgs/JointState`). Only the joints in `name` move, to their `position` (rad, m for
   the fingers). The joints are `panda_joint1` to `panda_joint7` and the fingers `panda_finger_joint1` and `panda_finger_joint2`.
+  With a `header.stamp` up to 1 s ahead of `/clock`, they get there at that time, at an even speed.
 
     ```bash
     ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
