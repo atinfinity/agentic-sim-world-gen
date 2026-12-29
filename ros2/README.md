@@ -138,7 +138,7 @@ A place is where the robot stands with the cart on it: a name of `nav/places.jso
 (checked on the map before anything starts). Nav2 drives to 2 m behind the place, with the outline of the cart on both costmaps
 while it carries; the last metres are a straight line that `cart_eval` steers itself. The stages are `drive there`, `pick up`,
 `drive on` and `put down`. The cart is put into the simulation by the tool, a little off each time (`--spread`, `--turn`,
-`--seed`), and weighs `--kg`. It counts as carried when it stands within 10 cm and 5 degrees of its place. Where the cart is, and
+`--seed`), and weighs `--kg`. It counts as carried when it stands within 10 cm and 5 degrees of its place, tilted by no more than 2 degrees. Where the cart is, and
 the robot on the straight lines, comes from the simulator, not from a sensor. Writes `<scene>/nav2_eval/cart.json`.
 
 ## `nav2_people_eval`
