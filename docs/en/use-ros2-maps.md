@@ -110,6 +110,8 @@ Run the second line after `move_group` has started, where the same `robot_descri
   and a part of the room have the same name, only the thing is left out.
 - The shape is the visible mesh, not a bounding box, so a hand can reach between the boards of a shelf. Automatic doors
   are closed.
+- Drawers and doors that open are in the file shut. `moving` in the `<name>.json` next to it says which triangles move, about
+  or along which axis, and how far.
 - A thing with more than 20,000 triangles (`--max-triangles`) is made coarser by merging points that are near each other.
   The old and the new surface are at most 14 mm apart, and thin parts such as rods stay. The value used is printed for
   each thing. A thing that still has too many is written as it is, with a warning. Leave a margin for this distance when

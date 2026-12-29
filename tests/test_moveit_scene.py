@@ -256,7 +256,7 @@ def test_a_mesh_that_differs_is_not_reused():
              unit._replace(local=list(unit.local), faces=[*unit.faces[:-1], (0, k, k // 2)])]
     parts = [p._replace(path=f"/World/Objects/b/b_r0c{i}/Asset") for i, p in enumerate(parts)]
     a, b, c, d = moveit_scene.objects(parts)
-    assert a[1:] == b[1:] and bounds(c.points)[0][1] == 9.0 and d.triangles != a.triangles
+    assert a[1:5] == b[1:5] and bounds(c.points)[0][1] == 9.0 and d.triangles != a.triangles
 
 
 def test_what_collapses_to_a_line_or_a_point_is_kept():

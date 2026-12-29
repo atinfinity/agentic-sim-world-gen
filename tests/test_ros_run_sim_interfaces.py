@@ -177,7 +177,7 @@ def sim(rr, usd, monkeypatch):
             return 1, "", "/" + name
 
     def prim(path):
-        return NS(GetPath=lambda: path, HasAttribute=lambda a: prims[path])
+        return NS(GetPath=lambda: path, HasAttribute=lambda a: prims[path], GetTypeName=lambda: "Xform")
 
     stage = NS(GetPseudoRoot=lambda: NS(GetChildren=lambda: [prim(p) for p in prims]), GetPrimAtPath=lambda p: p in prims,
                Traverse=lambda: [prim(p) for p in (*prims, "/Render/Vars", "/OmniverseKit_Persp")])
@@ -210,14 +210,14 @@ def sim(rr, usd, monkeypatch):
            "SimulatorFeatures": NS(WORLD_UNLOADING=43, WORLD_TAGS=42), "WorldResource": Msg, "Resource": Msg, "Spawnable": Msg,
            "SpawnResult": NS(NAME_INVALID=102, UNSUPPORTED_FORMAT=103, NO_RESOURCE=104, UNSUPPORTED_ASSETS=108, INVALID_POSE=109)}
     for name, attrs in {
-            "omni": {}, "omni.physics": {}, "omni.physics.tensors": {"create_simulation_view": new_view},
+            "omni": {}, "warp": {}, "omni.physics": {}, "omni.physics.tensors": {"create_simulation_view": new_view},
             "isaacsim.core.simulation_manager": {"SimulationManager": views},
             "isaacsim.core.utils.extensions": {"enable_extension": lambda e: None},
             "isaacsim.ros2.sim_control.impl": {"simulation_control": sc},
             "rclpy": {}, "rclpy.executors": {"MultiThreadedExecutor": Executor},
             "isaacsim.storage.native": {"get_assets_root_path": lambda: ROOT},
             "pxr": {"Sdf": NS(Path=NS(IsValidPathString=lambda p: p.startswith("/"))), "Usd": NS(Stage=NS(Open=open_asset), PrimRange=lambda p: [link(k) for k in links if k.startswith(p.GetPath())]),
-                    "UsdGeom": NS(GetStageMetersPerUnit=lambda s: 1.0, GetStageUpAxis=lambda s: "Z")},
+                    "Gf": None, "UsdPhysics": None, "UsdGeom": NS(GetStageMetersPerUnit=lambda s: 1.0, GetStageUpAxis=lambda s: "Z")},
             "simulation_interfaces": {"msg": NS(**msg)}, "simulation_interfaces.msg": msg}.items():
         mod = types.ModuleType(name)
         mod.__dict__.update(attrs)

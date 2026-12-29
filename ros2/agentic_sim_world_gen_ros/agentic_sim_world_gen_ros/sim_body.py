@@ -106,19 +106,19 @@ class SimBody:
 
 
 def repeat(starts: list[Any], run: Callable[[Any], dict[str, Any]], check: Callable[[], None], alive: Callable[[], None],
-           recover: Callable[[], str | None], out: dict[str, Any], path: Path) -> None:
+           recover: Callable[[], str | None], out: dict[str, Any], path: Path, ok: str = CARRIED, every: bool = False) -> None:
     """A run from each of the starts; out["runs"] is written to path after each. check() raises EvalError once something has ended,
     alive() when Nav2 does not answer: a run that ends with it is not the robot's failure. recover() makes ready for the next run
-    after a failed one, or says why it cannot (out["next"])."""
+    after a failed one (every: after each), or says why it cannot (out["next"]). ok: the status of a run that did not fail."""
     for k, start in enumerate(starts, 1):
         row = run(start)
         check()
-        if row["status"] != CARRIED:
+        if row["status"] != ok:
             alive()
         out["runs"].append(row)
         bringup_eval.write_json(path, out)
         print(f"run {k}/{len(starts)}: {row['status']}" + (f" ({row['stage']}: {row['error']})" if row["error"] else ""), file=sys.stderr, flush=True)
-        if row["status"] != CARRIED and k < len(starts) and (why := recover()):
+        if (every or row["status"] != ok) and k < len(starts) and (why := recover()):
             out["next"] = why
             bringup_eval.write_json(path, out)
             return

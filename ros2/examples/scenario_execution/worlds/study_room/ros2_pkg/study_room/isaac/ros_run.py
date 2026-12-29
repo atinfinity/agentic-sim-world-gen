@@ -56,6 +56,8 @@ isaacsim.ros2.sim_control are there too (/load_world, /spawn_entity, /reset_simu
 that sim_control() replaces what does not fit an agentic-sim-world-gen scene: a world is one of the scenes in the folder the open scene is
 in, and is set up like the first one; a reset and a stop open the scene again, so the topics start anew with it; what can be
 added is limited to Isaac Sim's assets and the scene's own.
+--cpu puts PhysX on the CPU: on the GPU (Isaac Sim 6.1) a cabinet door that was set shut stood where it had been before as
+soon as the hand touched it, and slipped out of the fingers. A deformable body needs the GPU.
 Names, frames and rates come from robot.json next to the usd (the prims of base_link and base_scan are found by
 name below --prim, through robot.json "frame_prims" when the asset names them otherwise). The main loop renders at
 --render-hz and never runs faster than real time.
@@ -96,6 +98,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+PUT_UP = 0.01  # [m] add-robot puts a robot this far above the floor. One on wheels comes down, one that slides stays there
 TOPIC_KEYS = ("clock", "tf", "tf_static", "scan", "odom", "cmd_vel")
 FRAME_KEYS = ("odom", "base_link", "base_scan")
 DRIVE_KEYS = ("left_joint", "right_joint", "wheel_radius", "wheel_separation")
@@ -309,6 +312,22 @@ def apply_joint_reset(art, start: list[float]) -> None:
     art.set_dof_velocities([[0.0] * len(start)])
     art.set_dof_position_targets([start])
     art.set_dof_velocity_targets([[0.0] * len(start)])
+
+
+def start_joints(root, start: dict[str, float]) -> None:
+    """The joints below prim `root` start at these positions [rad or m], by name. Written before Play: PhysX would begin at the asset's own
+    ones, and an arm that sticks out in them starts inside the furniture in front of it."""
+    from pxr import Sdf, Usd
+
+    for p in Usd.PrimRange(root):
+        kind = {"PhysicsRevoluteJoint": "angular", "PhysicsPrismaticJoint": "linear"}.get(p.GetTypeName())
+        if kind is None or p.GetName() not in start:
+            continue
+        v = start[p.GetName()]
+        v = math.degrees(v) if kind == "angular" else v
+        p.AddAppliedSchema(f"PhysicsJointStateAPI:{kind}")
+        for name in (f"state:{kind}:physics:position", f"drive:{kind}:physics:targetPosition"):
+            p.CreateAttribute(name, Sdf.ValueTypeNames.Float).Set(v)
 
 
 RESET_WAIT_S = 0.5  # of sim time
@@ -894,6 +913,77 @@ def bad_pose(p) -> str | None:
     return None if abs(math.hypot(*q) - 1) < 0.01 else "the orientation is not a unit quaternion"
 
 
+def joint_value(joint, parent, child) -> tuple[float, float, float]:
+    """Where on its joint (PhysicsPrismaticJoint / PhysicsRevoluteJoint) a part is: m or rad, and how far the pose is from any that the joint
+    allows [m, rad]. parent, child: Gf.Matrix4d of the joint's body0 and body1 in the world, without scale."""
+    from pxr import Gf, Usd, UsdGeom, UsdPhysics
+
+    def frame(rel, pos, rot):
+        at = Gf.Vec3d(pos.Get())
+        if targets := rel.GetTargets():
+            m = UsdGeom.Xformable(joint.GetStage().GetPrimAtPath(targets[0])).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+            at = Gf.Vec3d(*(at[i] * m.GetRow3(i).GetLength() for i in range(3)))
+        return Gf.Matrix4d(Gf.Rotation(Gf.Quatd(rot.Get())), at)
+
+    j = UsdPhysics.Joint(joint)
+    k = "XYZ".index(joint.GetAttribute("physics:axis").Get())
+    m = (frame(j.GetBody1Rel(), j.GetLocalPos1Attr(), j.GetLocalRot1Attr()) * child * parent.GetInverse()
+         * frame(j.GetBody0Rel(), j.GetLocalPos0Attr(), j.GetLocalRot0Attr()).GetInverse())
+    shift, q = m.ExtractTranslation(), m.ExtractRotationQuat()
+    twist = 2 * math.atan2(q.GetImaginary()[k], q.GetReal())
+    twist = (twist + math.pi) % (2 * math.pi) - math.pi
+    if joint.GetTypeName() == "PhysicsPrismaticJoint":
+        slide = shift[k]
+        shift[k] = 0.0
+        return slide, shift.GetLength(), 2 * math.acos(min(1.0, abs(q.GetReal())))
+    swing = 2 * math.acos(min(1.0, math.hypot(q.GetReal(), q.GetImaginary()[k])))
+    return twist, shift.GetLength(), swing
+
+
+def set_joint(stage, view, path: str, pose, array) -> str | None:
+    """Moves a drawer or a door (a link of an articulation) along its joint; PhysX ignores a pose that is written to it. -> "" done,
+    why not, or None: the prim is not such a part. view: the physics view; array(values, "f" / "i", device): what its setters take."""
+    from pxr import Gf, UsdPhysics
+
+    joint = next((p for p in stage.Traverse() if p.GetTypeName() in ("PhysicsPrismaticJoint", "PhysicsRevoluteJoint")
+                  and [str(t) for t in UsdPhysics.Joint(p).GetBody1Rel().GetTargets()] == [path]), None)
+    if joint is None:
+        return None
+    for root in (p for p in stage.Traverse() if p.HasAPI(UsdPhysics.ArticulationRootAPI)):
+        art = view.create_articulation_view(str(root.GetPath()))
+        if art is None or not art.count or path not in (links := art.link_paths[0]):
+            continue
+        of = [str(t) for t in UsdPhysics.Joint(joint).GetBody0Rel().GetTargets()]
+        if str(joint.GetPath()) not in (dofs := art.dof_paths[0]) or not of or of[0] not in links:
+            return "it is not on a joint that can be set"
+
+        def matrix(x, y, z, qx, qy, qz, qw):
+            return Gf.Matrix4d(Gf.Rotation(Gf.Quatd(qw, qx, qy, qz)), Gf.Vec3d(x, y, z))
+
+        p, q = pose.position, pose.orientation
+        parent = matrix(*map(float, art.get_link_transforms().numpy()[0][links.index(of[0])]))
+        value, off, turned = joint_value(joint, parent, matrix(p.x, p.y, p.z, q.x, q.y, q.z, q.w))
+        if off > 0.02 or turned > math.radians(3):
+            return f"its joint does not let it go there: {off:.3f} m and {math.degrees(turned):.1f} deg off"
+        k = dofs.index(str(joint.GetPath()))
+        low, high = map(float, art.get_dof_limits().numpy()[0][k])
+        slides = joint.GetTypeName() == "PhysicsPrismaticJoint"
+        slack = 0.02 if slides else math.radians(3)
+        if not slides:  # the same pose is a full turn further on too: one in the limits, and of these the nearest to where it is
+            now = float(art.get_dof_positions().numpy()[0][k])
+            value = min((value + n * 2 * math.pi for n in (-1, 0, 1)), key=lambda v: (max(low - v, v - high, slack), abs(v - now)))
+        if max(low - value, value - high) > slack:
+            return "its joint ends before that: " + (f"{value:.3f} m of {low:.3f} to {high:.3f}" if slides else
+                                                     "{:.1f} deg of {:.1f} to {:.1f}".format(*map(math.degrees, (value, low, high))))
+        for get, put, v in ((art.get_dof_positions, art.set_dof_positions, min(max(value, low), high)),
+                            (art.get_dof_velocities, art.set_dof_velocities, 0.0)):
+            all_ = get().numpy().copy()
+            all_[0][k] = v
+            put(array(all_, "f", get().device), array([0], "i", get().device))
+        return ""
+    return None
+
+
 def ready_bodies(prim) -> None:
     """Put PhysxRigidBodyAPI on the rigid bodies from prim down. Isaac Sim's RigidPrim, which the services use, adds it where
     it is missing, and that makes PhysX build the body anew and drops the view of the robot's joints."""
@@ -908,6 +998,7 @@ def sim_control(args, stop: list, run: dict):
     """The services of isaacsim.ros2.sim_control, with those replaced that do not fit an agentic-sim-world-gen scene. rclpy has to be
     initialized. A handler runs in app.update(). To open a scene it puts run["ask"] there and waits: play_world() does it."""
     import omni.physics.tensors
+    import warp as wp
     from isaacsim.core.simulation_manager import SimulationManager
     from isaacsim.core.utils.extensions import enable_extension
 
@@ -984,6 +1075,12 @@ def sim_control(args, stop: list, run: dict):
             return f"it is not in metres with Z up (unit {m:g} m, {UsdGeom.GetStageUpAxis(stage)} up)"
         bad = {p.GetTypeName() for p in stage.Traverse()} & {"OmniGraph", "PhysicsScene"}
         return f"it has a {' and a '.join(sorted(bad))} of its own, which would disturb the scene" if bad else None
+
+    def on_joint(path: str, pose) -> str | None:
+        view = SimulationManager._physics_sim_view__warp
+        return None if view is None else set_joint(
+            current(), view, path, pose,
+            lambda v, kind, device: wp.array(v, dtype={"f": wp.float32, "i": wp.int32}[kind], device=device))
 
     class Control(sc.SimulationControl):
         stepping = False
@@ -1127,7 +1224,11 @@ def sim_control(args, stop: list, run: dict):
                 response.result = Result(result=Result.RESULT_OPERATION_FAILED, error_message=why)
                 return response
             with own_view():
-                return await super()._handle_set_entity_state(request, response)
+                why = on_joint(request.entity.rstrip("/"), request.state.pose)
+                if why is None:
+                    return await super()._handle_set_entity_state(request, response)
+            response.result = Result(result=Result.RESULT_OPERATION_FAILED if why else Result.RESULT_OK, error_message=why)
+            return response
 
         async def _spawn_single_entity_core(self, *a):
             if run["ask"]:  # between two objects of spawn_entities
@@ -1219,6 +1320,7 @@ def main() -> None:
     ap.add_argument("--sensor-seed", type=int, default=0, help="which rays --scan-drop takes, which way --odom-drift goes")
     ap.add_argument("--simulation-interfaces", action="store_true",
                     help="the standard simulation_interfaces services: load a world, add an object, pause, reset, ...")
+    ap.add_argument("--cpu", action="store_true", help="PhysX on the CPU, for the handles of furniture (default: the GPU)")
     args = ap.parse_args()
     for name, share in (("--scan-drop", args.scan_drop), ("--odom-drift", args.odom_drift)):
         if not 0 <= share < 1:
@@ -1376,6 +1478,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         finish(1, f"camera prim {cam['prim']} not found in {args.usd}: run add-robot --camera again")
     base_name, scan_name = frame_prim_name(robot, "base_link"), frame_prim_name(robot, "base_scan")
     sliding, arm, lift = slides(robot), robot.get("arm"), robot.get("lift")
+    up = PUT_UP if sliding else 0.0  # base_link is on the floor in /odom and /tf
     xc = UsdGeom.XformCache()
 
     def find(b) -> None:
@@ -1407,6 +1510,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
             if (link := frame_prim(stage, prim, arm["base"])) is None:
                 finish(1, f"prim {arm['base']} not found below {b.path}")
             b.arm_at = pose_in(xc.GetLocalToWorldTransform(link), xc.GetLocalToWorldTransform(b.base_prim))
+            b.arm_at[0][2] += up
 
     for b in bots:
         find(b)
@@ -1415,7 +1519,7 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
     result["base_in_tracked"] = [round(float(v), 5) for v in (*me.base_off, *me.base_q)]
     if cam:
         crel = xc.GetLocalToWorldTransform(cam_prim) * xc.GetLocalToWorldTransform(me.base_prim).GetInverse()
-        cam_off = np.array(crel.ExtractTranslation(), float)  # camera_link in base_link
+        cam_off = np.array(crel.ExtractTranslation(), float) + (0.0, 0.0, up)  # camera_link in base_link
         rows = camera_link_rows([list(crel.GetRow3(i)) for i in range(3)])
         cq = Gf.Matrix4d().SetRotate(Gf.Matrix3d(*rows.flatten().tolist())).ExtractRotationQuat()
         cam_q = (cq.GetReal(), *cq.GetImaginary())
@@ -1567,6 +1671,13 @@ def play_world(args, app, stop: list, result: dict, cleanup: list, hang, finish,
         if over():
             result["stopped_by_signal"] = bool(stop)
             finish(0)
+    if arm:
+        for b in bots:
+            start_joints(b.prim, {**dict(zip(arm["joints"], arm["home"])), **dict.fromkeys(arm["fingers"], arm["open"])})
+    if args.cpu:
+        from isaacsim.core.simulation_manager import SimulationManager
+
+        SimulationManager.set_device("cpu")
     hang.start()  # the physics steps from here on
     timeline.play()
     app.update()

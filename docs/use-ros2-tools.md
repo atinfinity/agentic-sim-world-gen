@@ -184,7 +184,7 @@ Isaac Sim 6.1.0 に入っている拡張`isaacsim.ros2.sim_control`を`ros_run.p
 | `delete_entity` | 一部 | 足した物だけ消せる。シーンの物とロボットは消せない |
 | `get_entities`、`get_entity_info`、`get_entity_bounds` | ○ | 名前は USD の prim のパス(足した物は`/<名前>`、ロボットは`/World/Robot`、2 台目からは`robot.json`の`others`の`prim`) |
 | `get_entity_state`、`get_entities_states` | ○ | 位置と速度。`/World/Robot`はロボットの本体の値を返す |
-| `set_entity_state` | 一部 | 物を動かす。ロボットと、それを含む`/World`は動かせない(出発点に戻すのは`reset_simulation`か`/reset_pose`) |
+| `set_entity_state` | 一部 | 物を動かす。ロボットと、それを含む`/World`は動かせない(出発点に戻すのは`reset_simulation`か`/reset_pose`)。引き出しと扉(`/World/…`の部品)は、動ける範囲の姿勢を渡すと、そこまで開く・閉まる。関節で動けない姿勢は断る |
 | `set_entity_info`、`get_named_poses`、`get_named_pose_bounds` | × | |
 
 × のサービスも出ていて、標準の「対応しない」(`RESULT_FEATURE_UNSUPPORTED`)を返す。

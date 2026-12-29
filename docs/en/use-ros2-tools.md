@@ -220,7 +220,7 @@ fit these scenes.
 | `delete_entity` | partly | only what was added, not the scene's things or the robot |
 | `get_entities`, `get_entity_info`, `get_entity_bounds` | yes | a name is the path of a USD prim: `/<name>` for an added object, `/World/Robot` for the robot, and `prim` of `others` in `robot.json` for more robots |
 | `get_entity_state`, `get_entities_states` | yes | pose and speed; for `/World/Robot`, those of the robot's body |
-| `set_entity_state` | partly | moves an object, but not the robot or `/World`, which contains it (`reset_simulation` or `/reset_pose` takes the robot back to its start) |
+| `set_entity_state` | partly | moves an object, but not the robot or `/World`, which contains it (`reset_simulation` or `/reset_pose` takes the robot back to its start). A drawer or a door (a part under `/World/…`) opens or shuts to the pose you give; a pose that its joint cannot reach is refused |
 | `set_entity_info`, `get_named_poses`, `get_named_pose_bounds` | no | |
 
 The services with "no" are there too and answer `RESULT_FEATURE_UNSUPPORTED`.

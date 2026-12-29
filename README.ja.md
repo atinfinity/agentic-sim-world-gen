@@ -204,7 +204,7 @@ usd-coreは`.venv`にだけ入れる（Isaac SimのPythonには入れない）�
 
 - ※ `simready-central`の索引はNVIDIA公式のSimReadyリポジトリのsubmissionsから作った（Apache-2.0、コミット固定）。非商用のライセンス（CC BY-NC など）のものは入れない。作り直し：`python scripts/build_simready_index.py --submissions <simready-centralのclone>/submissions --bbox --reuse src/agentic_sim_world_gen/data/simready_central.jsonl.gz`（`--reuse`は、コミットが変わっていない行を使い回す）。出所とライセンスは`NOTICE`
 - ※2 NVIDIAのダウンロードページには「自分のプロジェクトで自由に使える」とあるが、ファイルの再配布については書かれていない。シーンにアセットごと含めて配る前に確認する。作り直し：`python scripts/build_archvis_index.py`（USDを約8 GB取得する）
-- ※3 どれもデータセットの側で世界に固定してあり、小物も持ち上げられない（例外は、ベッドの枕など関節につながっていない付属品）。扉・引き出しは閉じて始まり、開けるには関節の目標値（`drive:…:targetPosition`）を変える（駆動の無い数点は目標値では動かない）。`fixed`の物、`fill`で中身を入れた棚（`fixed: false`を付ければ動く）、壁や天井に付けた物では、扉なども動かない。作り直し：`python scripts/build_artvip_index.py --cache <dir>`（USDを約5 GB取得する）
+- ※3 どれもデータセットの側で世界に固定してあり、小物も持ち上げられない（例外は、ベッドの枕など関節につながっていない付属品）。扉・引き出しは閉じて始まり、引き出しと縦の蝶番の扉は、開けた所で止まる（オーブンのような横の蝶番の扉、ふた、ボタンはばねで戻る）。ROS 2 では`set_entity_state`か[`open_eval`](docs/use-ros2-experiments.md#引き出しや扉を開ける)で開けられる。`fixed`の物、`fill`で中身を入れた棚（`fixed: false`を付ければ動く）、壁や天井に付けた物では、扉なども動かない。作り直し：`python scripts/build_artvip_index.py --cache <dir>`（USDを約5 GB取得する）
 - IsaacアセットをローカルやNucleusに置いている場合は`ISAAC_ASSETS_ROOT`にそのルート（`Isaac/`の親）を指定する。未設定なら公開のURLを参照する。
 - 床・壁の材質は、Isaac Sim同梱のMDLとCC0のPBR（ambientCG・Poly Haven）の索引から選ぶ。`AGENTIC_SIM_WORLD_GEN_MDL=0`でMDLを、`AGENTIC_SIM_WORLD_GEN_PBR=0`でPBRを検索しない。
 - 同梱の索引（`src/agentic_sim_world_gen/data/*.gz`）はアセットの名前・寸法・URLの一覧で、アセット本体は含まない（出どころは[NOTICE](NOTICE)）。

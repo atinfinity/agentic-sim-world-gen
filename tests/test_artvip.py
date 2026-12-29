@@ -122,11 +122,14 @@ def make_cabinet(folder: Path, instance: bool = False) -> Path:
         j = cls.Define(stage, f"{top}/{name}Joint")
         j.CreateBody0Rel().SetTargets([Sdf.Path(f"{top}/Body")])
         j.CreateBody1Rel().SetTargets([Sdf.Path(f"{top}/{name}")])
+        if name == "Door":
+            j.CreateAxisAttr("Z")
         if lo is not None:
             j.CreateLowerLimitAttr(lo)
             j.CreateUpperLimitAttr(hi)
         d = UsdPhysics.DriveAPI.Apply(j.GetPrim(), kind)
         d.CreateStiffnessAttr(stiffness)
+        d.CreateDampingAttr(10)
         d.CreateTargetPositionAttr(target)
     if instance:
         stage.GetRootLayer().Save()
@@ -175,7 +178,20 @@ def test_compose_moves_the_world_joint_and_shuts_the_drives(tmp_path, monkeypatc
         got = [target("Door", "angular"), target("Drawer", "linear"), target("Button", "linear"), target("Hand", "angular")]
         shut = source == "artvip"  # another source's targets may be meant
         assert got == pytest.approx([0, 0, 0.01, 90] if shut else [90, -0.3, 0.02, 90])
-        assert UsdPhysics.DriveAPI(stage.GetPrimAtPath(f"{top}/DoorJoint"), "angular").GetStiffnessAttr().Get() == 10
+
+        def stiffness(name, kind, top=top):
+            return UsdPhysics.DriveAPI(stage.GetPrimAtPath(f"{top}/{name}Joint"), kind).GetStiffnessAttr().Get()
+
+        # a door and a drawer stay where they are left; a button comes back
+        assert [stiffness("Door", "angular"), stiffness("Drawer", "linear"), stiffness("Button", "linear")] \
+            == ([0, 0, 10] if shut else [10, 10, 10])
+
+        def damping(name, kind, top=top):
+            return UsdPhysics.DriveAPI(stage.GetPrimAtPath(f"{top}/{name}Joint"), kind).GetDampingAttr().Get()
+
+        # per degree: a hand cannot pull a door with 10 open
+        assert [damping("Door", "angular"), damping("Drawer", "linear"), damping("Button", "linear"), damping("Hand", "angular")] \
+            == pytest.approx([0.1 if shut else 10, 10, 10, 10])
         assert stage.GetPrimAtPath(path).GetCustomDataByKey("agentic_sim_world_gen:world_joints") == 1
 
 
