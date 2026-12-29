@@ -378,6 +378,54 @@ sim time):
 
 Other pairs of furniture were not tried.
 
+## An AGV carries a cart
+
+An [AGV](use-ros2-robot.md#an-agv-that-lifts-carts) (`--model iw_hub`) drives under a cart, lifts it, carries it to another place
+and puts it down. `cart_eval` does this again and again and prints how often it worked, how far the cart stood from its place and in
+which stage a run failed. Run `compose`, `nav-map --radius 0.4`, `add-robot --model iw_hub`, `ros2-pkg` and colcon build first, then
+run it in a terminal that has sourced the built package. The tool brings the cart, so the scene needs none.
+
+![The AGV lifts a cart, carries it around a row of racks and puts it down](../images/ros2_cart.gif)
+
+The video runs at 4x speed: from above (left), where the cart is picked up (top right) and where it is put down (bottom right).
+
+```bash
+ros2 run agentic_sim_world_gen_ros cart_eval <scene> --isaac-python <venv>/bin/python --from 14,2.9,0 --to 12,8.8,180 --runs 10
+```
+
+A run has four stages:
+
+| Stage | What happens |
+|---|---|
+| `drive there` | drives with Nav2 to 2 m behind the cart |
+| `pick up` | lines up with the middle of the cart, drives under it and lifts it |
+| `drive on` | drives with Nav2 to 2 m before the place |
+| `put down` | drives straight in, puts the cart down and backs out by 2 m |
+
+- `--from` and `--to` are where the robot stands with the cart on it, and which way it faces: a name of `nav/places.json` or
+  `x,y,yaw in degrees`. About 3 m behind it must be free. The command checks this on the map and says so before anything drives. In
+  the warehouse example the aisles are too narrow for the places at the racks (`dock:racks.*`), so choose a place that faces along
+  an aisle.
+- The cart is 0.90 x 0.94 m and stands on four legs, with a small pallet (0.8 x 0.6 m) and eight cartons on it. It weighs 100 kg with
+  its load (`--kg`). Each run moves it by up to `--spread` (default 0.1 m) along and across and turns it by up to `--turn` (default
+  5°). The same `--seed` gives the same places.
+- While it carries, the robot's outline on the costmaps includes the cart.
+- A run counts as carried when the cart ends within 10 cm and 5° of its planned place and stands, tilted by at most 2°.
+- When Isaac Sim or Nav2 ends, that is an error, not a failed run. The result is `<scene>/nav2_eval/cart.json`.
+
+**Where the cart is, and where the robot is while it drives under it and puts it down, comes from the simulator.** No sensor looks for
+the cart, so the distance from the planned place does not predict that of a real robot.
+
+Results in the warehouse example (`examples/warehouse_racks.json`, 24 x 16 m), from the lower aisle around a row of racks to the upper
+one (Isaac Sim 6.1.0, the command above with `--seed 1`, sim time):
+
+| Carried | Distance from the planned place | Turned | Time per run |
+|---|---|---|---|
+| 10/10 | 0 to 0.3 cm | at most 0.2° | 106 to 182 s (median 156 s) |
+
+The first run is the shortest because the robot starts near the cart. The later ones include the way back from the place before (60 to
+96 s). These runs had a single box as the load. With the pallet it was checked in one run (the cart has the same size and weight).
+
 ## Nav2 among walking people
 
 `nav2_people_eval` drives to the places of one scene with different numbers of people walking about, and prints one table.

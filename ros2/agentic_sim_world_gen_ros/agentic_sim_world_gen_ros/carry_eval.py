@@ -26,7 +26,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any, Self
+from typing import Any
 
 import numpy as np
 
@@ -46,6 +46,7 @@ from .nav2_eval import (
     _wait_still,
 )
 from .outputs import OutputsError
+from .sim_body import SimBody, StageError, repeat
 
 EVAL_DIR, FILE = "nav2_eval", "carry.json"
 BOX = (0.05, 0.05, 0.12)  # [m]
@@ -109,53 +110,22 @@ def Xform "Box" (
 """
 
 
-class StageError(Exception):
-    """A run ends here, the next one can go on."""
-
-
-class Robot:
-    """The joints, the base and the box, by topics and services. nav: a Nav2Client, for the clock and the pose of the robot."""
+class Robot(SimBody):
+    """The joints, the base and the box, by topics and services."""
 
     def __init__(self, nav: Any, topics: dict[str, str]):
-        self._nav, self._topics = nav, topics
+        super().__init__(nav, topics)
         self._joints: dict[str, float] = {}
         self._mount: np.ndarray | None = None
-        self.entity = ""
 
-    def __enter__(self) -> Self:
-        import threading
-
-        import rclpy
-        from geometry_msgs.msg import Twist
-        from rclpy.context import Context
-        from rclpy.executors import SingleThreadedExecutor
+    def _connect(self, n: Any) -> None:
         from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
         from sensor_msgs.msg import JointState
-        from simulation_interfaces.srv import GetEntityState, SetEntityState, SpawnEntity
         from tf2_msgs.msg import TFMessage
 
-        self._ctx = Context()
-        rclpy.init(context=self._ctx)
-        self._node = n = rclpy.create_node("agentic_sim_world_gen_ros_carry", context=self._ctx, enable_rosout=False, start_parameter_services=False)
         n.create_subscription(JointState, self._topics.get("joint_states", "/joint_states"), self._on_joints, qos_profile_sensor_data)
         n.create_subscription(TFMessage, "/tf_static", self._on_static, QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self._command = n.create_publisher(JointState, self._topics.get("joint_command", "/joint_command"), 10)
-        self._cmd_vel = n.create_publisher(Twist, self._topics.get("cmd_vel", "/cmd_vel"), 1)
-        self._services = {t: n.create_client(t, name) for t, name in
-                          ((SpawnEntity, "spawn_entity"), (GetEntityState, "get_entity_state"), (SetEntityState, "set_entity_state"))}
-        self._executor = SingleThreadedExecutor(context=self._ctx)
-        self._executor.add_node(n)
-        self._thread = threading.Thread(target=self._executor.spin, daemon=True)
-        self._thread.start()
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        import rclpy
-
-        self._executor.shutdown()
-        self._thread.join(timeout=5.0)
-        self._node.destroy_node()
-        rclpy.shutdown(context=self._ctx)
 
     def _on_joints(self, m: Any) -> None:
         self._joints = dict(zip(m.name, m.position))
@@ -167,7 +137,7 @@ class Robot:
                 self._mount = pose((p.x, p.y, p.z), arm_scene.from_quaternion(q.x, q.y, q.z, q.w))
 
     def ready(self) -> bool:
-        return self._mount is not None and bool(self._joints) and all(c.service_is_ready() for c in self._services.values())
+        return super().ready() and self._mount is not None and bool(self._joints)
 
     def arm_base(self) -> np.ndarray:
         """Where the arm's base is on the map."""
@@ -176,14 +146,6 @@ class Robot:
 
     def arm(self) -> list[float]:
         return [self._joints[j] for j in JOINTS]
-
-    def wait(self, seconds: float) -> None:
-        """Of sim time."""
-        t0, w0 = self._nav.now(), time.monotonic()
-        while self._nav.now() - t0 < seconds:
-            if time.monotonic() - w0 > 60 + 20 * seconds:
-                raise EvalError("/clock stands still")
-            time.sleep(0.005)
 
     def _send(self, names: Any, positions: Any) -> None:
         from sensor_msgs.msg import JointState
@@ -235,35 +197,12 @@ class Robot:
             self._cmd_vel.publish(Twist())
         self.wait(1.0)
 
-    def _ask(self, kind: str, **fields: Any) -> Any:
-        client = next(c for t, c in self._services.items() if t.__name__ == kind)
-        future = client.call_async(client.srv_type.Request(**fields))
-        end = time.monotonic() + 60
-        while not future.done():
-            if time.monotonic() > end:
-                raise EvalError(f"no answer from {client.srv_name}")
-            time.sleep(0.005)
-        r = future.result()
-        if r.result.result != r.result.RESULT_OK:
-            raise EvalError(f"{client.srv_name}: {r.result.error_message}")
-        return r
-
     def put_box(self, at: np.ndarray) -> None:
         """The box to this pose on the map, at rest."""
-        from geometry_msgs.msg import Point, Pose, PoseStamped, Quaternion
-        from simulation_interfaces.msg import EntityState
-
-        x, y, z, w = arm_scene.to_quaternion(at[:3, :3])
-        p = Pose(position=Point(**dict(zip("xyz", map(float, at[:3, 3])))), orientation=Quaternion(x=x, y=y, z=z, w=w))
-        if self.entity:
-            self._ask("SetEntityState", entity=self.entity, state=EntityState(pose=p))
-        else:
-            self.entity = self._ask("SpawnEntity", name=ENTITY, uri=BOX_FILE, initial_pose=PoseStamped(pose=p)).entity_name
-        self.wait(1.0)
+        self.put(ENTITY, BOX_FILE, at)
 
     def box(self) -> np.ndarray:
-        p = self._ask("GetEntityState", entity=self.entity).state.pose
-        return pose((p.position.x, p.position.y, p.position.z), arm_scene.from_quaternion(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w))
+        return self.where()
 
 
 @contextlib.contextmanager
@@ -574,27 +513,21 @@ def evaluate(scene: str, isaac_python: str, start: str, goal: str, runs: int, sp
             task.stow()
         except StageError as e:
             raise EvalError(f"the arm did not get to its carrying pose: {e}") from e
-        for k, box in enumerate(starts(spots["from"], runs, spread, turn, seed), 1):
-            row = task.run(box)
+        def check() -> None:
             bringup_eval.check_running()
             check_planner()
-            if row["status"] != "carried":
-                check_alive(nav, there, clock, sleep)  # a run that ends with Nav2 is not the robot's failure
-            out["runs"].append(row)
-            bringup_eval.write_json(path, out)
-            print(f"run {k}/{runs}: {row['status']}" + (f" ({row['stage']}: {row['error']})" if row["error"] else ""), file=sys.stderr, flush=True)
-            if row["status"] != "carried" and k < runs:
-                body.fingers(FINGERS_OPEN)
-                if (why := _reset_start(nav, clock, sleep)) is not None:
-                    out["next"] = f"the robot did not get back to its start ({why})"
-                    bringup_eval.write_json(path, out)
-                    break
-                try:
-                    task.stow()
-                except StageError as e:
-                    out["next"] = f"the arm did not get back to its carrying pose: {e}"
-                    bringup_eval.write_json(path, out)
-                    break
+
+        def recover() -> str | None:
+            body.fingers(FINGERS_OPEN)
+            if (why := _reset_start(nav, clock, sleep)) is not None:
+                return f"the robot did not get back to its start ({why})"
+            try:
+                task.stow()
+            except StageError as e:
+                return f"the arm did not get back to its carrying pose: {e}"
+            return None
+
+        repeat(starts(spots["from"], runs, spread, turn, seed), task.run, check, lambda: check_alive(nav, there, clock, sleep), recover, out, path)
     return {**out, "carry_json": str(path)}
 
 
