@@ -332,3 +332,21 @@ def test_main(monkeypatch, capsys, result, code):
 def test_bad_arguments(bad):
     with pytest.raises(SystemExit):
         open_eval.main(["s", "--isaac-python", "py", "--object", "w", *bad])
+
+
+def test_the_planned_way_home_keeps_clear_of_the_part():
+    w = World(part("slide"))
+    w.base = (0.1, -1.0, 90.0)
+    o, seen = opening(w, 0.25), []
+    scene, home = o.scene, w.to_joints
+    o.scene = lambda *a: (seen.append(a), scene(*a))[1]
+    w.to_joints = lambda *a: (seen.append("home"), home(*a))[1]
+    assert o.plan(False, w.arm())
+    assert seen[seen.index("home") - 1] == (0.25, None, open_eval.ROUND)
+
+
+def test_the_room_for_the_arm_is_for_how_far_off_the_base_may_stop(loop, monkeypatch):
+    seen, folds = [], open_eval.Opening.folds
+    monkeypatch.setattr(open_eval.Opening, "folds", lambda self, at: (seen.append(self.off), folds(self, at))[1])
+    runs(1, spread=0.05, turn=4.0)
+    assert seen[0] == pytest.approx((0.05 + open_eval.CLOSE_M, math.radians(4.0 + open_eval.CLOSE_DEG)))

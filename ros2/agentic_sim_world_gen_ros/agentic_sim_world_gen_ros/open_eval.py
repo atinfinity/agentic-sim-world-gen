@@ -293,6 +293,7 @@ def evaluate(scene: str, isaac_python: str, name: str, only: str | None, runs: i
     path = d / EVAL_DIR / FILE
     path.parent.mkdir(exist_ok=True)
     out: dict[str, Any] = {"scene": str(d), "object": name, "seed": seed, "runs": []}
+    bringup_eval.write_json(path, out)
     with (bringup_eval.bringup(pkg, scene, isaac_python, args={"simulation_interfaces": "true", "cpu": "true"}, clock=clock, sleep=sleep) as (nav, deadline),
           move_group(path.with_name("move_group.log")) as check_planner, ArmClient() as arm, Robot(nav, robot["topics"]) as body):
         def check() -> None:

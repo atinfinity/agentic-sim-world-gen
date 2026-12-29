@@ -28,11 +28,9 @@ from .arm_scene import Mesh, Spot, pose, turned
 from .carry_eval import (
     BACK,
     BEFORE,
-    BOX,
     CARRY,
     EVAL_DIR,
     FINGERS_OPEN,
-    HOLD,
     INSET,
     LIFT,
     Robot,
@@ -126,7 +124,7 @@ class Fetch:
         spot, mount = self.task.spots["from"], self.door._mount()
         box = standing(spot, spot.x, spot.y, spot.yaw)
         f, up = np.array([math.cos(spot.yaw), math.sin(spot.yaw), 0.0]), np.array([0.0, 0.0, LIFT])
-        grip, hand = box[:3, 3] + [0.0, 0.0, HOLD - BOX[2] / 2], arm_scene.level_hand(spot.yaw)
+        grip, hand = (box @ [*self.task.thing.grip, 1.0])[:3], arm_scene.level_hand(spot.yaw)
         held = np.linalg.inv(pose(grip, hand)) @ box
         poses = [pose(p, hand) for p in (grip - BEFORE * f, grip, grip + up, grip + up - BACK * f)]
         for at in [first, *openings.stands(Handle(grip, -f, False), poses, list(self.task.meshes.values()), self.door.footprint, mount,
@@ -136,7 +134,7 @@ class Fetch:
                     and any(self.task.grasp(box, flip, list(CARRY), base) for flip in (False, True, False, True))):
                 self.at, self.held = {"open": first, "take": at, "out": out}, held
                 return ""
-        return "take the box with the door open"
+        return "take the box with the door open, after it has opened it from the first place it found"
 
     def open(self) -> float:
         self.door.stand(*self.at["open"])
@@ -144,19 +142,20 @@ class Fetch:
         self.door.pull(left[0])
         return self.door.let_go(left[1])
 
-    def creep(self, way: Callable[[], Stand | None]) -> None:
-        """To where `way` says. The places were chosen for a door that opens all the way: look again how it stands now."""
+    def creep(self, way: Callable[[Stand], Stand | None]) -> None:
+        """To where `way` says from here. The places were chosen for a door that opens all the way: look again how it stands now."""
         self.ajar(now := self.door.amount())
-        if (to := way()) is None:
+        x, y, deg = self.nav.true_pose()
+        if (to := way((x, y, math.radians(deg)))) is None:
             raise StageError(f"no free way past {self.door.part.name} as it stands now, {now:.0f} of {self.door.to:g} deg open")
         self.robot.creep(*to)
 
     def take(self) -> None:
-        self.creep(lambda: self.at["take"] if self.clear(self.at["open"], self.at["take"]) else None)
+        self.creep(lambda here: self.at["take"] if self.clear(here, self.at["take"]) else None)
         self.task.take()
 
     def drive(self) -> None:
-        self.creep(lambda: self.way_out(self.at["take"], self.held))
+        self.creep(lambda here: self.way_out(here, self.held))
         self.task.held()  # lost on the way out: Nav2 need not start
         self.task.carry()
 
@@ -199,14 +198,18 @@ def evaluate(scene: str, isaac_python: str, start: str, goal: str, only: str | N
         to = min(by, part.opens)
         if part.kind == "turn" and start in rest and (s := inside(part, handle, to, start, rest, spread)) is not None:
             doors.append((part, handle, to, rest, s))
+    if not any(part.kind == "turn" for part, _ in good):
+        raise EvalError(f"{only or start} has no door that turns: open_eval opens drawers")
     if not doors:
-        raise EvalError(f"no surface behind {only or 'a door'} of {start} that the arm can use with the door {by:g} deg open: "
+        widest = max(min(by, part.opens) for part, _ in good if part.kind == "turn")
+        raise EvalError(f"no surface behind {only or 'a door'} of {start} that the arm can use with the door {widest:.0f} deg open: "
                         f"{arm_scene.LEVEL[0]} to {arm_scene.LEVEL[1]} m high with {ROOM} m free above and {arm_scene.HAND + spread:.2f} m to each side")
     bringup_eval.check_free()
     write_box(d)
     path = d / EVAL_DIR / FILE
     path.parent.mkdir(exist_ok=True)
     out: dict[str, Any] = {"scene": str(d), "from": start, "to": goal, "seed": seed, "runs": []}
+    bringup_eval.write_json(path, out)
     with (bringup_eval.bringup(pkg, scene, isaac_python, args={"simulation_interfaces": "true", "cpu": "true"}, clock=clock, sleep=sleep) as (nav, deadline),
           move_group(path.with_name("move_group.log")) as check_planner, ArmClient() as arm, Robot(nav, robot["topics"]) as body):
         def check() -> None:
