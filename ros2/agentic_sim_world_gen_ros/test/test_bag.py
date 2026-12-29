@@ -108,3 +108,12 @@ def test_stop_leftover_ignores_garbage_pid_file(env):
     (env / "nav2_eval" / "bag.pid").write_text("not json")
     assert bag.stop_leftover(env) is None
     assert not (env / "nav2_eval" / "bag.pid").exists()
+
+
+def test_a_folder_of_the_caller_is_never_replaced(env, tmp_path):
+    mine = tmp_path / "mine"
+    mine.mkdir()
+    (mine / "keep").write_text("x")
+    with pytest.raises(OutputsError, match="exists already"):
+        bag.Recorder(env, path=mine).start()
+    assert (mine / "keep").is_file()

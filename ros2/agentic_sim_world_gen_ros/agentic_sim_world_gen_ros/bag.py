@@ -161,21 +161,26 @@ def stop_all_leftovers(root: str | None = None) -> list[str]:
 
 
 class Recorder:
-    """One `ros2 bag record` of a scene. start() replaces <scene>/nav2_eval/bag; stop() returns a summary."""
+    """One `ros2 bag record` of a scene. start() replaces the scene's bag (<scene>/nav2_eval/bag), but refuses a
+    `path` of the caller that exists; stop() returns a summary."""
 
-    def __init__(self, scene_dir: str | Path, topics: list[str] | None = None):
+    def __init__(self, scene_dir: str | Path, topics: list[str] | None = None, path: Path | None = None):
         self.scene_dir = Path(scene_dir)
         self.topics = topics or topics_for(scene_dir)
-        self.path = bag_path(scene_dir)
+        self.path, self.own = path or bag_path(scene_dir), path is None
         self.proc: subprocess.Popen | None = None
 
     def start(self) -> Recorder:
         stop_leftover(self.scene_dir)
         if self.path.exists():
+            if not self.own:
+                raise OutputsError(f"{self.path} exists already")
             shutil.rmtree(self.path)  # rosbag2 refuses an existing directory
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        log_path = bag_path(self.scene_dir).with_name("bag.log")
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         cmd = ["ros2", "bag", "record", "-s", STORAGE, "-o", str(self.path), "--topics", *self.topics]
-        log = open(self.path.parent / "bag.log", "wb")
+        log = open(log_path, "wb")
         try:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                          start_new_session=True)
